@@ -109,7 +109,7 @@ public class InventoryAdjustmentNewTests
 
         Assert.Contains("شامبو", cut.Find(".tl-name").TextContent);
         Assert.Contains("متاح: 50", cut.Find(".tl-unit").TextContent);
-        Assert.Equal("10.00 ج.م.", cut.Find(".tl-total").TextContent);
+        Assert.Equal("10.00 ج.م.", cut.Find(".money-total").TextContent);
         Assert.Contains("10.00 ج.م.", cut.Find(".ticket-totals").TextContent);
         Assert.Null(cut.Find(".btn-sale").GetAttribute("disabled"));
         sender.Verify(m => m.Send(It.IsAny<CreateInventoryAdjustmentCommand>(), It.IsAny<CancellationToken>()), Times.Never);

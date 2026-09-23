@@ -67,7 +67,7 @@ public class QuickSaleTests
         var card = cut.Find(".pos-card");
         Assert.Contains("مياه", card.TextContent);
         Assert.Contains("2001", card.TextContent);
-        Assert.Equal("15.00 ج.م.", cut.Find(".pos-card-price").TextContent);
+        Assert.Equal("15.00 ج.م.", cut.Find(".product-price").TextContent);
         Assert.DoesNotContain("ToString", card.TextContent);
 
         Assert.Equal(lookups.Warehouses[0].Id.ToString(), cut.FindAll("select.form-control")[0].GetAttribute("value"));
@@ -85,7 +85,7 @@ public class QuickSaleTests
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find(".ticket-line")));
 
         Assert.Equal("شامبو", cut.Find(".tl-name").TextContent);
-        Assert.Equal("20.00 ج.م.", cut.Find(".tl-total").TextContent);
+        Assert.Equal("20.00 ج.م.", cut.Find(".money-total").TextContent);
         Assert.Contains("20.00 ج.م.", cut.Find(".ticket-totals").TextContent);
         Assert.Null(cut.Find(".btn-sale").GetAttribute("disabled"));
 

@@ -76,7 +76,7 @@ public class PurchaseNewTests
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find(".ticket-line")));
 
         Assert.Equal("شامبو", cut.Find(".tl-name").TextContent);
-        Assert.Equal("10.00 ج.م.", cut.Find(".tl-total").TextContent);
+        Assert.Equal("10.00 ج.م.", cut.Find(".money-total").TextContent);
         Assert.Contains("10.00 ج.م.", cut.Find(".ticket-totals").TextContent);
         Assert.Null(cut.Find(".btn-sale").GetAttribute("disabled"));
     }

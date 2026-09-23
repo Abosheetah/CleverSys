@@ -83,15 +83,15 @@
                 </div>
                 <div class="form-field">
                     <label for="purchase-cost">تكلفة الشراء (لهذه الوحدة)</label>
-                    <input id="purchase-cost" class="form-control" type="number" step="0.01" @bind="_purchaseCost" @bind:event="oninput" />
+                    <input id="purchase-cost" class="form-control price-input" type="number" step="0.01" @bind="_purchaseCost" @bind:event="oninput" />
                 </div>
                 <div class="form-field">
                     <label for="sell-price">سعر البيع الافتراضي *</label>
-                    <input id="sell-price" class="form-control" type="number" step="0.01" @bind="_sellPrice" @bind:event="oninput" />
+                    <input id="sell-price" class="form-control price-input" type="number" step="0.01" @bind="_sellPrice" @bind:event="oninput" />
                 </div>
                 <div class="form-field">
                     <label for="final-price">سعر البيع النهائي (اختياري)</label>
-                    <input id="final-price" class="form-control" type="number" step="0.01" @bind="_finalPrice" @bind:event="oninput" />
+                    <input id="final-price" class="form-control price-input" type="number" step="0.01" @bind="_finalPrice" @bind:event="oninput" />
                 </div>
                 <div class="form-field">
                     <label for="notes">ملاحظات</label>
@@ -118,11 +118,11 @@
                 </div>
                 <div class="form-field">
                     <label>تكلفة الشراء لوحدة</label>
-                    <input class="form-control" type="number" step="0.01" @bind="_baseUnitPurchaseCost" @bind:event="oninput" />
+                    <input class="form-control price-input" type="number" step="0.01" @bind="_baseUnitPurchaseCost" @bind:event="oninput" />
                 </div>
                 <div class="form-field">
                     <label>سعر البيع لوحدة</label>
-                    <input class="form-control" type="number" step="0.01" @bind="_baseUnitSellPrice" @bind:event="oninput" />
+                    <input class="form-control price-input" type="number" step="0.01" @bind="_baseUnitSellPrice" @bind:event="oninput" />
                 </div>
             </div>
         </div>
@@ -199,11 +199,11 @@
                     </div>
                     <div class="form-field">
                         <label>تكلفة شراء</label>
-                        <input class="form-control" type="number" step="0.01" @bind="row.PurchaseCost" @bind:event="oninput" />
+                        <input class="form-control price-input" type="number" step="0.01" @bind="row.PurchaseCost" @bind:event="oninput" />
                     </div>
                     <div class="form-field">
                         <label>سعر بيع</label>
-                        <input class="form-control" type="number" step="0.01" @bind="row.SellPrice" @bind:event="oninput" />
+                        <input class="form-control price-input" type="number" step="0.01" @bind="row.SellPrice" @bind:event="oninput" />
                     </div>
                 </div>
                 <button type="button" class="icon-btn icon-btn-sm" title="إزالة" style="color:var(--danger); border-color:var(--danger-soft)" @onclick="() => RemoveUnitRow(row)">✕</button>

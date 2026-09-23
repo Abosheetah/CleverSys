@@ -64,7 +64,7 @@
                         <button class="pos-card" @onclick="() => AddToTicket(item.Id)">
                             <span class="pos-card-name">@item.Name</span>
                             <span class="pos-card-code">@item.Code</span>
-                            <span class="pos-card-price">@((item.FinalSellingPrice ?? item.DefaultSellingPrice).ToString("N2")) ج.م.</span>
+                            <span class="product-price">@((item.FinalSellingPrice ?? item.DefaultSellingPrice).ToString("N2")) ج.م.</span>
                             <span class="pos-card-stock">متاح: @item.TotalAvailable.ToString("N0")</span>
                         </button>
                     }
@@ -146,7 +146,7 @@
                                 </div>
                                 <input class="form-control tl-price" type="number" step="any" @bind="line.UnitPrice" @bind:event="oninput" />
                             </div>
-                            <div class="tl-total">@((line.Qty * line.UnitPrice).ToString("N2")) ج.م.</div>
+                            <div class="money-total">@((line.Qty * line.UnitPrice).ToString("N2")) ج.م.</div>
                         </div>
                     }
                     @if (!lines.Any())
@@ -156,15 +156,15 @@
                 </div>
 
                 <div class="ticket-totals">
-                    <div class="tt-row"><span>الإجمالي</span><span class="num">@SubTotal.ToString("N2") ج.م.</span></div>
+                    <div class="tt-row"><span>الإجمالي</span><span class="num money-total">@SubTotal.ToString("N2") ج.م.</span></div>
                     @if (paymentType == PaymentType.Cash)
                     {
-                        <div class="tt-row tt-pay"><span>المدفوع</span><span class="num">@SubTotal.ToString("N2") ج.م.</span></div>
+                        <div class="tt-row tt-pay"><span>المدفوع</span><span class="num money-total">@SubTotal.ToString("N2") ج.م.</span></div>
                     }
                     else
                     {
                         <div class="tt-row tt-pay"><span>المقدَّم الآن</span><input class="form-control tt-paid" type="number" step="any" @bind="paidAmount" @bind:event="oninput" /></div>
-                        <div class="tt-row tt-due"><span>@(paymentType == PaymentType.Installment ? "المتبقي (مموَّل)" : "المتبقي (آجل)")</span><span class="num">@((SubTotal - paidAmount).ToString("N2")) ج.م.</span></div>
+                        <div class="tt-row tt-due"><span>@(paymentType == PaymentType.Installment ? "المتبقي (مموَّل)" : "المتبقي (آجل)")</span><span class="num money-total">@((SubTotal - paidAmount).ToString("N2")) ج.م.</span></div>
                     }
                 </div>
 

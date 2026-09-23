@@ -58,7 +58,7 @@
                                 <span class="pos-card-name">@item.Name</span>
                                 <span class="pos-card-code">@item.Code</span>
                                 <span class="pos-card-price" style="font-size:11px; color:var(--text-muted)">متاح @item.AvailableQuantity.ToString("N0")</span>
-                                <span class="pos-card-price">تكلفة @item.PurchaseCost.ToString("N2") ج.م.</span>
+                                <span class="product-price">تكلفة @item.PurchaseCost.ToString("N2") ج.م.</span>
                                 @if (item.IsLow)
                                 {
                                     <span class="badge danger">منخفض</span>
@@ -121,7 +121,7 @@
                                 </div>
                                 <span class="tl-price" style="font-size:12px">@line.UnitCost.ToString("N2") ج.م.</span>
                             </div>
-                            <div class="tl-total">@((line.Qty * line.UnitCost).ToString("N2")) ج.م.</div>
+                            <div class="money-total">@((line.Qty * line.UnitCost).ToString("N2")) ج.م.</div>
                         </div>
                     }
                     @if (!lines.Any())
@@ -131,7 +131,7 @@
                 </div>
 
                 <div class="ticket-totals">
-                    <div class="tt-row"><span>قيمة التسوية</span><span class="num">@LineTotal.ToString("N2") ج.م.</span></div>
+                    <div class="tt-row"><span>قيمة التسوية</span><span class="num money-total">@LineTotal.ToString("N2") ج.م.</span></div>
                 </div>
 
                 <button class="btn btn-sale btn-block" disabled="@(busy || !lines.Any())" @onclick="SaveAdjustment">

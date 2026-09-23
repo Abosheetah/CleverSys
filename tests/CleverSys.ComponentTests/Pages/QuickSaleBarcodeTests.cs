@@ -49,7 +49,7 @@ public class QuickSaleBarcodeTests
 
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find(".ticket-line")));
         Assert.Equal("شامبو", cut.Find(".tl-name").TextContent);
-        Assert.Equal("20.00 ج.م.", cut.Find(".tl-total").TextContent);
+        Assert.Equal("20.00 ج.م.", cut.Find(".money-total").TextContent);
         Assert.Contains("أُضيف", cut.Find(".pos-scan-badge").TextContent);
         Assert.True(string.IsNullOrEmpty(cut.Find(".pos-scan-input").GetAttribute("value")));
 
@@ -91,7 +91,7 @@ public class QuickSaleBarcodeTests
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find(".ticket-line")));
         var selected = cut.FindAll(".tl-unit option").First(o => o.HasAttribute("selected"));
         Assert.Equal(pack.Id.ToString(), selected.GetAttribute("value"));
-        Assert.Equal("200.00 ج.م.", cut.Find(".tl-total").TextContent);
+        Assert.Equal("200.00 ج.م.", cut.Find(".money-total").TextContent);
     }
 
     [Fact]
@@ -111,7 +111,7 @@ public class QuickSaleBarcodeTests
         });
 
         cut.WaitForAssertion(() => Assert.Equal(1, cut.FindAll(".ticket-line").Count));
-        Assert.Equal("40.00 ج.م.", cut.Find(".tl-total").TextContent);
+        Assert.Equal("40.00 ج.م.", cut.Find(".money-total").TextContent);
     }
 
     [Fact]
