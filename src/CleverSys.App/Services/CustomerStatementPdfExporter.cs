@@ -120,12 +120,12 @@ public sealed class CustomerStatementPdfExporter : ICustomerStatementPdfExporter
                     {
                         table.ColumnsDefinition(cols =>
                         {
-                            cols.ConstantColumn(20);
-                            cols.ConstantColumn(18);
+                            cols.ConstantColumn(42);
+                            cols.ConstantColumn(32);
                             cols.RelativeColumn(2f);
-                            cols.ConstantColumn(21);
-                            cols.ConstantColumn(21);
-                            cols.ConstantColumn(24);
+                            cols.ConstantColumn(40);
+                            cols.ConstantColumn(40);
+                            cols.ConstantColumn(40);
                         });
 
                         table.Header(h =>
@@ -261,9 +261,9 @@ public sealed class CustomerStatementPdfExporter : ICustomerStatementPdfExporter
     private static string Fmt(decimal value) => value.ToString("N2");
 
     private static void HeaderCell(QuestPDF.Infrastructure.IContainer cell, string text, bool center = false) =>
-        cell.BorderBottom(1f).BorderColor(Teal).Background(TealSoft).Padding(3.5f)
+        cell.BorderBottom(1f).BorderColor(Teal).Background(TealSoft).Padding(3)
             .Element(c => center ? c.AlignCenter() : c.AlignRight())
-            .Text(text).FontFamily(FontFamily).FontSize(7.5f).Bold().FontColor(InkDark);
+            .Text(text).FontFamily(FontFamily).FontSize(7.2f).Bold().FontColor(InkDark);
 
     private static void BodyCell(
         QuestPDF.Infrastructure.IContainer cell,
