@@ -35,6 +35,8 @@ public static class DependencyInjection
 
         services.AddScoped<IPurgeDataService, PurgeDataService>();
 
+        services.AddScoped<ILicenseVerifier, RsaLicenseVerifier>();
+
         return services;
     }
 }

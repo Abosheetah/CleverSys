@@ -41,3 +41,7 @@ Desktop.ini
 # ===== Local secrets config =====
 appsettings*.local.json
 appsettings.Development.json
+
+# ===== License tool private keys (vendor-only, never shipped/committed) =====
+license_private.pem
+*.license-private.pem

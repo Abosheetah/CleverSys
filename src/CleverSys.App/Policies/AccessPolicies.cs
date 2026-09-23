@@ -110,6 +110,7 @@ public static class AccessRules
             ("settings", "receipt-templates") => SystemPermission.ReceiptPrinting,
             ("settings", "print-queue") => SystemPermission.ReceiptPrinting,
             ("settings", "barcode-print") => SystemPermission.BarcodePrinting,
+            ("settings", "license") => SystemPermission.Settings,
             ("settings", _) => SystemPermission.Settings,
             _ => null,
         };

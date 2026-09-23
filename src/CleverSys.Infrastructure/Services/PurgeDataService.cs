@@ -42,7 +42,7 @@ public sealed class PurgeDataService : IPurgeDataService
     /// الجداول غير المدرَجة هنا محفوظة: Users, Currencies, Areas (الدول/المدن),
     /// CompanyProfiles, AccountingPeriodSettings, ReceiptTemplates,
     /// LabelTemplates, PrinterConfigurations, NotificationSettings,
-    /// DigitalScaleSettings.
+    /// DigitalScaleSettings, Licenses.
     /// </summary>
     private static readonly string[] PurgeTablesInDeleteOrder =
     [
@@ -236,6 +236,7 @@ public sealed class PurgeDataService : IPurgeDataService
         "Areas",
         "LabelTemplates",
         "PrinterConfigurations",
+        "Licenses",
     ];
 
     private static readonly string[] PreservedTables =

@@ -1,0 +1,156 @@
+@page "/settings/license"
+@using CleverSys.Application.Features.Licensing
+@using CleverSys.Shared
+@using MediatR
+@inject ISender Sender
+
+<PageTitle>الترخيص</PageTitle>
+
+<div class="content">
+    <div class="page-head">
+        <div>
+            <h1 class="page-title">الترخيص</h1>
+            <p class="page-desc">تفعيل نسخة البرنامج برخصة دائمة (Perpetual) لا تنتهي — خُصَّت لكل مؤسسة.</p>
+        </div>
+    </div>
+
+    @if (errorText != null)
+    {
+        <div class="alert-error">@errorText</div>
+    }
+
+    @if (status == null)
+    {
+        <div class="table-wrap">
+            <div class="empty-card"><span>جارِ التحميل…</span></div>
+        </div>
+    }
+    else if (status.IsActive)
+    {
+        <div class="form-row-card">
+            <div class="row-head">
+                <div>
+                    <h2 class="row-title">النسخة مفعّلة ✓</h2>
+                    <p class="row-desc">هذه النسخة مرخَّصة رسمياً لصالح مؤسستك بترخيص دائم.</p>
+                </div>
+            </div>
+            <div class="form-grid form-grid-3">
+                <label class="field">المؤسسة
+                    <input class="form-control" readonly value="@status.CompanyName" />
+                </label>
+                <label class="field">رقم الترخيص
+                    <input class="form-control" readonly value="@status.LicenseSerial" />
+                </label>
+                <label class="field">نوع الترخيص
+                    <input class="form-control" readonly value="@(status.LicenseType == "perpetual" ? "دائم (Perpetual)" : status.LicenseType)" />
+                </label>
+            </div>
+            <div class="form-grid form-grid-2">
+                <label class="field">تاريخ التفعيل
+                    <input class="form-control" readonly value="@(status.ActivatedAt?.ToLocalTime().ToString("yyyy-MM-dd HH:mm") ?? "—")" />
+                </label>
+                <label class="field">كود الطلب (مرجعي)
+                    <input class="form-control" dir="ltr" readonly value="@status.RequestCode" />
+                </label>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="form-row-card">
+            <div class="row-head">
+                <div>
+                    <h2 class="row-title">النسخة غير مفعّلة</h2>
+                    <p class="row-desc">أرسل كود الطلب أدناه إلى الموزع، ثم الصق كود التفعيل الذي سيعيده إليك.</p>
+                </div>
+            </div>
+
+            <label class="field">كود الطلب
+                <div class="code-copy-row">
+                    <input class="form-control code-box" dir="ltr" readonly value="@status.RequestCode" />
+                    <button type="button" class="btn btn-outline" @onclick="CopyRequestCode">نسخ</button>
+                </div>
+                <small class="muted-block">هذا الكود يميّز قاعدة بيانات هذه المؤسسة — يُستخدم مرة واحدة.</small>
+            </label>
+
+            <label class="field">كود التفعيل
+                <textarea class="form-control" dir="ltr" rows="4" placeholder="الصق كود التفعيل هنا…" @bind="activationCode" @bind:event="oninput"></textarea>
+            </label>
+
+            @if (activationError != null)
+            {
+                <div class="alert-error">@activationError</div>
+            }
+            @if (activationSuccess != null)
+            {
+                <div class="alert-success">@activationSuccess</div>
+            }
+
+            <div class="form-actions">
+                <button class="btn btn-primary" disabled="@(busy || string.IsNullOrWhiteSpace(activationCode))" @onclick="Activate">
+                    @(busy ? "… جارِ التفعيل" : "تفعيل الترخيص")
+                </button>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private LicenseStatusDto? status;
+    private string? errorText;
+    private string activationCode = string.Empty;
+    private string? activationError;
+    private string? activationSuccess;
+    private bool busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        errorText = null;
+        var result = await Sender.Send(new GetLicenseQuery());
+        if (result.IsSuccess)
+        {
+            status = result.Value;
+        }
+        else
+        {
+            errorText = result.Error;
+        }
+    }
+
+    private async Task CopyRequestCode()
+    {
+        if (status is not null)
+        {
+            await JsRuntime.InvokeVoidAsync("navigator.clipboard.writeText", status.RequestCode);
+        }
+    }
+
+    private async Task Activate()
+    {
+        busy = true;
+        activationError = null;
+        activationSuccess = null;
+
+        var result = await Sender.Send(new ActivateLicenseCommand(activationCode.Trim()));
+        if (result.IsSuccess)
+        {
+            status = result.Value;
+            activationSuccess = "تم تفعيل الترخيص بنجاح ✓";
+            activationCode = string.Empty;
+        }
+        else
+        {
+            activationError = result.Error;
+        }
+
+        busy = false;
+    }
+
+    [Inject]
+    private Microsoft.JSInterop.IJSRuntime JsRuntime { get; set; } = default!;
+}

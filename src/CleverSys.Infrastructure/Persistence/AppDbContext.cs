@@ -71,6 +71,7 @@ public class AppDbContext : DbContext
     public DbSet<User> Users => Set<User>();
 
     public DbSet<CompanyProfile> CompanyProfiles => Set<CompanyProfile>();
+    public DbSet<License> Licenses => Set<License>();
     public DbSet<Branch> Branches => Set<Branch>();
     public DbSet<ReceiptTemplate> ReceiptTemplates => Set<ReceiptTemplate>();
     public DbSet<PrintJob> PrintJobs => Set<PrintJob>();

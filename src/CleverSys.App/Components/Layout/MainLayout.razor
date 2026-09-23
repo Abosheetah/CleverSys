@@ -1,21 +1,24 @@
 ﻿@inherits LayoutComponentBase
 @using CleverSys.Application.Abstractions
+@using CleverSys.Application.Features.Licensing
 @using CleverSys.App.Policies
 @using CleverSys.App.Services.BarcodeScanning
 @using CleverSys.Domain.Enums
+@using MediatR
 @inject ICurrentUser CurrentUser
 @inject IBarcodeScannerService BarcodeScanner
 @inject IJSRuntime JS
 @inject NavigationManager Nav
+@inject ISender Mediator
 
 <div class="dash-shell">
     <!-- الشريط العلوي -->
     <header class="topbar">
         <div class="topbar-brand">
-            <div class="brand-mark">ك</div>
+            <div class="brand-mark">@BrandMark()</div>
             <div class="brand-text">
-                <div class="brand-name">كليفرسيس</div>
-                <div class="brand-sub">نظام إدارة المحلات</div>
+                <div class="brand-name">@BrandName()</div>
+                <div class="brand-sub">@BrandSub()</div>
             </div>
         </div>
 
@@ -87,6 +90,35 @@
 @code {
     private string _path = string.Empty;
     private string _globalSearch = string.Empty;
+    private string? _licenseCompany = null;
+
+    private string BrandMark() => string.IsNullOrEmpty(_licenseCompany) ? "ك" : _licenseCompany[..1].ToUpperInvariant();
+
+    private string BrandName() => string.IsNullOrEmpty(_licenseCompany) ? "كليفرسيس" : _licenseCompany;
+
+    private string BrandSub() => string.IsNullOrEmpty(_licenseCompany) ? "نظام إدارة المحلات" : "مرخَّصة لك";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadLicenseAsync();
+    }
+
+    private async Task LoadLicenseAsync()
+    {
+        _licenseCompany = null;
+        try
+        {
+            var result = await Mediator.Send(new GetLicenseQuery());
+            if (result.IsSuccess && result.Value.IsActive && !string.IsNullOrWhiteSpace(result.Value.CompanyName))
+            {
+                _licenseCompany = result.Value.CompanyName;
+            }
+        }
+        catch
+        {
+            // لا نُسقط الواجهة عند تعذر قراءة الترخيص — تبقى الترويسة الافتراضية.
+        }
+    }
 
     protected override void OnInitialized()
     {
