@@ -56,7 +56,7 @@ public sealed class CustomerStatementPdfExporter : ICustomerStatementPdfExporter
                 {
                     header.Item().Row(row =>
                     {
-                        row.RelativeItem(3f).Column(identity =>
+                        row.RelativeItem(2.5f).Column(identity =>
                         {
                             if (profile.StandardLogo?.Content is { Length: > 0 } logoBytes)
                             {
@@ -77,7 +77,7 @@ public sealed class CustomerStatementPdfExporter : ICustomerStatementPdfExporter
                             }
                         });
 
-                        row.RelativeItem(2f).PaddingRight(9).Border(1).BorderColor(Hairline)
+                        row.RelativeItem(2.5f).PaddingRight(6).Border(1).BorderColor(Hairline)
                             .Padding(7).Column(meta =>
                         {
                             meta.Item().AlignCenter().Text("كشف حساب العميل")
