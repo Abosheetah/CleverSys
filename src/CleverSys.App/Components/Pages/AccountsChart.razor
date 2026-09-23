@@ -1,0 +1,90 @@
+@page "/accounts/chart"
+@using MediatR
+@using CleverSys.Application.Features.Accounts
+@using CleverSys.Domain.Enums
+@using CleverSys.Shared
+@inject ISender Mediator
+
+<PageTitle>دليل الحسابات</PageTitle>
+
+<div class="content">
+    <div class="page-head">
+        <div>
+            <h1 class="page-title">دليل الحسابات</h1>
+            <p class="page-desc">شجرة الحسابات المحاسبية مع نوع كل حساب وأبيه.</p>
+        </div>
+        <a class="btn btn-outline" href="accounts" style="font-size:13px; padding:9px 16px">← القيود</a>
+    </div>
+
+    @if (error != null)
+    {
+        <div class="alert-error">@error</div>
+    }
+    else if (loading)
+    {
+        <div class="table-wrap">
+            <div class="empty-card"><span>جارِ التحميل…</span></div>
+        </div>
+    }
+    else
+    {
+        <div class="chart-tree">
+            @foreach (var root in roots)
+            {
+                <div class="chart-group">
+                    <div class="chart-root">
+                        <span class="octi octi-chart"></span>
+                        <span class="chart-name">@root.Name</span>
+                        <span class="chart-code">@root.Code</span>
+                        <span class="chart-type">@TypeLabel(root.AccountType)</span>
+                    </div>
+                    @foreach (var child in childrenOf(root))
+                    {
+                        <div class="chart-child">
+                            <span class="chart-dot"></span>
+                            <span class="chart-name">@child.Name</span>
+                            <span class="chart-code">@child.Code</span>
+                            <span class="chart-type">@TypeLabel(child.AccountType)</span>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private List<AccountListItemDto>? data;
+    private bool loading = true;
+    private string? error;
+
+    private IEnumerable<AccountListItemDto> roots =>
+        data!.Where(a => a.ParentId == null).ToList();
+
+    private IEnumerable<AccountListItemDto> childrenOf(AccountListItemDto root) =>
+        data!.Where(a => a.ParentId == root.Id).OrderBy(a => a.Code).ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        var result = await Mediator.Send(new ListAccountsQuery());
+        if (result.IsSuccess)
+        {
+            data = result.Value;
+        }
+        else
+        {
+            error = result.Error;
+        }
+        loading = false;
+    }
+
+    private static string TypeLabel(AccountType t) => t switch
+    {
+        AccountType.Asset => "أصل",
+        AccountType.Liability => "خصم",
+        AccountType.Equity => "حقوق ملكية",
+        AccountType.Revenue => "إيراد",
+        AccountType.Expense => "مصروف",
+        _ => "أخرى",
+    };
+}

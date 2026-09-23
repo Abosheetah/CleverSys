@@ -1,0 +1,14 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/CleverSys.Application/CleverSys.Application.csproj" />
+    <Project Path="src/CleverSys.Domain/CleverSys.Domain.csproj" />
+    <Project Path="src/CleverSys.Infrastructure/CleverSys.Infrastructure.csproj" />
+    <Project Path="src/CleverSys.Shared/CleverSys.Shared.csproj" />
+    <Project Path="src/CleverSys.App/CleverSys.App.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/CleverSys.Domain.Tests/CleverSys.Domain.Tests.csproj" />
+    <Project Path="tests/CleverSys.ComponentTests/CleverSys.ComponentTests.csproj" />
+    <Project Path="tests/CleverSys.IntegrationTests/CleverSys.IntegrationTests.csproj" />
+  </Folder>
+</Solution>

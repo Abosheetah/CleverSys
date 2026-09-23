@@ -1,0 +1,267 @@
+﻿@using CleverSys.Application.Features.CustomerPayments
+@using CleverSys.Domain.Enums
+@using CleverSys.Shared
+@inject ISender Mediator
+
+<div class="modal-backdrop">
+    <div class="modal-panel">
+        <div class="modal-head">
+            <h3 class="modal-title">تسجيل سداد — @(_customerName ?? "العميل")</h3>
+            <button class="modal-close" @onclick="Close" title="إغلاق">×</button>
+        </div>
+
+        <div class="modal-body">
+            @if (loadError != null)
+            {
+                <div class="alert-error">@loadError</div>
+            }
+
+            <div class="entry-summary">
+                <div class="entry-summary-row">
+                    <span>المبلغ المستحق (فواتير مفتوحة)</span>
+                    <span class="num">@DueTotal.ToString("N2") ج.م</span>
+                </div>
+                <div class="entry-summary-row">
+                    <span>رصيد العميل الإجمالي</span>
+                    <span class="num">@(_balance.HasValue ? _balance.Value.ToString("N2") : "—") ج.م</span>
+                </div>
+                <div class="entry-summary-row">
+                    <span>عدد الفواتير المفتوحة</span>
+                    <span class="num">@openInvoices.Count</span>
+                </div>
+            </div>
+
+            <div class="form-row-card">
+                <div class="form-grid form-grid-2">
+                    <label class="field">المبلغ المدفوع
+                        <input class="form-control" type="number" step="0.01" min="0" placeholder="0.00"
+                               value="@(paymentAmount == 0 ? null : paymentAmount.ToString(System.Globalization.CultureInfo.InvariantCulture))"
+                               @onchange="OnAmountChange" />
+                    </label>
+                    <label class="field">طريقة السداد
+                        <select class="form-control" @bind="paymentMethod">
+                            @foreach (PaymentMethod method in Enum.GetValues(typeof(PaymentMethod)))
+                            {
+                                <option value="@method">@MethodLabel(method)</option>
+                            }
+                        </select>
+                    </label>
+                </div>
+            </div>
+
+            <div class="form-row-card">
+                <div class="row-head">
+                    <div>
+                        <h4 class="row-title">توزيع المبلغ على الفواتير المفتوحة</h4>
+                        <p class="row-desc">ما لم يُخصص لفواتير يُحفظ تلقائياً كرصيد دائن «على الحساب» للعميل.</p>
+                    </div>
+                    <div class="badge-group">
+                        <button class="btn btn-outline btn-sm" @onclick="AutoDistribute">توزيع تلقائي</button>
+                        <button class="btn btn-outline btn-sm" @onclick="ClearAllocations">مسح التوزيع</button>
+                        <span class="badge-info">@openInvoices.Count فاتورة مفتوحة</span>
+                    </div>
+                </div>
+
+                @if (openInvoices.Any())
+                {
+                    <table class="table table-hover">
+                        <thead>
+                            <tr>
+                                <th>رقم الفاتورة</th>
+                                <th>التاريخ</th>
+                                <th>المتبقي</th>
+                                <th>المبلغ المخصص</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var inv in openInvoices)
+                            {
+                                <tr>
+                                    <td>@inv.InvoiceNumber</td>
+                                    <td>@inv.InvoiceDate.ToString("yyyy-MM-dd")</td>
+                                    <td>@inv.RemainingAmount.ToString("N2") ج.م</td>
+                                    <td>
+                                        <input class="form-control form-control-sm" type="number" step="0.01" min="0"
+                                               value="@(allocationAmounts.TryGetValue(inv.InvoiceId, out var _alloc) ? _alloc.ToString(System.Globalization.CultureInfo.InvariantCulture) : "0")"
+                                               @onchange="@(e => SetAllocation(inv, e.Value))" />
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+                else
+                {
+                    <p class="muted-block">لا توجد فواتير مفتوحة — سيُحفظ المبلغ كرصيد دائن على حساب العميل.</p>
+                }
+
+                <div class="entry-summary">
+                    <div class="entry-summary-row">
+                        <span>إجمالي المخصص</span>
+                        <span class="num @(TotalAllocated > paymentAmount ? "text-danger" : "text-ok")">@TotalAllocated.ToString("N2") ج.م</span>
+                    </div>
+                    <div class="entry-summary-row">
+                        <span>المتبقي «على الحساب»</span>
+                        <span class="num">@Math.Max(0m, paymentAmount - TotalAllocated).ToString("N2") ج.م</span>
+                    </div>
+                </div>
+
+                @if (TotalAllocated > paymentAmount)
+                {
+                    <p class="form-msg text-danger">إجمالي المخصص يتجاوز المبلغ المدفوع — قلّل التوزيع.</p>
+                }
+
+                @if (saveError != null)
+                {
+                    <p class="form-msg text-danger">@saveError</p>
+                }
+            </div>
+        </div>
+
+        <div class="modal-foot">
+            <button class="btn btn-outline" @onclick="Close">إلغاء</button>
+            <button class="btn btn-primary" @onclick="SavePayment" disabled="@(!canSave)">تأكيد السداد</button>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public Guid CustomerId { get; set; }
+    [Parameter] public EventCallback OnClosed { get; set; }
+    [Parameter] public EventCallback OnPaymentSuccess { get; set; }
+
+    private decimal paymentAmount;
+    private PaymentMethod paymentMethod = PaymentMethod.Cash;
+    private string? _customerName;
+    private decimal? _balance;
+    private List<OpenInvoiceDto> openInvoices = [];
+    private Dictionary<Guid, decimal> allocationAmounts = [];
+    private string? loadError;
+    private string? saveError;
+
+    private decimal DueTotal => openInvoices.Sum(i => i.RemainingAmount);
+    private decimal TotalAllocated => allocationAmounts.Values.Sum();
+    private bool canSave => loadError == null && paymentAmount > 0 && TotalAllocated <= paymentAmount;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Task.WhenAll(LoadOpenInvoicesAsync(), LoadBalanceAsync());
+    }
+
+    private async Task LoadOpenInvoicesAsync()
+    {
+        loadError = null;
+        var res = await Mediator.Send(new GetOpenInvoicesQuery(CustomerId));
+        if (res.IsSuccess)
+        {
+            openInvoices = res.Value?.ToList() ?? [];
+        }
+        else
+        {
+            loadError = res.Error;
+        }
+    }
+
+    private async Task LoadBalanceAsync()
+    {
+        var res = await Mediator.Send(new GetCustomerBalanceQuery(CustomerId));
+        if (res.IsSuccess && res.Value is not null)
+        {
+            _balance = res.Value.TotalBalance;
+            _customerName = res.Value.CustomerName;
+        }
+    }
+
+    private void OnAmountChange(ChangeEventArgs e)
+    {
+        if (decimal.TryParse(e.Value?.ToString(),
+                System.Globalization.NumberStyles.Number,
+                System.Globalization.CultureInfo.InvariantCulture,
+                out var value) && value > 0)
+        {
+            paymentAmount = value;
+        }
+        else
+        {
+            paymentAmount = 0;
+        }
+    }
+
+    private void AutoDistribute()
+    {
+        allocationAmounts.Clear();
+        var remaining = paymentAmount;
+        foreach (var inv in openInvoices.Where(i => i.RemainingAmount > 0).OrderBy(i => i.InvoiceDate))
+        {
+            if (remaining <= 0)
+            {
+                break;
+            }
+            var amount = Math.Min(remaining, inv.RemainingAmount);
+            allocationAmounts[inv.InvoiceId] = amount;
+            remaining -= amount;
+        }
+    }
+
+    private void ClearAllocations() => allocationAmounts.Clear();
+
+    private void SetAllocation(OpenInvoiceDto invoice, object? raw)
+    {
+        if (raw is null || !decimal.TryParse(raw.ToString(),
+                System.Globalization.NumberStyles.Number,
+                System.Globalization.CultureInfo.InvariantCulture,
+                out var value))
+        {
+            return;
+        }
+        if (value <= 0)
+        {
+            allocationAmounts.Remove(invoice.InvoiceId);
+        }
+        else
+        {
+            allocationAmounts[invoice.InvoiceId] = Math.Min(value, invoice.RemainingAmount);
+        }
+    }
+
+    private async Task SavePayment()
+    {
+        saveError = null;
+        var allocations = allocationAmounts
+            .Where(x => x.Value > 0)
+            .Select(x => new CreatePaymentAllocationRequest(x.Key, x.Value))
+            .ToList();
+
+        var cmd = new CreateCustomerPaymentCommand(
+            CustomerId,
+            DateTime.Now,
+            paymentAmount,
+            paymentMethod,
+            allocations.Any() ? CustomerPaymentAllocationMode.OnInvoice : CustomerPaymentAllocationMode.OnAccount,
+            null,
+            "سداد من خلال شاشة كشف الحساب",
+            allocations);
+
+        var res = await Mediator.Send(cmd);
+        if (res.IsSuccess)
+        {
+            await OnPaymentSuccess.InvokeAsync();
+            await Close();
+        }
+        else
+        {
+            saveError = res.Error;
+        }
+    }
+
+    private async Task Close() => await OnClosed.InvokeAsync();
+
+    private static string MethodLabel(PaymentMethod method) => method switch
+    {
+        PaymentMethod.Cash => "نقدي",
+        PaymentMethod.Card => "بطاقة",
+        PaymentMethod.BankTransfer => "تحويل بنكي",
+        PaymentMethod.Cheque => "شيك",
+        _ => method.ToString(),
+    };
+}

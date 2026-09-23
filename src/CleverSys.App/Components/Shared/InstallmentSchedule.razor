@@ -1,0 +1,257 @@
+@using MediatR
+@using CleverSys.Application.Features.Installments
+@using CleverSys.Domain.Enums
+@using CleverSys.Shared
+@inject ISender Mediator
+
+@if (loading)
+{
+    <div class="app-card"><div class="empty-card"><span>جارِ تحميل خطة التقسيط…</span></div></div>
+}
+else if (error != null)
+{
+    <div class="alert-error">@error</div>
+}
+else if (plan != null)
+{
+    <div class="app-card inst-plan-card">
+        <div class="kv-grid" style="display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:12px; margin-bottom:16px">
+            <div><span class="muted-block">الفاتورة</span><div><strong>@plan.InvoiceNumber</strong></div></div>
+            <div><span class="muted-block">العميل</span><div><strong>@(plan.CustomerName ?? "—")</strong></div></div>
+            <div><span class="muted-block">المقدَّم</span><div><strong>@plan.DownPayment.ToString("N2") ج.م.</strong></div></div>
+            <div><span class="muted-block">المموَّل</span><div><strong>@plan.FinancedAmount.ToString("N2") ج.م.</strong></div></div>
+            <div><span class="muted-block">المدفوع من الأقساط</span><div><strong>@plan.TotalPaid.ToString("N2") ج.م.</strong></div></div>
+            <div><span class="muted-block">المتبقي</span><div><strong class="@((plan.FinancedAmount - plan.TotalPaid) > 0 ? "text-danger" : "text-ok")">@((plan.FinancedAmount - plan.TotalPaid).ToString("N2")) ج.م.</strong></div></div>
+            <div><span class="muted-block">الحالة</span>
+                <div>
+                    @if (plan.IsCompleted)
+                    {
+                        <span class="badge-ok">مكتملة ✓</span>
+                    }
+                    else
+                    {
+                        <span class="badge-muted">جارية</span>
+                    }
+                </div>
+            </div>
+        </div>
+
+        @if (paySuccess != null)
+        {
+            <div class="alert-success" style="margin-bottom:12px">@paySuccess</div>
+        }
+        @if (payError != null)
+        {
+            <div class="alert-error" style="margin-bottom:12px">@payError</div>
+        }
+
+        <table class="table table-hover">
+            <thead>
+                <tr>
+                    <th>القسط</th>
+                    <th>الاستحقاق</th>
+                    <th>المبلغ</th>
+                    <th>المدفوع</th>
+                    <th>المتبقي</th>
+                    <th>الحالة</th>
+                    <th>سداد</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var inst in plan.Installments)
+                {
+                    var remaining = inst.Amount - inst.PaidAmount;
+                    <tr>
+                        <td>@inst.Sequence</td>
+                        <td>@inst.DueDate.ToString("yyyy-MM-dd")</td>
+                        <td>@inst.Amount.ToString("N2")</td>
+                        <td>@inst.PaidAmount.ToString("N2")</td>
+                        <td>
+                            @if (remaining > 0)
+                            {
+                                <span class="text-danger">@remaining.ToString("N2")</span>
+                            }
+                            else
+                            {
+                                <span class="text-ok">0.00</span>
+                            }
+                        </td>
+                        <td>
+                            @if (inst.IsPaid)
+                            {
+                                <span class="badge-ok">مسدّد ✓</span>
+                            }
+                            else if (inst.DueDate < DateTime.Today)
+                            {
+                                <span class="badge-muted" style="color:#b00020">متأخر</span>
+                            }
+                            else
+                            {
+                                <span class="badge-muted">مستحق</span>
+                            }
+                        </td>
+                        <td>
+                            @if (!inst.IsPaid)
+                            {
+                                <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap">
+                                    <input class="form-control pay-amount" type="number" step="any" min="0"
+                                           value="@payAmounts.GetValueOrDefault(inst.Sequence).ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                           @oninput="(e) => SetPayAmount(inst.Sequence, e.Value?.ToString())"
+                                           style="width:100px" />
+                                    <select class="form-control pay-method" @onchange="(e) => SetPayMethod(inst.Sequence, e.Value?.ToString())" style="width:110px">
+                                        @foreach (var m in Methods)
+                                        {
+                                            <option value="@((int)m)" selected="@(payMethods.GetValueOrDefault(inst.Sequence) == m)">@MethodLabel(m)</option>
+                                        }
+                                    </select>
+                                    <button class="btn btn-primary btn-sm" disabled="@(busySeq == inst.Sequence)" @onclick="() => PayAsync(inst.Sequence)">
+                                        @(busySeq == inst.Sequence ? "جارٍ…" : "سداد")
+                                    </button>
+                                </div>
+                            }
+                            else
+                            {
+                                <span class="muted-block">—</span>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public Guid PlanId { get; set; }
+
+    [Parameter]
+    public EventCallback Amending { get; set; }
+
+    private static readonly PaymentMethod[] Methods =
+    {
+        PaymentMethod.Cash,
+        PaymentMethod.Card,
+        PaymentMethod.BankTransfer,
+        PaymentMethod.Cheque,
+    };
+
+    private InstallmentPlanDto? plan;
+    private bool loading = true;
+    private string? error;
+    private readonly Dictionary<int, decimal> payAmounts = new();
+    private readonly Dictionary<int, PaymentMethod> payMethods = new();
+    private int? busySeq;
+    private string? payError;
+    private string? paySuccess;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        error = null;
+        var result = await Mediator.Send(new GetInstallmentPlanQuery(PlanId: PlanId));
+        if (result.IsSuccess)
+        {
+            plan = result.Value;
+            ResetPayInputs();
+        }
+        else
+        {
+            error = result.Error;
+        }
+        loading = false;
+    }
+
+    private void ResetPayInputs()
+    {
+        if (plan == null)
+        {
+            return;
+        }
+
+        foreach (var inst in plan.Installments)
+        {
+            if (inst.IsPaid)
+            {
+                payAmounts.Remove(inst.Sequence);
+                payMethods.Remove(inst.Sequence);
+                continue;
+            }
+
+            payAmounts[inst.Sequence] = inst.Amount - inst.PaidAmount;
+            if (!payMethods.ContainsKey(inst.Sequence))
+            {
+                payMethods[inst.Sequence] = PaymentMethod.Cash;
+            }
+        }
+    }
+
+    private void SetPayAmount(int sequence, string? value)
+    {
+        decimal.TryParse(value, System.Globalization.NumberStyles.Any,
+            System.Globalization.CultureInfo.InvariantCulture, out var parsed);
+        payAmounts[sequence] = parsed < 0 ? 0m : parsed;
+    }
+
+    private void SetPayMethod(int sequence, string? value)
+    {
+        if (Enum.TryParse<PaymentMethod>(value, out var method))
+        {
+            payMethods[sequence] = method;
+        }
+    }
+
+    private async Task PayAsync(int sequence)
+    {
+        payError = null;
+        paySuccess = null;
+
+        var amount = payAmounts.GetValueOrDefault(sequence);
+        if (amount <= 0m)
+        {
+            payError = "حدد قيمة دفعة أكبر من صفر.";
+            return;
+        }
+
+        busySeq = sequence;
+        try
+        {
+            var result = await Mediator.Send(new RecordInstallmentPaymentCommand(
+                PlanId,
+                sequence,
+                amount,
+                payMethods.GetValueOrDefault(sequence, PaymentMethod.Cash),
+                Notes: null));
+
+            if (result.IsSuccess)
+            {
+                plan = result.Value;
+                ResetPayInputs();
+                paySuccess = $"تم تسجيل سداد قسط رقم {sequence} بقيمة {amount:N2} ج.م.";
+                await Amending.InvokeAsync();
+            }
+            else
+            {
+                payError = result.Error;
+            }
+        }
+        finally
+        {
+            busySeq = null;
+        }
+    }
+
+    private static string MethodLabel(PaymentMethod m) => m switch
+    {
+        PaymentMethod.Cash => "كاش",
+        PaymentMethod.Card => "بطاقة",
+        PaymentMethod.BankTransfer => "تحويل بنكي",
+        PaymentMethod.Cheque => "شيك",
+        _ => m.ToString(),
+    };
+}

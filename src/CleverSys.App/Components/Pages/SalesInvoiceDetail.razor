@@ -1,0 +1,550 @@
+@page "/sales/{Id:guid}"
+@using MediatR
+@using CleverSys.App.Services.Printing
+@using CleverSys.Application.Features.Installments
+@using CleverSys.Application.Features.Printing
+@using CleverSys.Application.Features.Sales
+@using CleverSys.Domain.Enums
+@using CleverSys.Shared
+@inject ISender Mediator
+@inject NavigationManager Nav
+@inject IReceiptPreviewService ReceiptPreviewService
+
+<PageTitle>فتح فاتورة البيع</PageTitle>
+
+<div class="content">
+    <div class="page-head">
+        <div>
+            <h1 class="page-title">فاتورة البيع @(invoice?.Number)</h1>
+            <p class="page-desc">تفاصيل الفاتورة وتسجيل المردودات مع ملاحظة.</p>
+        </div>
+        <div>
+            @if (invoice?.Status == InvoiceStatus.Posted)
+            {
+                <button class="btn btn-outline" style="font-size:13px; padding:8px 14px" disabled="@(previewing)" @onclick="Preview">
+                    @(previewing ? "جارٍ…" : "معاينة الإيصال")
+                </button>
+                <button class="btn btn-outline" style="font-size:13px; padding:8px 14px" disabled="@(printing)" @onclick="Print">
+                    @(printing ? "جارٍ…" : "طباعة الإيصال")
+                </button>
+                <a class="btn btn-outline" href="debit-notes?invoice=@Id" style="font-size:13px; padding:8px 14px">إشعار مدين</a>
+                <a class="btn btn-outline" href="credit-notes?invoice=@Id" style="font-size:13px; padding:8px 14px">إشعار دائن</a>
+            }
+            <a class="btn btn-outline" href="sales" style="font-size:13px; padding:8px 14px">← الفواتير</a>
+        </div>
+        @if (printMsg != null)
+        {
+            <div class="form-msg @(printMsgIsErr ? "text-danger" : "text-ok")">@printMsg</div>
+        }
+    </div>
+
+    @if (error != null)
+    {
+        <div class="alert-error">@error</div>
+    }
+    else if (loading)
+    {
+        <div class="table-wrap">
+            <div class="empty-card"><span>جارِ التحميل…</span></div>
+        </div>
+    }
+    else if (invoice != null)
+    {
+        <div class="app-card">
+            <div class="kv-grid" style="display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:12px; margin-bottom:20px">
+                <div><span class="muted-block">التاريخ</span><div><strong>@invoice.InvoiceDate.ToString("yyyy-MM-dd")</strong></div></div>
+                <div><span class="muted-block">العميل</span><div><strong>@(invoice.CustomerName ?? "كاش")</strong></div></div>
+                <div><span class="muted-block">المخزن</span><div><strong>@invoice.WarehouseName</strong></div></div>
+                <div><span class="muted-block">نوع الدفع</span><div><strong>@PaymentLabel(invoice.PaymentType)</strong></div></div>
+                <div><span class="muted-block">الإجمالي</span><div><strong>@invoice.Total.ToString("N2") ج.م.</strong></div></div>
+                @if (invoice.ReturnedAmount > 0)
+                {
+                    <div><span class="muted-block">المردودات</span><div><strong class="text-danger">-@invoice.ReturnedAmount.ToString("N2") ج.م.</strong></div></div>
+                }
+                <div><span class="muted-block">المدفوع</span><div><strong>@invoice.PaidAmount.ToString("N2") ج.م.</strong></div></div>
+                <div><span class="muted-block">المتبقي</span>
+                    <div>
+                        @if (invoice.RemainingAmount > 0)
+                        {
+                            <strong class="text-danger">@invoice.RemainingAmount.ToString("N2") ج.م.</strong>
+                        }
+                        else
+                        {
+                            <strong class="text-ok">0</strong>
+                        }
+                    </div>
+                </div>
+                <div><span class="muted-block">الحالة</span>
+                    <div>
+                        @if (invoice.Status == InvoiceStatus.Void)
+                        {
+                            <span class="badge-muted">ملغية</span>
+                        }
+                        else
+                        {
+                            <span class="badge-ok">مسجلة</span>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            <table class="table table-hover">
+                <thead>
+                    <tr>
+                        <th>الصنف</th>
+                        <th>الوحدة</th>
+                        <th>الكمية</th>
+                        <th>السعر</th>
+                        <th>المردود المطلوب</th>
+                        <th>قيمة البند</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in invoice.Items)
+                    {
+                        var entered = returnQtys.GetValueOrDefault(item.Id);
+                        <tr>
+                            <td>@item.ItemName</td>
+                            <td>@item.ItemUnitName</td>
+                            <td>@item.Quantity.ToString("N0")</td>
+                            <td>@item.FinalPrice.ToString("N2") ج.م.</td>
+                            <td>
+                                <input class="form-control return-qty" type="number" step="any" min="0" max="@item.Quantity.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                       value="@entered.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                       @oninput="(e) => SetReturnQty(item.Id, e.Value?.ToString())"
+                                       style="width:110px" />
+                            </td>
+                            <td>@item.LineTotal.ToString("N2") ج.م.</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+
+            <div style="margin-top:18px; max-width:520px">
+                <label class="field">ملاحظة المردود
+                    <textarea class="form-control return-note" placeholder="سبب الرد… (اختياري)" rows="3"
+                              value="@returnNote" @oninput="(e) => returnNote = e.Value?.ToString()"></textarea>
+                </label>
+
+                <div class="tt-row" style="margin-top:12px">
+                    <span>قيمة المردود</span>
+                    <span class="num">@ReturnTotal.ToString("N2") ج.م.</span>
+                </div>
+
+                <div style="margin-top:14px; display:flex; gap:10px; align-items:center; flex-wrap:wrap">
+                    <button class="btn btn-primary" disabled="@(busy || ReturnTotal <= 0)" @onclick="SaveReturn">
+                        @(busy ? "جارٍ التسجيل…" : "تسجيل المردود ✓")
+                    </button>
+                    @if (saveError != null)
+                    {
+                        <span class="alert-error" style="flex:1">@saveError</span>
+                    }
+                    else if (saveSuccess != null)
+                    {
+                        <span class="alert-success" style="flex:1">@saveSuccess</span>
+                    }
+                </div>
+            </div>
+        </div>
+
+        @if (planId.HasValue)
+        {
+            <InstallmentSchedule PlanId="planId.Value" Amending="ReloadInvoiceTotals" />
+        }
+
+        <div class="app-card" style="margin-top:16px">
+            <h2 style="font-size:15px; margin:0 0 10px">سجل المردودات السابقة</h2>
+            @if (returnsData == null)
+            {
+                <div class="empty-card"><span>جارِ التحميل…</span></div>
+            }
+            else if (!returnsData.Items.Any())
+            {
+                <div class="empty-card" style="text-align:center; padding:18px">لا توجد مردودات مسجلة على هذه الفاتورة بعد.</div>
+            }
+            else
+            {
+                foreach (var ret in returnsData.Items)
+                {
+                    <div class="ticket-line" style="border:1px solid #eee; border-radius:10px; padding:12px; margin-bottom:10px">
+                        <div class="tl-top">
+                            <span class="tl-name">@ret.Number — @ret.ReturnDate.ToString("yyyy-MM-dd") — @ret.Total.ToString("N2") ج.م.</span>
+                            <span style="display:flex; gap:6px">
+                                <button class="btn btn-outline" style="font-size:11px; padding:4px 10px"
+                                        disabled="@(previewingReturn == ret.Id)" @onclick="() => PreviewReturn(ret.Id)">
+                                    @(previewingReturn == ret.Id ? "جارٍ…" : "معاينة")
+                                </button>
+                                <button class="btn btn-outline" style="font-size:11px; padding:4px 10px"
+                                        disabled="@(printingReturn == ret.Id)" @onclick="() => PrintReturn(ret.Id)">
+                                    @(printingReturn == ret.Id ? "جارٍ…" : "طباعة")
+                                </button>
+                            </span>
+                        </div>
+                        <div style="font-size:13px; margin-top:6px">
+                            @foreach (var ri in ret.Items)
+                            {
+                                <div>@ri.ItemName × @ri.Quantity.ToString("N0") @ri.ItemUnitName — @ri.LineTotal.ToString("N2") ج.م.</div>
+                            }
+                        </div>
+                        @if (!string.IsNullOrWhiteSpace(ret.Notes))
+                        {
+                            <div class="muted-block" style="margin-top:6px">ملاحظة: @ret.Notes</div>
+                        }
+                    </div>
+                }
+            }
+        </div>
+    }
+
+    @if (showPreview)
+    {
+        <div class="modal-backdrop" @onclick="ClosePreview">
+            <div class="modal-panel" style="max-width:@(preview?.IsPdf == true ? "740px" : "430px")" @onclick:stopPropagation="true">
+                <div class="modal-head">
+                    <h3 class="modal-title">معاينة الإيصال</h3>
+                    <button class="modal-close" type="button" @onclick="ClosePreview">×</button>
+                </div>
+                <div class="modal-body">
+                    @if (previewLoading)
+                    {
+                        <div class="empty-card"><span>جارِ إنشاء المعاينة…</span></div>
+                    }
+                    else if (previewError != null)
+                    {
+                        <div class="alert-error">@previewError</div>
+                    }
+                    else if (preview != null)
+                    {
+                        @if (preview.IsPdf)
+                        {
+                            <iframe class="receipt-preview-pdf" src="data:application/pdf;base64,@preview.PdfBase64"></iframe>
+                        }
+                        else
+                        {
+                            <pre class="receipt-ticket" dir="ltr">@preview.ThermalText</pre>
+                        }
+                        <div class="muted-block" style="font-size:12px; text-align:center">
+                            القالب: @preview.TemplateName · العدد: @preview.Copies @(preview.IsReprint ? " · إعادة طباعة" : "") · المستند: @preview.DocumentNumber
+                        </div>
+                    }
+                </div>
+                <div class="modal-foot">
+                    <button class="btn btn-outline" type="button" @onclick="ClosePreview">إغلاق</button>
+                    <button class="btn btn-primary" type="button" disabled="@(previewLoading || previewError != null || preview == null)" @onclick="ConfirmPreviewPrint">
+                        @(confirmingPrint ? "جارٍ الطباعة…" : "تأكيد الطباعة")
+                    </button>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter]
+    public Guid Id { get; set; }
+
+    private SalesInvoiceDto? invoice;
+    private PagedResult<SalesReturnDto>? returnsData;
+    private Guid? planId;
+    private bool loading = true;
+    private string? error;
+    private bool printing;
+    private string? printMsg;
+    private bool printMsgIsErr;
+    private Guid? printingReturn;
+    private bool showPreview;
+    private bool previewLoading;
+    private bool confirmingPrint;
+    private string? previewError;
+    private ReceiptPreview? preview;
+    private (ReceiptDocumentType Type, Guid DocumentId)? previewTarget;
+    private bool previewing;
+    private Guid? previewingReturn;
+
+    private async Task PrintReturn(Guid returnId)
+    {
+        printingReturn = returnId;
+        printMsg = null;
+        try
+        {
+            var result = await Mediator.Send(new EnqueuePrintJobCommand(
+                ReceiptDocumentType.SalesReturn,
+                returnId));
+
+            printMsgIsErr = !result.IsSuccess;
+            printMsg = result.IsSuccess
+                ? "أُضيفت مهمة الطباعة إلى قائمة الانتظار."
+                : result.Error;
+        }
+        finally
+        {
+            printingReturn = null;
+        }
+    }
+
+    private async Task Preview()
+    {
+        await ShowPreviewAsync(ReceiptDocumentType.SaleReceipt, Id, isReprint: true);
+    }
+
+    private async Task PreviewReturn(Guid returnId)
+    {
+        await ShowPreviewAsync(ReceiptDocumentType.SalesReturn, returnId, isReprint: false);
+    }
+
+    private async Task ShowPreviewAsync(ReceiptDocumentType type, Guid documentId, bool isReprint)
+    {
+        if (type == ReceiptDocumentType.SaleReceipt)
+        {
+            previewing = true;
+        }
+        else
+        {
+            previewingReturn = documentId;
+        }
+
+        showPreview = true;
+        previewLoading = true;
+        confirmingPrint = false;
+        previewError = null;
+        preview = null;
+        previewTarget = null;
+
+        try
+        {
+            var result = await ReceiptPreviewService.BuildAsync(type, documentId, isReprint);
+            if (result.IsSuccess)
+            {
+                preview = result.Value;
+                previewTarget = (type, documentId);
+            }
+            else
+            {
+                previewError = result.Error;
+            }
+        }
+        catch (Exception ex)
+        {
+            previewError = ex.Message;
+        }
+        finally
+        {
+            previewLoading = false;
+            if (type == ReceiptDocumentType.SaleReceipt)
+            {
+                previewing = false;
+            }
+            else
+            {
+                previewingReturn = null;
+            }
+        }
+    }
+
+    private void ClosePreview()
+    {
+        showPreview = false;
+        preview = null;
+        previewError = null;
+        previewTarget = null;
+        confirmingPrint = false;
+    }
+
+    private async Task ConfirmPreviewPrint()
+    {
+        if (previewTarget is null)
+        {
+            return;
+        }
+
+        var (type, documentId) = previewTarget.Value;
+        showPreview = false;
+        preview = null;
+        previewError = null;
+        previewTarget = null;
+
+        confirmingPrint = true;
+        try
+        {
+            if (type == ReceiptDocumentType.SaleReceipt)
+            {
+                await Print();
+            }
+            else
+            {
+                await PrintReturn(documentId);
+            }
+        }
+        finally
+        {
+            confirmingPrint = false;
+        }
+    }
+
+    private readonly Dictionary<Guid, decimal> returnQtys = new();
+    private string returnNote = string.Empty;
+    private bool busy;
+    private string? saveError;
+    private string? saveSuccess;
+
+    private decimal ReturnTotal
+    {
+        get
+        {
+            if (invoice == null)
+            {
+                return 0m;
+            }
+
+            return invoice.Items
+                .Sum(i => returnQtys.GetValueOrDefault(i.Id) * i.FinalPrice);
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        error = null;
+        returnNote = string.Empty;
+        saveError = null;
+        saveSuccess = null;
+        returnQtys.Clear();
+
+        await ReloadAsync();
+
+        loading = false;
+    }
+
+    private async Task ReloadAsync()
+    {
+        var result = await Mediator.Send(new GetSalesInvoiceQuery(Id));
+        if (result.IsSuccess)
+        {
+            invoice = result.Value;
+            var returnsResult = await Mediator.Send(new ListSalesReturnsQuery(Id));
+            returnsData = returnsResult.IsSuccess ? returnsResult.Value : null;
+
+            var planResult = await Mediator.Send(new GetInstallmentPlanQuery(SalesInvoiceId: Id));
+            planId = planResult.IsSuccess ? planResult.Value!.Id : (Guid?)null;
+        }
+        else
+        {
+            error = result.Error;
+        }
+    }
+
+    private async Task ReloadInvoiceTotals()
+    {
+        var result = await Mediator.Send(new GetSalesInvoiceQuery(Id));
+        if (result.IsSuccess)
+        {
+            invoice = result.Value;
+        }
+    }
+
+    private async Task Print()
+    {
+        printing = true;
+        printMsg = null;
+        try
+        {
+            var result = await Mediator.Send(new EnqueuePrintJobCommand(
+                ReceiptDocumentType.SaleReceipt,
+                Id,
+                IsReprint: true));
+
+            printMsgIsErr = !result.IsSuccess;
+            printMsg = result.IsSuccess
+                ? "أُضيفت مهمة الطباعة إلى قائمة الانتظار."
+                : result.Error;
+        }
+        finally
+        {
+            printing = false;
+        }
+    }
+
+    private void SetReturnQty(Guid itemId, string? value)
+    {
+        decimal parsed = 0m;
+        decimal.TryParse(value, System.Globalization.NumberStyles.Any,
+            System.Globalization.CultureInfo.InvariantCulture, out parsed);
+        if (parsed < 0)
+        {
+            parsed = 0m;
+        }
+
+        var line = invoice?.Items.FirstOrDefault(i => i.Id == itemId);
+        if (line != null && parsed > line.Quantity)
+        {
+            parsed = line.Quantity;
+        }
+
+        returnQtys[itemId] = parsed;
+    }
+
+    private async Task SaveReturn()
+    {
+        if (invoice == null)
+        {
+            return;
+        }
+
+        saveError = null;
+        saveSuccess = null;
+
+        var items = returnQtys
+            .Where(kv => kv.Value > 0)
+            .Select(kv => new SalesReturnLineRequest(kv.Key, kv.Value))
+            .ToList();
+
+        if (items.Count == 0)
+        {
+            saveError = "حدد كمية مرتجعة أكبر من صفر.";
+            return;
+        }
+
+        busy = true;
+        try
+        {
+            var result = await Mediator.Send(new CreateSalesReturnCommand(
+                invoice.Id,
+                invoice.WarehouseId,
+                string.IsNullOrWhiteSpace(returnNote) ? null : returnNote.Trim(),
+                items));
+
+            if (result.IsSuccess)
+            {
+                saveSuccess = $"تم تسجيل المردود #{result.Value.Number} بقيمة {result.Value.Total:N2} ج.م. — خُصمت من رصيد الفاتورة.";
+                returnNote = string.Empty;
+                foreach (var key in returnQtys.Keys.ToList())
+                {
+                    returnQtys[key] = 0m;
+                }
+
+                await ReloadAsync();
+            }
+            else
+            {
+                saveError = result.Error;
+            }
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private static string PaymentLabel(PaymentType t) => t switch
+    {
+        PaymentType.Cash => "كاش",
+        PaymentType.Credit => "آجل",
+        PaymentType.Installment => "تقسيط",
+        _ => "مدفوع جزئياً",
+    };
+}

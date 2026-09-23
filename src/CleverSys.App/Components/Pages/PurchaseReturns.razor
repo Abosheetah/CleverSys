@@ -1,0 +1,283 @@
+@page "/purchase-returns"
+@using CleverSys.Application.Features.PurchaseReturns
+@using CleverSys.Application.Features.Purchases
+@using CleverSys.Domain.Enums
+@using CleverSys.Shared
+@inject ISender Mediator
+
+<PageTitle>مردودات الشراء</PageTitle>
+
+<div class="content">
+    <div class="page-head">
+        <div>
+            <h1 class="page-title">مردودات الشراء</h1>
+            <p class="page-desc">إرجاع أصناف من فاتورة شراء مرحّلة وترحيل قيدها المحاسبي تلقائياً.</p>
+        </div>
+        <a class="btn btn-outline" href="purchases" style="font-size:13px; padding:9px 16px">عرض فواتير الشراء ←</a>
+    </div>
+
+    @if (saveError != null)
+    {
+        <div class="alert-error">@saveError</div>
+    }
+
+    <div class="form-row-card">
+        <div class="form-row-head">
+            <span>فاتورة الشراء</span>
+            <span class="badge-info">@invoices.Count فاتورة متاحة للمردود</span>
+        </div>
+
+        @if (invoices.Count == 0)
+        {
+            <div class="empty-state">
+                <div class="empty-icon">📦</div>
+                <h3>لا توجد فواتير شراء متاحة للمردود</h3>
+                <p>الفواتير المرتجعة بالكامل أو غير المرحّلة لا تظهر هنا. يمكنك متابعة فواتير الشراء من صفحة المشتريات، ثم عُد لتسجيل المردود.</p>
+                <a class="btn btn-primary" href="purchases">الانتقال إلى فواتير الشراء</a>
+            </div>
+        }
+        else
+        {
+            <label class="field">فاتورة الشراء
+                <select class="form-control" value="@selectedInvoiceId" @onchange="OnInvoiceChanged">
+                    <option value="">— اختر فاتورة شراء مرحّلة —</option>
+                    @foreach (var inv in invoices)
+                    {
+                        <option value="@inv.Id">@inv.Number — @inv.SupplierName (@inv.InvoiceDate.ToShortDateString())</option>
+                    }
+                </select>
+            </label>
+
+            @if (invoice != null)
+            {
+                <div class="entry-summary">
+                    <div class="entry-summary-row">
+                        <span>رقم الفاتورة</span>
+                        <span class="num">@invoice.InvoiceNumber</span>
+                    </div>
+                    <div class="entry-summary-row">
+                        <span>المورد</span>
+                        <span>@invoice.SupplierName</span>
+                    </div>
+                    <div class="entry-summary-row">
+                        <span>تاريخ الفاتورة</span>
+                        <span>@invoice.InvoiceDate.ToString("yyyy-MM-dd")</span>
+                    </div>
+                    <div class="entry-summary-row">
+                        <span>إجمالي الفاتورة</span>
+                        <span class="num text-ok">@invoice.Total.ToString("N2") ج.م</span>
+                    </div>
+                    <div class="entry-summary-row">
+                        <span>مرتجع سابقاً</span>
+                        <span class="num">@invoice.ReturnedAmount.ToString("N2") ج.م</span>
+                    </div>
+                    <div class="entry-summary-row">
+                        <span>المتبقي للمردود</span>
+                        <span class="num text-ok">@invoice.RemainingToReturn.ToString("N2") ج.م</span>
+                    </div>
+                    <div class="entry-summary-row">
+                        <span>المخزن</span>
+                        <span>@invoice.WarehouseName</span>
+                    </div>
+                </div>
+            }
+            else if (selectedInvoiceId != Guid.Empty)
+            {
+                <p class="muted-block">جاري تحميل الفاتورة...</p>
+            }
+            else
+            {
+                <p class="muted-block">اختر الفاتورة المراد إرجاع أصناف منها.</p>
+            }
+        }
+    </div>
+
+    @if (invoice != null)
+    {
+        <div class="form-row-card">
+            <div class="form-row-head">
+                <span>الكميات المرجعة</span>
+            </div>
+
+            <div class="table-responsive">
+                <table class="table table-hover">
+                    <thead>
+                        <tr>
+                            <th>الصنف</th>
+                            <th>الوحدة</th>
+                            <th>كمية الفاتورة</th>
+                            <th>المتاح للرد</th>
+                            <th>التكلفة</th>
+                            <th>الكمية المرجعة</th>
+                            <th>القيمة</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var it in invoice.Items)
+                        {
+                            <tr>
+                                <td>@it.ItemName</td>
+                                <td>@it.UnitName</td>
+                                <td>@it.Quantity.ToString("N0")</td>
+                                <td>@it.ReturnableQuantity.ToString("N0")</td>
+                                <td>@it.UnitCost.ToString("N2") ج.م</td>
+                                <td>
+                                    <input type="number" class="form-control form-control-sm" style="max-width:130px"
+                                           value="@ReturnQuantities[it.PurchaseInvoiceItemId]"
+                                           @onchange="e => OnQuantityChanged(it, e)" />
+                                </td>
+                                <td>@((ReturnQuantities.GetValueOrDefault(it.PurchaseInvoiceItemId) * it.UnitCost).ToString("N2")) ج.م</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="form-actions">
+                <button class="btn btn-primary" @onclick="SaveReturn" disabled="@(!canSave)">حفظ مردود الشراء</button>
+                <span class="price-badge">إجمالي المردود: @TotalReturn.ToString("N2") ج.م</span>
+                @if (!canSave && TotalReturn > invoice.RemainingToReturn)
+                {
+                    <span class="form-msg text-danger">المردود يتجاوز المتبقي المسموح به.</span>
+                }
+            </div>
+        </div>
+    }
+
+    <div class="form-row-card">
+        <div class="form-row-head">
+            <span>سجل مردودات الشراء</span>
+            <span class="badge-muted">@(returnsList?.Count ?? 0) مردود</span>
+        </div>
+
+        <div class="table-responsive">
+            <table class="table table-hover">
+                <thead>
+                    <tr>
+                        <th>الرقم</th>
+                        <th>التاريخ</th>
+                        <th>رقم الفاتورة</th>
+                        <th>المورد</th>
+                        <th>الإجمالي</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (returnsList == null)
+                    {
+                        <tr><td colspan="5" class="text-center">جاري التحميل...</td></tr>
+                    }
+                    else if (!returnsList.Any())
+                    {
+                        <tr><td colspan="5" class="text-center">لا توجد مردودات شراء مسجلة.</td></tr>
+                    }
+                    else
+                    {
+                        @foreach (var r in returnsList)
+                        {
+                            <tr>
+                                <td>@r.Number</td>
+                                <td>@r.ReturnDate.ToShortDateString()</td>
+                                <td>@r.InvoiceNumber</td>
+                                <td>@r.SupplierName</td>
+                                <td>@r.Total.ToString("N2") ج.م</td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+@code {
+    private List<PurchaseInvoiceListItemDto> invoices = new();
+    private Guid selectedInvoiceId = Guid.Empty;
+    private PurchaseInvoiceForReturnDto? invoice;
+    private Dictionary<Guid, decimal> ReturnQuantities = new();
+    private IReadOnlyList<PurchaseReturnListItemDto>? returnsList;
+    private string? saveError;
+
+    private decimal TotalReturn => invoice is null
+        ? 0m
+        : invoice.Items.Sum(it => ReturnQuantities.GetValueOrDefault(it.PurchaseInvoiceItemId) * it.UnitCost);
+
+    private bool canSave => invoice != null && TotalReturn > 0 && TotalReturn <= invoice.RemainingToReturn;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadInvoices();
+        await LoadReturns();
+    }
+
+    private async Task LoadInvoices()
+    {
+        var res = await Mediator.Send(new ListPurchaseInvoicesQuery(PageSize: 500));
+        if (res.IsSuccess)
+        {
+            invoices = res.Value!.Items
+                .Where(i => i.Status == InvoiceStatus.Posted && i.Total - i.ReturnedAmount > 0)
+                .ToList();
+        }
+    }
+
+    private async Task OnInvoiceChanged(ChangeEventArgs e)
+    {
+        if (Guid.TryParse(e.Value?.ToString(), out var id))
+        {
+            selectedInvoiceId = id;
+            var res = await Mediator.Send(new GetPurchaseInvoiceForReturnQuery(id));
+            if (res.IsSuccess)
+            {
+                invoice = res.Value;
+                ReturnQuantities = invoice.Items.ToDictionary(it => it.PurchaseInvoiceItemId, _ => 0m);
+            }
+            else
+            {
+                invoice = null;
+            }
+        }
+        else
+        {
+            selectedInvoiceId = Guid.Empty;
+            invoice = null;
+        }
+    }
+
+    private void OnQuantityChanged(PurchaseInvoiceForReturnItemDto it, ChangeEventArgs e)
+    {
+        decimal.TryParse(e.Value?.ToString(), out var qty);
+        qty = Math.Clamp(qty, 0m, it.ReturnableQuantity);
+        ReturnQuantities[it.PurchaseInvoiceItemId] = qty;
+    }
+
+    private async Task SaveReturn()
+    {
+        if (invoice == null) return;
+
+        var items = invoice.Items
+            .Where(it => ReturnQuantities.GetValueOrDefault(it.PurchaseInvoiceItemId) > 0)
+            .Select(it => new PurchaseReturnLineRequest(it.PurchaseInvoiceItemId, ReturnQuantities[it.PurchaseInvoiceItemId]))
+            .ToList();
+
+        var res = await Mediator.Send(new CreatePurchaseReturnCommand(invoice.InvoiceId, null, null, items));
+        if (res.IsSuccess)
+        {
+            selectedInvoiceId = Guid.Empty;
+            invoice = null;
+            ReturnQuantities = new Dictionary<Guid, decimal>();
+            saveError = null;
+            await LoadInvoices();
+            await LoadReturns();
+        }
+        else
+        {
+            saveError = res.Error;
+        }
+    }
+
+    private async Task LoadReturns()
+    {
+        var res = await Mediator.Send(new ListPurchaseReturnsQuery());
+        if (res.IsSuccess) returnsList = res.Value;
+    }
+}

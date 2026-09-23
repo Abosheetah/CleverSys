@@ -1,0 +1,60 @@
+using System.Reflection;
+using CleverSys.Application.Abstractions;
+using CleverSys.Application.Accounting;
+using CleverSys.Application.Common.Behaviors;
+using CleverSys.Application.Features.SalesNotes;
+using CleverSys.Application.Services.Barcode;
+using CleverSys.Application.Services.PartnerLedger;
+using FluentValidation;
+using MediatR;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace CleverSys.Application;
+
+public static class DependencyInjection
+{
+    public static IServiceCollection AddApplication(this IServiceCollection services)
+    {
+        var assembly = Assembly.GetExecutingAssembly();
+
+        services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(assembly));
+
+        services.AddValidatorsFromAssembly(assembly);
+
+        services.AddTransient(typeof(IPipelineBehavior<,>), typeof(ValidationBehavior<,>));
+        services.AddScoped<ScopedRequestGate>();
+        services.AddTransient(typeof(IPipelineBehavior<,>), typeof(ScopedRequestGateBehavior<,>));
+
+        services.AddScoped<IPostingService, PostingService>();
+        services.AddScoped<IAccountDefaultsService, AccountDefaultsService>();
+        services.AddScoped<ISalesNotePostingService, SalesNotePostingService>();
+
+        services.AddScoped<IBarcodeGeneratorService, BarcodeGeneratorService>();
+        services.AddScoped<IBarcodeImageService, BarcodeImageService>();
+        services.AddScoped<IPartnerLedgerService, PartnerLedgerService>();
+
+        RegisterDomainEventHandlers(services, assembly);
+
+        return services;
+    }
+
+    private static void RegisterDomainEventHandlers(IServiceCollection services, Assembly assembly)
+    {
+        foreach (var type in assembly.GetTypes())
+        {
+            if (type.IsAbstract || type.IsInterface || type.IsGenericTypeDefinition)
+            {
+                continue;
+            }
+
+            var closedHandlerInterfaces = type.GetInterfaces()
+                .Where(i => i.IsGenericType
+                            && i.GetGenericTypeDefinition() == typeof(IDomainEventHandler<>));
+
+            foreach (var handlerInterface in closedHandlerInterfaces)
+            {
+                services.AddScoped(handlerInterface, type);
+            }
+        }
+    }
+}

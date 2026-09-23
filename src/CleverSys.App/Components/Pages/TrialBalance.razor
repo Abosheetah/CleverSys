@@ -1,0 +1,121 @@
+@page "/reports/trial-balance"
+@using MediatR
+@using CleverSys.Application.Features.Reports
+@using CleverSys.Shared
+@inject ISender Mediator
+
+<PageTitle>ميزان المراجعة</PageTitle>
+
+<div class="content">
+    <div class="page-head">
+        <div>
+            <h1 class="page-title">ميزان المراجعة</h1>
+            <p class="page-desc">توازن القيود المرحّلة — مجموع المدين يجب أن يساوي مجموع الدائن.</p>
+        </div>
+        <a class="btn btn-outline" href="reports" style="font-size:13px; padding:9px 16px">← التقارير</a>
+    </div>
+
+    <div class="form-row-card">
+        <div class="form-grid form-grid-3">
+            <label class="field">من
+                <input class="form-control" type="date" @bind="fromDate" @bind:after="Load" />
+            </label>
+            <label class="field">إلى
+                <input class="form-control" type="date" @bind="toDate" @bind:after="Load" />
+            </label>
+        </div>
+    </div>
+
+    @if (error != null)
+    {
+        <div class="alert-error">@error</div>
+    }
+    else if (loading)
+    {
+        <div class="table-wrap">
+            <div class="empty-card"><span>جارِ التحميل…</span></div>
+        </div>
+    }
+    else
+    {
+        @if (!balanced)
+        {
+            <div class="alert-error">الميزان غير متزن: المدين @data!.DebitTotal.ToString("N2") مقابل الدائن @data.CreditTotal.ToString("N2").</div>
+        }
+
+        <div class="app-card">
+            <table class="table table-hover">
+                <thead>
+                    <tr>
+                        <th>الحساب</th>
+                        <th>مدين</th>
+                        <th>دائن</th>
+                        <th>الرصيد</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (!data!.Lines.Any())
+                    {
+                        <tr>
+                            <td colspan="4" class="text-center" style="padding:34px">
+                                لا توجد قيود مرحّلة في هذه الفترة.
+                            </td>
+                        </tr>
+                    }
+                    else
+                    {
+                        @foreach (var line in data.Lines)
+                        {
+                            <tr>
+                                <td>@line.AccountCode — @line.AccountName</td>
+                                <td>@(line.Debit == 0 ? "—" : line.Debit.ToString("N2"))</td>
+                                <td>@(line.Credit == 0 ? "—" : line.Credit.ToString("N2"))</td>
+                                <td>@line.NetBalance.ToString("N2")</td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+                <tfoot>
+                    <tr>
+                        <th>الإجمالي</th>
+                        <th>@data.DebitTotal.ToString("N2")</th>
+                        <th>@data.CreditTotal.ToString("N2")</th>
+                        <th></th>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+    }
+</div>
+
+@code {
+    private TrialBalanceDto? data;
+    private bool loading = true;
+    private string? error;
+    private bool balanced = true;
+    private DateTime? fromDate;
+    private DateTime? toDate;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        loading = true;
+        StateHasChanged();
+        var result = await Mediator.Send(new GetTrialBalanceQuery(fromDate, toDate));
+        if (result.IsSuccess)
+        {
+            data = result.Value;
+            balanced = data.DebitTotal == data.CreditTotal;
+        }
+        else
+        {
+            error = result.Error;
+        }
+        loading = false;
+        StateHasChanged();
+    }
+}

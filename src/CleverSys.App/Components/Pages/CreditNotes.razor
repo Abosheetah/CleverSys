@@ -1,0 +1,431 @@
+@page "/credit-notes"
+@using CleverSys.Application.Features.Printing
+@using CleverSys.Application.Features.SalesNotes
+@using CleverSys.Application.Features.Sales
+@using CleverSys.Application.Features.Customers
+@using CleverSys.Application.Features.Accounts
+@using CleverSys.Domain.Enums
+@using CleverSys.Shared
+@inject ISender Mediator
+@inject IJSRuntime JS
+
+<PageTitle>إشعارات الدائن</PageTitle>
+
+<div class="content">
+    <div class="page-head">
+        <div>
+            <h1 class="page-title">إشعارات الدائن</h1>
+            <p class="page-desc">تخفيض مديونية عميل على فاتورة بيع مرحّلة أو مستقل، مع ترحيل القيد المحاسبي تلقائياً.</p>
+        </div>
+        <a class="btn btn-outline" href="sales" style="font-size:13px; padding:9px 16px">عرض فواتير البيع ←</a>
+    </div>
+
+    @if (saveError != null)
+    {
+        <div class="alert-error">@saveError</div>
+    }
+
+    @if (successMsg != null)
+    {
+        <div class="alert-success">@successMsg</div>
+    }
+
+    @if (printMsg != null)
+    {
+        <div class="alert-@(printMsgIsErr ? "error" : "success")">@printMsg</div>
+    }
+
+    <div class="form-row-card">
+        <div class="form-row-head">
+            <span>إصدار إشعار دائن</span>
+            <span class="badge-info">@postedInvoices.Count فاتورة مرحّلة</span>
+        </div>
+
+        <div class="form-grid form-grid-4">
+            <label class="field">الربط
+                <select class="form-control" @bind="sourceMode" @bind:after="OnSourceChanged">
+                    <option value="0">فاتورة بيع</option>
+                    <option value="1">مستقل (أدمن)</option>
+                </select>
+            </label>
+
+            @if (isInvoiceMode)
+            {
+                <label class="field">الفاتورة
+                    <select class="form-control" value="@selectedInvoiceId" @onchange="OnInvoiceChanged">
+                        <option value="">— اختر فاتورة بيع مرحّلة —</option>
+                        @foreach (var inv in postedInvoices)
+                        {
+                            <option value="@inv.Id">@inv.Number — @inv.CustomerName</option>
+                        }
+                    </select>
+                </label>
+            }
+            else
+            {
+                <label class="field">العميل
+                    <select class="form-control" @bind="selectedCustomerId">
+                        <option value="">— اختر العميل —</option>
+                        @foreach (var c in customers)
+                        {
+                            <option value="@c.Id">@c.Name (@c.Code)</option>
+                        }
+                    </select>
+                </label>
+            }
+
+            <label class="field">التاريخ
+                <input class="form-control" type="date" @bind="noteDate" />
+            </label>
+
+            <label class="field">نسبة الضريبة (0 إلى 1)
+                <input class="form-control" type="number" step="0.01" min="0" max="1" @bind="taxRate" />
+            </label>
+        </div>
+
+        @if (selectedInvoice != null)
+        {
+            <div class="entry-summary">
+                <div class="entry-summary-row">
+                    <span>رقم الفاتورة</span>
+                    <span class="num">@selectedInvoice.Number</span>
+                </div>
+                <div class="entry-summary-row">
+                    <span>العميل</span>
+                    <span>@selectedInvoice.CustomerName</span>
+                </div>
+                <div class="entry-summary-row">
+                    <span>تاريخ الفاتورة</span>
+                    <span>@selectedInvoice.InvoiceDate.ToString("yyyy-MM-dd")</span>
+                </div>
+                <div class="entry-summary-row">
+                    <span>إجمالي الفاتورة</span>
+                    <span class="num">@selectedInvoice.Total.ToString("N2") ج.م</span>
+                </div>
+                <div class="entry-summary-row">
+                    <span>المدفوع</span>
+                    <span class="num">@selectedInvoice.PaidAmount.ToString("N2") ج.م</span>
+                </div>
+                <div class="entry-summary-row">
+                    <span>المتبقي للفاتورة</span>
+                    <span class="num text-ok">@selectedInvoice.RemainingAmount.ToString("N2") ج.م</span>
+                </div>
+            </div>
+        }
+
+        <div class="form-grid form-grid-4" style="margin-top:14px">
+            <label class="field" style="grid-column: span 2">سبب الإصدار
+                <input class="form-control" @bind="reason" placeholder="مثال: خصم تجاري — خصم على مشتريات..." />
+            </label>
+            <label class="field">العناصر (قبل الضريبة)
+                <input class="form-control" type="number" step="0.01" min="0" @bind="subTotal" />
+            </label>
+            <label class="field">الإجمالي مع الضريبة
+                <input class="form-control" readonly value="@Total.ToString("N2") ج.م" />
+            </label>
+        </div>
+
+        <div class="form-row-inline">
+            <label class="checkbox">
+                <input type="checkbox" @bind="refundInCash" />
+                رد نقدي فوري (تحقق من رصيد الخزينة وترحيل قيد تسوية)
+            </label>
+
+            @if (refundInCash)
+            {
+                <label class="field" style="max-width:320px">حساب الخزينة/البنك
+                    <select class="form-control" @bind="cashAccountId">
+                        @foreach (var acc in assetAccounts)
+                        {
+                            <option value="@acc.Id">@acc.Code — @acc.Name</option>
+                        }
+                    </select>
+                </label>
+            }
+        </div>
+
+        <div class="form-actions">
+            <button class="btn btn-primary" @onclick="PostNote" disabled="@(!CanPost)">ترحيل إشعار دائن</button>
+            <span class="price-badge">إجمالي الإشعار: @Total.ToString("N2") ج.م</span>
+        </div>
+    </div>
+
+    <div class="form-row-card">
+        <div class="form-row-head">
+            <span>سجل إشعارات الدائن</span>
+            <span class="badge-muted">@(notes?.Count ?? 0) إشعار</span>
+        </div>
+
+        <div class="table-responsive">
+            <table class="table table-hover">
+                <thead>
+                    <tr>
+                        <th>الرقم</th>
+                        <th>التاريخ</th>
+                        <th>فاتورة</th>
+                        <th>العميل</th>
+                        <th>الضريبة</th>
+                        <th>الإجمالي</th>
+                        <th>الحالة</th>
+                        <th>التسوية</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (notes == null)
+                    {
+                        <tr><td colspan="9" class="text-center">جاري التحميل...</td></tr>
+                    }
+                    else if (!notes.Any())
+                    {
+                        <tr><td colspan="9" class="text-center">لا توجد إشعارات دائن مسجلة.</td></tr>
+                    }
+                    else
+                    {
+                        @foreach (var n in notes)
+                        {
+                            <tr>
+                                <td>@n.Number</td>
+                                <td>@n.NoteDate.ToShortDateString()</td>
+                                <td>@(n.InvoiceNumber ?? "—")</td>
+                                <td>@(n.CustomerName ?? "—")</td>
+                                <td>@n.TaxAmount.ToString("N2")</td>
+                                <td class="num">@n.Total.ToString("N2") ج.م</td>
+                                <td>@StatusText(n.Status)</td>
+                                <td>@SettlementText(n.SettlementState)</td>
+                                <td>
+                                    @if (n.Status == NoteStatus.Posted && n.SettlementState == NoteSettlementState.Open)
+                                    {
+                                        if (string.IsNullOrEmpty(n.InvoiceNumber))
+                                        {
+                                            <button class="btn btn-sm btn-outline" @onclick="() => Settle(n.Id)">رد نقدي</button>
+                                        }
+                                        <button class="btn btn-sm btn-outline" @onclick="() => Reverse(n)">عكس</button>
+                                    }
+                                    <button class="btn btn-sm btn-outline" disabled="@(printingId == n.Id)" @onclick="() => Print(n.Id)">
+                                        @(printingId == n.Id ? "جارٍ…" : "طباعة")
+                                    </button>
+                                </td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "invoice")]
+    public Guid? InvoiceParam { get; set; }
+
+    private IReadOnlyList<SalesCreditNoteListItemDto>? notes;
+    private List<SalesInvoiceListItemDto> postedInvoices = new();
+    private List<CustomerListItemDto> customers = new();
+    private List<AccountListItemDto> assetAccounts = new();
+
+    private int sourceMode;
+    private bool isInvoiceMode => sourceMode == 0;
+    private Guid selectedInvoiceId = Guid.Empty;
+    private SalesInvoiceListItemDto? selectedInvoice;
+    private Guid selectedCustomerId;
+    private DateTime noteDate = DateTime.Today;
+    private decimal subTotal;
+    private decimal taxRate;
+    private string reason = "";
+    private bool refundInCash;
+    private Guid cashAccountId;
+
+    private string? saveError;
+    private string? successMsg;
+    private Guid? printingId;
+    private string? printMsg;
+    private bool printMsgIsErr;
+
+    private async Task Print(Guid noteId)
+    {
+        printingId = noteId;
+        printMsg = null;
+        try
+        {
+            var result = await Mediator.Send(new EnqueuePrintJobCommand(
+                ReceiptDocumentType.CreditNote,
+                noteId));
+
+            printMsgIsErr = !result.IsSuccess;
+            printMsg = result.IsSuccess
+                ? "أُضيفت مهمة الطباعة إلى قائمة الانتظار."
+                : result.Error;
+        }
+        finally
+        {
+            printingId = null;
+        }
+    }
+
+    private decimal Total => subTotal + subTotal * taxRate;
+    private bool CanPost =>
+        subTotal > 0
+        && (isInvoiceMode ? selectedInvoiceId != Guid.Empty : selectedCustomerId != Guid.Empty)
+        && (!refundInCash || cashAccountId != Guid.Empty);
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadNotes();
+
+        var inv = await Mediator.Send(new ListSalesInvoicesQuery(PageSize: 500));
+        if (inv.IsSuccess)
+        {
+            postedInvoices = inv.Value!.Items.Where(i => i.Status == InvoiceStatus.Posted).ToList();
+        }
+
+        if (InvoiceParam.HasValue)
+        {
+            var match = postedInvoices.FirstOrDefault(i => i.Id == InvoiceParam.Value);
+            if (match is not null)
+            {
+                selectedInvoiceId = match.Id;
+                selectedInvoice = match;
+            }
+        }
+
+        var cust = await Mediator.Send(new ListCustomersQuery(PageSize: 500));
+        if (cust.IsSuccess)
+        {
+            customers = cust.Value!.Items.ToList();
+        }
+
+        var acc = await Mediator.Send(new ListAccountsQuery());
+        if (acc.IsSuccess)
+        {
+            assetAccounts = acc.Value!.Where(a => a.AccountType == AccountType.Asset && a.IsActive).ToList();
+        }
+
+        var defaults = await Mediator.Send(new GetFinanceDefaultsQuery());
+        if (defaults.IsSuccess && defaults.Value!.CashId.HasValue)
+        {
+            cashAccountId = defaults.Value.CashId.Value;
+        }
+        else if (assetAccounts.Count > 0)
+        {
+            cashAccountId = assetAccounts[0].Id;
+        }
+    }
+
+    private async Task LoadNotes()
+    {
+        var res = await Mediator.Send(new ListCreditNotesQuery());
+        if (res.IsSuccess) notes = res.Value;
+    }
+
+    private async Task OnSourceChanged()
+    {
+        selectedInvoiceId = Guid.Empty;
+        selectedInvoice = null;
+        selectedCustomerId = Guid.Empty;
+    }
+
+    private async Task OnInvoiceChanged(ChangeEventArgs e)
+    {
+        if (Guid.TryParse(e.Value?.ToString(), out var id))
+        {
+            selectedInvoiceId = id;
+            selectedInvoice = postedInvoices.FirstOrDefault(i => i.Id == id);
+        }
+        else
+        {
+            selectedInvoiceId = Guid.Empty;
+            selectedInvoice = null;
+        }
+    }
+
+    private async Task PostNote()
+    {
+        saveError = null;
+        successMsg = null;
+
+        var res = await Mediator.Send(new PostCreditNoteCommand(
+            noteDate,
+            isInvoiceMode ? selectedInvoiceId : null,
+            null,
+            isInvoiceMode ? null : selectedCustomerId,
+            reason,
+            subTotal,
+            taxRate,
+            refundInCash,
+            refundInCash ? cashAccountId : null,
+            null));
+
+        if (res.IsSuccess)
+        {
+            selectedInvoiceId = Guid.Empty;
+            selectedInvoice = null;
+            selectedCustomerId = Guid.Empty;
+            subTotal = 0m;
+            taxRate = 0m;
+            reason = "";
+            refundInCash = false;
+            successMsg = $"تم ترحيل إشعار الدائن {res.Value!.Number} بنجاح.";
+            await LoadNotes();
+        }
+        else
+        {
+            saveError = res.Error;
+        }
+    }
+
+    private async Task Settle(Guid noteId)
+    {
+        saveError = null;
+        successMsg = null;
+
+        var res = await Mediator.Send(new SettleCreditNoteCommand(noteId));
+        if (res.IsSuccess)
+        {
+            successMsg = $"تم رد إشعار الدائن {res.Value!.Number} نقداً (قيد تسوية #{res.Value.SettlementJournalEntryId}).";
+            await LoadNotes();
+        }
+        else
+        {
+            saveError = res.Error;
+        }
+    }
+
+    private async Task Reverse(SalesCreditNoteListItemDto note)
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", $"هل تريد عكس إشعار الدائن {note.Number}؟ سيُصدر إشعار مدين مقابل."))
+        {
+            return;
+        }
+
+        saveError = null;
+        successMsg = null;
+
+        var res = await Mediator.Send(new ReverseCreditNoteCommand(note.Id));
+        if (res.IsSuccess)
+        {
+            successMsg = $"تم عكس إشعار الدائن {note.Number} بإنشاء إشعار المدين المقابل {res.Value!.Number}.";
+            await LoadNotes();
+        }
+        else
+        {
+            saveError = res.Error;
+        }
+    }
+
+    private static string StatusText(NoteStatus status) => status switch
+    {
+        NoteStatus.Draft => "مسودة",
+        NoteStatus.Posted => "مرحَّل",
+        NoteStatus.Reversed => "معكوس",
+        NoteStatus.Cancelled => "ملغي",
+        _ => status.ToString(),
+    };
+
+    private static string SettlementText(NoteSettlementState state) => state switch
+    {
+        NoteSettlementState.Open => "مفتوح",
+        NoteSettlementState.Settled => "مُردّ",
+        _ => state.ToString(),
+    };
+}

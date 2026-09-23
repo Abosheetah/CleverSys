@@ -1,0 +1,113 @@
+@page "/purchases"
+@using MediatR
+@using CleverSys.Application.Features.Purchases
+@using CleverSys.Domain.Enums
+@using CleverSys.Shared
+@inject ISender Mediator
+
+<PageTitle>المشتريات</PageTitle>
+
+<div class="content">
+    <div class="page-head">
+        <div>
+            <h1 class="page-title">المشتريات</h1>
+            <p class="page-desc">فواتير شراء الأصناف من الموردين وسجل المدفوعات.</p>
+        </div>
+        <a class="btn btn-primary" href="purchases/new" style="font-size:13px; padding:9px 16px">+ شراء جديد</a>
+    </div>
+
+    @if (error != null)
+    {
+        <div class="alert-error">@error</div>
+    }
+    else if (loading)
+    {
+        <div class="table-wrap">
+            <div class="empty-card"><span>جارِ التحميل…</span></div>
+        </div>
+    }
+    else
+    {
+        <div class="app-card">
+            <table class="table table-hover">
+                <thead>
+                    <tr>
+                        <th>الرقم</th>
+                        <th>التاريخ</th>
+                        <th>المورد</th>
+                        <th>نوع الدفع</th>
+                        <th>الإجمالي</th>
+                        <th>الباقي</th>
+                        <th>الحالة</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (!data.Items.Any())
+                    {
+                        <tr>
+                            <td colspan="7" class="text-center" style="padding:34px">
+                                لا توجد فواتير شراء بعد. أضِف أول فاتورة شراء.
+                            </td>
+                        </tr>
+                    }
+                    else
+                    {
+                        @foreach (var p in data.Items)
+                        {
+                            <tr>
+                                <td>@p.Number</td>
+                                <td>@p.InvoiceDate.ToString("yyyy-MM-dd")</td>
+                                <td>@p.SupplierName</td>
+                                <td>@PaymentTypeLabel(p.PaymentType)</td>
+                                <td>@p.Total.ToString("N2") ج.م.</td>
+                                <td>@p.RemainingAmount.ToString("N2") ج.م.</td>
+                                <td>
+                                    @if (p.Status == InvoiceStatus.Posted)
+                                    {
+                                        <span class="badge-ok">مرحّلة</span>
+                                    }
+                                    else if (p.Status == InvoiceStatus.Void)
+                                    {
+                                        <span class="badge-muted">ملغاة</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge-info">مسودة</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@code {
+    private PagedResult<PurchaseInvoiceListItemDto>? data;
+    private bool loading = true;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var result = await Mediator.Send(new ListPurchaseInvoicesQuery());
+        if (result.IsSuccess)
+        {
+            data = result.Value;
+        }
+        else
+        {
+            error = result.Error;
+        }
+        loading = false;
+    }
+
+    private static string PaymentTypeLabel(PaymentType t) => t switch
+    {
+        PaymentType.Cash => "كاش",
+        PaymentType.Credit => "آجل",
+        PaymentType.Installment => "تقسيط",
+        _ => "مختلط",
+    };
+}

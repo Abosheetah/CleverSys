@@ -1,0 +1,302 @@
+@page "/settings/print-queue"
+@using CleverSys.Application.Features.Printing
+@using CleverSys.Domain.Enums
+@using CleverSys.Shared
+@using MediatR
+@implements IDisposable
+@inject ISender Sender
+
+<PageTitle>قائمة الطباعة</PageTitle>
+
+<div class="content">
+    <div class="page-head">
+        <div>
+            <h1 class="page-title">قائمة الطباعة</h1>
+            <p class="page-desc">مهمات الإيصالات المجدولة والفاشلة — تُطبَع في مجلد Prints ببيانات التطبيق.</p>
+        </div>
+        <a class="btn btn-outline" href="settings/profile" style="font-size:13px; padding:8px 14px">← بيانات الشركة</a>
+    </div>
+
+    <div class="actions-row">
+        <button class="btn btn-outline" disabled="@refreshing" @onclick="RefreshNow">@(refreshing ? "جارٍ التحديث…" : "تحديث")</button>
+        <span class="form-msg text-muted">يُحدَّث تلقائياً كل 5 ثوانٍ.</span>
+    </div>
+
+    @if (error != null)
+    {
+        <div class="alert-error">@error</div>
+    }
+    else if (data == null)
+    {
+        <div class="table-wrap">
+            <div class="empty-card"><span>جارِ التحميل…</span></div>
+        </div>
+    }
+    else
+    {
+        <div class="form-row-card">
+            <div class="row-head">
+                <div>
+                    <h2 class="row-title">قيد المعالجة</h2>
+                    <p class="row-desc">مهمات مجدولة أو قيد الطباعة حالياً.</p>
+                </div>
+                <span class="badge-info">@data.QueuedOrProcessing.Count</span>
+            </div>
+
+            @if (data.QueuedOrProcessing.Count == 0)
+            {
+                <div class="empty-card" style="text-align:center; padding:18px">لا توجد مهمات قيد المعالجة.</div>
+            }
+            else
+            {
+                <table class="table table-hover">
+                    <thead>
+                        <tr>
+                            <th>المستند</th>
+                            <th>الرقم</th>
+                            <th>النوع</th>
+                            <th>الحالة</th>
+                            <th>الإصدارات</th>
+                            <th>المنشأ</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var job in data.QueuedOrProcessing)
+                        {
+                            <tr>
+                                <td>@DocumentLabel(job.DocumentType)</td>
+                                <td><strong>@job.DocumentNumber</strong></td>
+                                <td>@StatusLabel(job.Status)</td>
+                                <td><span class="badge-@(job.Status == PrintJobStatus.Processing ? "ok" : "muted")">@StatusLabel(job.Status)</span></td>
+                                <td class="muted-block" style="font-size:12px">قالب v@(job.TemplateVersion) · شركة v@(job.ProfileLayoutVersion) · فرع v@(job.BranchLayoutVersion)</td>
+                                <td>@job.CreatedAt.ToString("HH:mm:ss")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </div>
+
+        <div class="form-row-card">
+            <div class="row-head">
+                <div>
+                    <h2 class="row-title">فاشلة — يُعاد إرسالها</h2>
+                    <p class="row-desc">مهمات فشلت ويمكن إعادة محاولتها قبل استنفاد المحاولات الثلاث.</p>
+                </div>
+                <span class="badge-info">@data.Failed.Count</span>
+            </div>
+
+            @if (data.Failed.Count == 0)
+            {
+                <div class="empty-card" style="text-align:center; padding:18px">لا توجد مهمات فاشلة.</div>
+            }
+            else
+            {
+                <table class="table table-hover">
+                    <thead>
+                        <tr>
+                            <th>المستند</th>
+                            <th>الرقم</th>
+                            <th>المحاولات</th>
+                            <th>الخطأ</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var job in data.Failed)
+                        {
+                            <tr>
+                                <td>@DocumentLabel(job.DocumentType)</td>
+                                <td><strong>@job.DocumentNumber</strong></td>
+                                <td>@job.Attempts / @PrintJobMaxAttempts</td>
+                                <td style="max-width:340px"><span class="text-danger" style="font-size:12px">@job.LastError</span></td>
+                                <td>
+                                    <button class="btn btn-outline" style="font-size:12px; padding:6px 12px" disabled="@(retrying == job.Id)" @onclick="() => Retry(job)">
+                                        @(retrying == job.Id ? "جارٍ…" : "إعادة محاولة")
+                                    </button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </div>
+
+        <div class="form-row-card">
+            <div class="row-head">
+                <div>
+                    <h2 class="row-title">آخر المطبوعات</h2>
+                    <p class="row-desc">أحدث 10 مهمات أُنتجت في مجلد Prints ببيانات التطبيق.</p>
+                </div>
+                <span class="badge-info">@(recent?.Count ?? 0)</span>
+            </div>
+
+            @if (recent == null)
+            {
+                <div class="empty-card" style="text-align:center; padding:18px">جارِ التحميل…</div>
+            }
+            else if (recent.Count == 0)
+            {
+                <div class="empty-card" style="text-align:center; padding:18px">لا توجد مهمات مطبوعة بعد.</div>
+            }
+            else
+            {
+                <table class="table table-hover">
+                    <thead>
+                        <tr>
+                            <th>المستند</th>
+                            <th>الرقم</th>
+                            <th>النوع</th>
+                            <th>طُبعت الساعة</th>
+                            <th>إعادة طباعة</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var job in recent)
+                        {
+                            <tr>
+                                <td>@DocumentLabel(job.DocumentType)</td>
+                                <td><strong>@job.DocumentNumber</strong></td>
+                                <td>@(job.IsReprint ? "إعادة طباعة" : "أولية")</td>
+                                <td>@(job.PrintedAt?.ToString("yyyy-MM-dd HH:mm:ss"))</td>
+                                <td>
+                                    <button class="btn btn-outline" style="font-size:12px; padding:6px 12px"
+                                            disabled="@(reprinting == job.Id)" @onclick="() => Reprint(job)">
+                                        @(reprinting == job.Id ? "جارٍ…" : "طباعة")
+                                    </button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private PendingPrintJobsDto? data;
+    private IReadOnlyList<PrintJobDto>? recent;
+    private string? error;
+    private bool refreshing;
+    private Guid? retrying;
+    private Guid? reprinting;
+    private PeriodicTimer? timer;
+
+    private const int PrintJobMaxAttempts = 3;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await RefreshNow();
+        timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
+        _ = PollAsync();
+    }
+
+    private async Task PollAsync()
+    {
+        while (await timer!.WaitForNextTickAsync())
+        {
+            await InvokeAsync(async () =>
+            {
+                if (!refreshing)
+                {
+                    await RefreshNow();
+                }
+            });
+        }
+    }
+
+    private async Task RefreshNow()
+    {
+        refreshing = true;
+        try
+        {
+            var result = await Sender.Send(new GetPendingPrintJobsQuery());
+            if (result.IsSuccess)
+            {
+                data = result.Value;
+                error = null;
+            }
+            else
+            {
+                error = result.Error;
+            }
+
+            var history = await Sender.Send(new GetRecentPrintedJobsQuery(Take: 10));
+            if (history.IsSuccess)
+            {
+                recent = history.Value;
+            }
+        }
+        finally
+        {
+            refreshing = false;
+        }
+    }
+
+    private async Task Reprint(PrintJobDto job)
+    {
+        reprinting = job.Id;
+        try
+        {
+            var result = await Sender.Send(new ReprintPrintJobCommand(
+                job.DocumentType,
+                job.DocumentId,
+                job.Id));
+
+            if (result.IsSuccess)
+            {
+                error = null;
+            }
+            else
+            {
+                error = result.Error;
+            }
+
+            await RefreshNow();
+        }
+        finally
+        {
+            reprinting = null;
+        }
+    }
+
+    private async Task Retry(PrintJobDto job)
+    {
+        retrying = job.Id;
+        try
+        {
+            await Sender.Send(new RetryPrintJobCommand(job.Id));
+            await RefreshNow();
+        }
+        finally
+        {
+            retrying = null;
+        }
+    }
+
+    public void Dispose()
+    {
+        timer?.Dispose();
+    }
+
+    private static string StatusLabel(PrintJobStatus status) => status switch
+    {
+        PrintJobStatus.Queued => "مجدولة",
+        PrintJobStatus.Processing => "قيد الطباعة",
+        PrintJobStatus.Printed => "مطبوعة",
+        PrintJobStatus.Failed => "فاشلة",
+        _ => status.ToString(),
+    };
+
+    private static string DocumentLabel(ReceiptDocumentType type) => type switch
+    {
+        ReceiptDocumentType.SaleReceipt => "إيصال بيع",
+        ReceiptDocumentType.SalesReturn => "مردود بيع",
+        ReceiptDocumentType.CreditNote => "إشعار دائن",
+        ReceiptDocumentType.DebitNote => "إشعار مدين",
+        ReceiptDocumentType.CustomerPayment => "سند قبض",
+        ReceiptDocumentType.AdvanceReceipt => "دفعة مقدمة",
+        _ => type.ToString(),
+    };
+}

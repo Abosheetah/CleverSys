@@ -1,0 +1,43 @@
+# ===== .NET build =====
+[Bb]in/
+[Oo]bj/
+*.user
+*.suo
+*.userprefs
+project.lock.json
+*.nupkg
+packages/
+
+# ===== IDE / editors =====
+.vs/
+.vscode/
+.idea/
+*.swp
+*.sln.docstates
+
+# ===== MAUI / platform =====
+*.maui.dll
+*.mobileconfig
+
+# ===== Test results =====
+[Tt]est[Rr]esult*/
+*.trx
+
+# ===== Logs / temp =====
+*.log
+logs/
+Temp/
+*.pid
+
+# ===== Local tooling (absolute machine paths) =====
+.codegpt-game.json
+.run-app.ps1
+
+# ===== OS =====
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# ===== Local secrets config =====
+appsettings*.local.json
+appsettings.Development.json

@@ -1,0 +1,323 @@
+@using MediatR
+@using CleverSys.Application.Abstractions
+@using CleverSys.Application.Features.Shifts
+@using CleverSys.Application.Features.Notifications
+@using CleverSys.App.Policies
+@using CleverSys.App.Services
+@using CleverSys.Domain.Enums
+@implements IDisposable
+@inject ICurrentUser CurrentUser
+@inject ISender Mediator
+@inject NavigationManager Nav
+@inject INotificationEvents NotificationEvents
+
+<aside class="sidebar-slim">
+    <div class="slim-nav">
+        <div class="slim-group-label">الرئيسية</div>
+        <NavLink class="slim-item" href="" Match="NavLinkMatch.All">
+            <span class="octi octi-home"></span>
+            <span class="slim-label">الرئيسية</span>
+        </NavLink>
+
+        @if (Can(SystemPermission.QuickSale) || Can(SystemPermission.Sales) || Can(SystemPermission.Installments))
+        {
+            <div class="slim-group-label">المبيعات</div>
+            @if (Can(SystemPermission.QuickSale))
+            {
+                <NavLink class="slim-item" href="quick-sale">
+                    <span class="octi octi-sale"></span>
+                    <span class="slim-label">نقطة البيع</span>
+                </NavLink>
+            }
+            @if (Can(SystemPermission.Sales))
+            {
+                <NavLink class="slim-item" href="sales">
+                    <span class="octi octi-receipt"></span>
+                    <span class="slim-label">الفواتير</span>
+                </NavLink>
+            }
+            @if (Can(SystemPermission.Installments))
+            {
+                <NavLink class="slim-item" href="installments">
+                    <span class="octi octi-split"></span>
+                    <span class="slim-label">التقسيط</span>
+                </NavLink>
+            }
+        }
+
+        @if (Can(SystemPermission.Purchases) || Can(SystemPermission.PurchaseReturns))
+        {
+            <div class="slim-group-label">المشتريات</div>
+            @if (Can(SystemPermission.Purchases))
+            {
+                <NavLink class="slim-item" href="purchases">
+                    <span class="octi octi-cart"></span>
+                    <span class="slim-label">فواتير الشراء</span>
+                </NavLink>
+            }
+            @if (Can(SystemPermission.PurchaseReturns))
+            {
+                <NavLink class="slim-item" href="purchase-returns">
+                    <span class="octi octi-receipt"></span>
+                    <span class="slim-label">مردودات الشراء</span>
+                </NavLink>
+            }
+        }
+
+        @if (Can(SystemPermission.Items) || Can(SystemPermission.Categories) || Can(SystemPermission.InventoryAdjustments))
+        {
+            <div class="slim-group-label">المنتجات</div>
+            @if (Can(SystemPermission.Items))
+            {
+                <NavLink class="slim-item" href="items">
+                    <span class="octi octi-box"></span>
+                    <span class="slim-label">الأصناف</span>
+                </NavLink>
+            }
+            @if (Can(SystemPermission.Categories))
+            {
+                <NavLink class="slim-item" href="categories">
+                    <span class="octi octi-grid"></span>
+                    <span class="slim-label">التصنيفات</span>
+                </NavLink>
+            }
+            @if (Can(SystemPermission.InventoryAdjustments))
+            {
+                <NavLink class="slim-item" href="inventory/adjustments/new">
+                    <span class="octi octi-adjust"></span>
+                    <span class="slim-label">تسوية الجرد</span>
+                </NavLink>
+            }
+        }
+
+        @if (Can(SystemPermission.Customers) || Can(SystemPermission.CustomerPayments)
+            || Can(SystemPermission.DebitNotes) || Can(SystemPermission.CreditNotes)
+            || Can(SystemPermission.Suppliers) || Can(SystemPermission.SupplierPayments)
+            || Can(SystemPermission.Expenses) || Can(SystemPermission.Accounts))
+        {
+            <div class="slim-group-label">العملاء والحسابات</div>
+            @if (Can(SystemPermission.Customers))
+            {
+                <NavLink class="slim-item" href="customers">
+                    <span class="octi octi-users"></span>
+                    <span class="slim-label">العملاء</span>
+                </NavLink>
+            }
+            @if (Can(SystemPermission.CustomerPayments))
+            {
+                <NavLink class="slim-item" href="customer-payments">
+                    <span class="octi octi-cash"></span>
+                    <span class="slim-label">سندات القبض</span>
+                </NavLink>
+            }
+            @if (Can(SystemPermission.DebitNotes))
+            {
+                <NavLink class="slim-item" href="debit-notes">
+                    <span class="octi octi-plus"></span>
+                    <span class="slim-label">إشعارات المدين</span>
+                </NavLink>
+            }
+            @if (Can(SystemPermission.CreditNotes))
+            {
+                <NavLink class="slim-item" href="credit-notes">
+                    <span class="octi octi-dash"></span>
+                    <span class="slim-label">إشعارات الدائن</span>
+                </NavLink>
+            }
+            @if (Can(SystemPermission.Suppliers))
+            {
+                <NavLink class="slim-item" href="suppliers">
+                    <span class="octi octi-truck"></span>
+                    <span class="slim-label">الموردون</span>
+                </NavLink>
+            }
+            @if (Can(SystemPermission.SupplierPayments))
+            {
+                <NavLink class="slim-item" href="supplier-payments">
+                    <span class="octi octi-cash"></span>
+                    <span class="slim-label">سندات الصرف</span>
+                </NavLink>
+            }
+            @if (Can(SystemPermission.Expenses))
+            {
+                <NavLink class="slim-item" href="expenses">
+                    <span class="octi octi-wallet"></span>
+                    <span class="slim-label">المصاريف</span>
+                </NavLink>
+            }
+            @if (Can(SystemPermission.Accounts))
+            {
+                <NavLink class="slim-item" href="accounts">
+                    <span class="octi octi-chart"></span>
+                    <span class="slim-label">الحسابات</span>
+                </NavLink>
+            }
+        }
+
+
+        @if (Can(SystemPermission.Shifts) || Can(SystemPermission.Reports) || Can(SystemPermission.Notifications))
+        {
+            <div class="slim-group-label">الإدارة</div>
+            @if (Can(SystemPermission.Shifts))
+            {
+                <NavLink class="slim-item" href="shifts">
+                    <span class="octi octi-clock"></span>
+                    <span class="slim-label">الورديات</span>
+                </NavLink>
+            }
+            @if (Can(SystemPermission.Reports))
+            {
+                <NavLink class="slim-item" href="reports">
+                    <span class="octi octi-bar"></span>
+                    <span class="slim-label">لوحة التقارير</span>
+                </NavLink>
+                <NavLink class="slim-item" href="reports/stock-movements">
+                    <span class="octi octi-history"></span>
+                    <span class="slim-label">حركات المخزون</span>
+                </NavLink>
+                <NavLink class="slim-item" href="reports/treasury">
+                    <span class="octi octi-cash"></span>
+                    <span class="slim-label">تقرير الخزنة</span>
+                </NavLink>
+            }
+            @if (Can(SystemPermission.Notifications))
+            {
+                <NavLink class="slim-item" href="notifications">
+                    <span class="octi octi-bell"></span>
+                    <span class="slim-label">الإشعارات</span>
+                    @if (unreadCount > 0)
+                    {
+                        <span class="slim-badge">@unreadCount</span>
+                    }
+                </NavLink>
+            }
+        }
+
+        @if (Can(SystemPermission.Users) || Can(SystemPermission.Permissions)
+            || Can(SystemPermission.Settings) || Can(SystemPermission.CompanyProfile)
+            || Can(SystemPermission.ReceiptPrinting) || Can(SystemPermission.BarcodePrinting))
+        {
+            <div class="slim-group-label">النظام</div>
+            @if (Can(SystemPermission.Users))
+            {
+                <NavLink class="slim-item" href="users">
+                    <span class="octi octi-user"></span>
+                    <span class="slim-label">الموظفون</span>
+                </NavLink>
+            }
+            @if (Can(SystemPermission.Permissions))
+            {
+                <NavLink class="slim-item" href="permissions">
+                    <span class="octi octi-shield"></span>
+                    <span class="slim-label">الصلاحيات</span>
+                </NavLink>
+            }
+            @if (Can(SystemPermission.Settings))
+            {
+                <NavLink class="slim-item" href="settings">
+                    <span class="octi octi-gear"></span>
+                    <span class="slim-label">الإعدادات</span>
+                </NavLink>
+                <NavLink class="slim-item" href="settings/tools">
+                    <span class="octi octi-adjust"></span>
+                    <span class="slim-label">أدوات النظام</span>
+                </NavLink>
+            }
+            @if (Can(SystemPermission.CompanyProfile))
+            {
+                <NavLink class="slim-item" href="settings/profile">
+                    <span class="octi octi-home"></span>
+                    <span class="slim-label">بيانات الشركة</span>
+                </NavLink>
+            }
+            @if (Can(SystemPermission.ReceiptPrinting) || Can(SystemPermission.BarcodePrinting))
+            {
+                @if (Can(SystemPermission.ReceiptPrinting))
+                {
+                    <NavLink class="slim-item" href="settings/receipt-templates">
+                        <span class="octi octi-receipt"></span>
+                        <span class="slim-label">قوالب الإيصالات</span>
+                    </NavLink>
+                    <NavLink class="slim-item" href="settings/print-queue">
+                        <span class="octi octi-printer"></span>
+                        <span class="slim-label">قائمة الطباعة</span>
+                    </NavLink>
+                }
+                @if (Can(SystemPermission.BarcodePrinting))
+                {
+                    <NavLink class="slim-item" href="settings/barcode-print">
+                        <span class="octi octi-barcode"></span>
+                        <span class="slim-label">ملصقات الباركود</span>
+                    </NavLink>
+                }
+            }
+        }
+    </div>
+
+    <div class="slim-footer">
+        <NavLink class="slim-item slim-item-muted" href="shifts">
+            <span class="dot @(activeShift is not null ? "dot-open" : "dot-closed")"></span>
+            <span class="slim-label">@(activeShift is not null ? "وردية مفتوحة" : "لا وردية مفتوحة")</span>
+        </NavLink>
+        @if (CurrentUser.IsAuthenticated)
+        {
+            <div class="slim-item slim-item-static">
+                <span class="octi octi-logout"></span>
+                <span class="slim-label">@AvatarInitial() — @CurrentUser.Username</span>
+            </div>
+        }
+    </div>
+</aside>
+
+@code {
+    private ShiftDto? activeShift;
+    private int unreadCount;
+
+    protected override async Task OnInitializedAsync()
+    {
+        NotificationEvents.Changed += OnNotificationChanged;
+        await LoadShift();
+        await RefreshUnread();
+    }
+
+    public void Dispose()
+    {
+        NotificationEvents.Changed -= OnNotificationChanged;
+    }
+
+    private void OnNotificationChanged() => _ = RefreshUnread();
+
+    private async Task RefreshUnread()
+    {
+        unreadCount = 0;
+        if (Can(SystemPermission.Notifications))
+        {
+            var result = await Mediator.Send(new GetNotificationsQuery());
+            if (result.IsSuccess)
+            {
+                unreadCount = result.Value.UnreadCount;
+            }
+        }
+
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task LoadShift()
+    {
+        activeShift = null;
+        if (CurrentUser.IsAuthenticated && CurrentUser.UserId.HasValue)
+        {
+            var res = await Mediator.Send(new GetOpenShiftQuery(CurrentUser.UserId.Value));
+            if (res.IsSuccess)
+            {
+                activeShift = res.Value;
+            }
+        }
+    }
+
+    private bool Can(SystemPermission feature) =>
+        NavPolicy.CanAccess(feature, CurrentUser.Role ?? UserRole.Viewer, CurrentUser.PermissionFlags);
+
+    private string AvatarInitial() =>
+        string.IsNullOrEmpty(CurrentUser.Username) ? "ك" : CurrentUser.Username[..1].ToUpperInvariant();
+}

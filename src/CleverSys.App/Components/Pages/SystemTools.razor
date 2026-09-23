@@ -1,0 +1,200 @@
+@page "/settings/tools"
+@using CleverSys.Application.Abstractions
+@inject IPurgeDataService Purge
+@inject ICurrentUser CurrentUser
+
+<PageTitle>أدوات النظام — مسح البيانات</PageTitle>
+
+<div class="content">
+    <div class="page-head">
+        <div>
+            <h1 class="page-title">أدوات النظام</h1>
+            <p class="page-desc">مسح كامل لبيانات المؤسسة (عملاء، موردون، أصناف، مخازن، شجرة الحسابات وكل المعاملات) مع الإبقاء على بنية النظام: المستخدمون والصلاحيات والعملات والشركة والإعدادات وقوالب الطباعة.</p>
+        </div>
+    </div>
+
+    @if (errorText != null)
+    {
+        <div class="alert-error">@errorText</div>
+    }
+
+    @* ===== فحص الوضع الحالي ===== *@
+
+    <div class="form-row-card">
+        <div class="row-head">
+            <div>
+                <h2 class="row-title">حالة النظام الحالية</h2>
+                <p class="row-desc">فحص سلامة مستقل: هل توجد بيانات مؤسسة متبقية؟ هل بنية النظام سليمة؟</p>
+            </div>
+        </div>
+
+        @if (_verification is not null)
+        {
+            <div class="verification-chips">
+                <span class="badge-info">جداول مؤسسة فارغة: @_verification.OrgTablesEmptied</span>
+                <span class="badge-info">جداول نظام سليمة: @_verification.PreservedTablesIntact</span>
+                @if (_verification.IsClean)
+                {
+                    <span class="badge-success">النظام سليم — لا توجد بيانات مؤسسة</span>
+                }
+                else if (_verification.NotEmptyOrgTables.Count > 0)
+                {
+                    var preview = _verification.NotEmptyOrgTables.Take(6);
+                    <span class="badge-danger">بيانات باقية: @string.Join("، ", preview)@(_verification.NotEmptyOrgTables.Count > 6 ? $" +{_verification.NotEmptyOrgTables.Count - 6}" : "")</span>
+                }
+                else
+                {
+                    <span class="badge-warning">بنية النظام ناقصة — راجع جداول الإعداد</span>
+                }
+            </div>
+        }
+
+        <div class="form-actions">
+            <button class="btn btn-outline" disabled="@verifying" @onclick="Verify">@(verifying ? "… يفحص" : "افحص الآن")</button>
+        </div>
+    </div>
+
+    @* ===== منطقة الخطر: المسح الكامل ===== *@
+
+    <div class="form-row-card danger-card">
+        <div class="row-head">
+            <div>
+                <h2 class="row-title" style="color:var(--danger,#C0392B)">مسح جميع بيانات المؤسسة</h2>
+                <p class="row-desc">
+                    عملية <b>لا رجعة فيها</b>: تُحذف كل السجلات التنظيمية والمعاملات داخل معاملة واحدة.
+                    عند أي خلل في الحذف تُرجع قاعدة البيانات حالتها كاملة تلقائياً (Rollback).
+                    يُعاد تعيين أرقام الفواتير والقيود من الصفر، ويجب بعدها إعادة إنشاء شجرة الحسابات
+                    قبل إصدار أي مستند جديد. هذه العملية لا تنفذ إلا بعد إدخال رمز الحماية (PIN) الصحيح.
+                </p>
+            </div>
+        </div>
+
+        @if (purgeReport is not null)
+        {
+            <div class="form-result">
+                <strong>تم المسح بنجاح</strong>
+                <div><span class="badge-info">صفوف محذوفة: @purgeReport.DeletedRows</span></div>
+                <table class="table">
+                    <thead>
+                        <tr><th>الجدول</th><th>صفوف محذوفة</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var kv in purgeReport.DeletedPerTable.OrderByDescending(k => k.Value))
+                        {
+                            @if (kv.Value > 0)
+                            {
+                                <tr><td>@kv.Key</td><td>@kv.Value</td></tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+
+        <div class="form-grid form-grid-3">
+            <label class="field">رمز الحماية (PIN) للتنفيذ
+                <input class="form-control" type="password" dir="ltr" autocomplete="off"
+                       placeholder="أدخل رمز الحماية" @bind="pin" @bind:event="oninput" />
+            </label>
+        </div>
+        <div class="form-actions">
+            <button class="btn btn-danger" disabled="@(purging || string.IsNullOrWhiteSpace(pin))" @onclick="OpenConfirm">@(purging ? "… يمسح" : "مسح جميع البيانات")</button>
+            @if (purgeMsg != null)
+            {
+                <span class="form-msg @(purgeMsgIsErr ? "text-danger" : "text-ok")">@purgeMsg</span>
+            }
+        </div>
+    </div>
+</div>
+
+@* ===== نافذة تأكيد المسح ===== *@
+
+<div class="modal-backdrop @(showConfirm ? "" : "modal-hidden")">
+    <div class="modal-panel modal-danger">
+        <div class="modal-head">
+            <h3 class="modal-title">تأكيد المسح الكامل</h3>
+            <button class="modal-close" @onclick="CancelConfirm">×</button>
+        </div>
+        <div class="modal-body">
+            <p>سوف تُحذف <b>كل بيانات المؤسسة</b> نهائياً وتُعاد سلاسل الأرقام من الصفر.</p>
+            <p>هل أنت متأكد تماماً من تنفيذ المسح الآن؟</p>
+        </div>
+        <div class="modal-foot">
+            <button class="btn btn-outline" @onclick="CancelConfirm">إلغاء</button>
+            <button class="btn btn-danger" @onclick="RunPurge">تأكيد المسح</button>
+        </div>
+    </div>
+</div>
+
+@code {
+    private string pin = string.Empty;
+    private bool purging;
+    private bool verifying;
+    private bool showConfirm;
+    private string? purgeMsg;
+    private bool purgeMsgIsErr;
+    private string? errorText;
+
+    private PurgeReport? purgeReport;
+    private PurgeVerification? _verification;
+
+    private async Task Verify()
+    {
+        verifying = true;
+        errorText = null;
+        try
+        {
+            _verification = await Purge.VerifyCleanSlateAsync();
+        }
+        catch (Exception ex)
+        {
+            errorText = ex.Message;
+        }
+        finally
+        {
+            verifying = false;
+        }
+    }
+
+    private void OpenConfirm()
+    {
+        showConfirm = true;
+        purgeMsg = null;
+    }
+
+    private void CancelConfirm() => showConfirm = false;
+
+    private async Task RunPurge()
+    {
+        showConfirm = false;
+        purging = true;
+        purgeMsg = null;
+        errorText = null;
+        try
+        {
+            purgeReport = await Purge.PurgeOrganizationDataAsync(pin);
+            _verification = await Purge.VerifyCleanSlateAsync();
+            purgeMsg = _verification.IsClean
+                ? "تم المسح والتحقق: بنية النظام سليمة وجداول المؤسسة فارغة."
+                : "تم المسح لكن التحقق رصد خللاً — راجع حالة النظام.";
+            purgeMsgIsErr = !_verification.IsClean;
+            pin = string.Empty;
+        }
+        catch (InvalidOperationException)
+        {
+            purgeMsg = "رمز الحماية (PIN) غير صحيح.";
+            purgeMsgIsErr = true;
+        }
+        catch (Exception ex)
+        {
+            purgeMsg = "فشل المسح: " + ex.Message;
+            purgeMsgIsErr = true;
+        }
+        finally
+        {
+            purging = false;
+        }
+    }
+
+    protected override async Task OnInitializedAsync() => await Verify();
+}

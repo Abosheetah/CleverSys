@@ -1,0 +1,384 @@
+@page "/purchases/new"
+@using MediatR
+@using CleverSys.Application.Abstractions
+@using CleverSys.Application.Features.Items
+@using CleverSys.Application.Features.Lookups
+@using CleverSys.Application.Features.Purchases
+@using CleverSys.Application.Features.Printing
+@using CleverSys.Application.Features.Printing.Models
+@using CleverSys.Domain.Enums
+@using CleverSys.Shared
+@inject ISender Mediator
+@inject ICurrentUser CurrentUser
+@inject NavigationManager Nav
+
+<PageTitle>فاتورة شراء جديدة</PageTitle>
+
+<div class="content">
+    <div class="page-head">
+        <div>
+            <h1 class="page-title">شراء جديد</h1>
+            <p class="page-desc">تعبئة الأصناف والكميات والتكلفة من مورد، وتزيد المخزون تلقائياً.</p>
+        </div>
+        <a class="btn btn-outline" href="purchases" style="font-size:13px; padding:8px 14px">سجل المشتريات ←</a>
+    </div>
+
+    @if (loading)
+    {
+        <div class="table-wrap">
+            <div class="empty-card"><span>جارِ التحميل…</span></div>
+        </div>
+    }
+    else
+    {
+        <div class="pos-shell">
+            <section class="pos-products">
+                <div class="pos-bar">
+                    <div class="toolbar-search" style="position:relative; flex:1; min-width:260px">
+                        <span class="icon-embed">⌕</span>
+                        <input class="toolbar-search-input" placeholder="ابحث بالاسم أو الكود أو الباركود…" value="@search"
+                               @oninput="(e) => search = e.Value?.ToString()"
+                               @onkeyup="HandleSearchKey" />
+                    </div>
+                    <span class="badge-info">@products.Count صنف</span>
+                </div>
+
+                <div class="pos-grid">
+                    @foreach (var item in products)
+                    {
+                        <button class="pos-card" @onclick="() => AddToTicket(item.Id)">
+                            <span class="pos-card-name">@item.Name</span>
+                            <span class="pos-card-code">@item.Code</span>
+                            <span class="pos-card-price">شراء: @item.PurchaseUnitCost.ToString("N2") ج.م.</span>
+                        </button>
+                    }
+                    @if (!products.Any() && !string.IsNullOrWhiteSpace(search))
+                    {
+                        <div class="empty-card"><span>لا توجد نتائج لـ «@search»</span></div>
+                    }
+                </div>
+            </section>
+
+            <aside class="pos-ticket">
+                <div class="ticket-head">تذكرة الشراء</div>
+
+                <div class="ticket-settings">
+                    <label class="field">المورد
+                        <select class="form-control" @bind="supplierId">
+                            <option value="">— اختر —</option>
+                            @foreach (var s in suppliers)
+                            {
+                                <option value="@s.Id">@s.Name</option>
+                            }
+                        </select>
+                    </label>
+                    <label class="field">المخزن
+                        <select class="form-control" @bind="warehouseId">
+                            <option value="">— اختر —</option>
+                            @foreach (var w in warehouses)
+                            {
+                                <option value="@w.Id">@w.Name</option>
+                            }
+                        </select>
+                    </label>
+                    <label class="field">نوع الدفع
+                        <select class="form-control" @bind="paymentType">
+                            <option value="@PaymentType.Cash">كاش</option>
+                            <option value="@PaymentType.Credit">آجل</option>
+                        </select>
+                    </label>
+                    <label class="field">تاريخ الفاتورة
+                        <input class="form-control" type="date" @bind="invoiceDate" />
+                    </label>
+                    <label class="field">ملاحظات
+                        <input class="form-control" placeholder="اختياري" @bind="notes" @bind:event="oninput" />
+                    </label>
+                </div>
+
+                <div class="ticket-lines">
+                    @foreach (var line in lines)
+                    {
+                        <div class="ticket-line">
+                            <div class="tl-top">
+                                <span class="tl-name">@line.ItemName</span>
+                                <button class="tl-remove" @onclick="() => RemoveLine(line)">×</button>
+                            </div>
+                            <div class="tl-body">
+                                <select class="form-control tl-unit" @onchange="(e) => ChangeUnit(line, e.Value?.ToString() ?? string.Empty)">
+                                    @foreach (var u in line.Units)
+                                    {
+                                        <option value="@u.Id" selected="@(u.Id == line.ItemUnitId)">@u.UnitName</option>
+                                    }
+                                </select>
+                                <div class="tl-qty">
+                                    <button class="qty-btn" @onclick="() => StepQty(line, -1)">−</button>
+                                    <input class="form-control qty-input" type="number" step="any" min="0" @bind="line.Qty" @bind:event="oninput" />
+                                    <button class="qty-btn" @onclick="() => StepQty(line, 1)">+</button>
+                                </div>
+                                <input class="form-control tl-price" type="number" step="any" @bind="line.UnitCost" @bind:event="oninput" />
+                            </div>
+                            <div class="tl-total">@((line.Qty * line.UnitCost).ToString("N2")) ج.م.</div>
+                        </div>
+                    }
+                    @if (!lines.Any())
+                    {
+                        <div class="ticket-empty">لا توجد أصناف بعد — اضغط صنفًا من اليسار.</div>
+                    }
+                </div>
+
+                <div class="ticket-totals">
+                    <div class="tt-row"><span>الإجمالي</span><span class="num">@SubTotal.ToString("N2") ج.م.</span></div>
+                    @if (paymentType == PaymentType.Cash)
+                    {
+                        <div class="tt-row tt-pay"><span>المدفوع</span><span class="num">@SubTotal.ToString("N2") ج.م.</span></div>
+                    }
+                    else
+                    {
+                        <div class="tt-row tt-pay"><span>المقدَّم الآن</span><input class="form-control tt-paid" type="number" step="any" @bind="paidAmount" @bind:event="oninput" /></div>
+                        <div class="tt-row tt-due"><span>المتبقي (آجل)</span><span class="num">@((SubTotal - paidAmount).ToString("N2")) ج.م.</span></div>
+                    }
+                </div>
+
+                <button class="btn btn-sale btn-block" disabled="@(busy || !lines.Any())" @onclick="SaveInvoice">
+                    @(busy ? "جارٍ الحفظ…" : "ترحيل فاتورة الشراء ✓")
+                </button>
+                <button class="btn btn-outline btn-block" disabled="@(busy || !lines.Any())" @onclick="PrintLabels" style="margin-top:8px">
+                    @(labelsBusy ? "جارٍ الإرسال…" : "طباعة ملصقات الباركود")
+                </button>
+                @if (saveError != null)
+                {
+                    <div class="alert-error" style="margin-top:10px">@saveError</div>
+                }
+            </aside>
+        </div>
+    }
+</div>
+
+@code {
+    private class PurchaseLine
+    {
+        public Guid ItemId;
+        public string ItemName = string.Empty;
+        public List<ItemUnitDto> Units = new();
+        public Guid ItemUnitId;
+        public decimal Qty = 1m;
+        public decimal UnitCost;
+    }
+
+    private bool loading = true;
+    private string search = string.Empty;
+    private List<ItemListItemDto> products = new();
+
+    private readonly List<LookupOptionDto> suppliers = new();
+    private readonly List<LookupOptionDto> warehouses = new();
+    private readonly List<PurchaseLine> lines = new();
+
+    private string supplierId = string.Empty;
+    private string warehouseId = string.Empty;
+    private PaymentType paymentType = PaymentType.Cash;
+    private DateTime invoiceDate = DateTime.Today;
+    private string notes = string.Empty;
+    private decimal paidAmount;
+    private bool busy;
+    private bool labelsBusy;
+    private string? saveError;
+
+    private decimal SubTotal => lines.Sum(l => l.Qty * l.UnitCost);
+
+    protected override async Task OnInitializedAsync()
+    {
+        var lookups = await Mediator.Send(new GetLookupsQuery());
+        if (lookups.IsSuccess)
+        {
+            suppliers.AddRange(lookups.Value.Suppliers);
+            warehouses.AddRange(lookups.Value.Warehouses);
+            if (warehouses.Count == 1)
+            {
+                warehouseId = warehouses[0].Id.ToString();
+            }
+        }
+
+        await LoadItems();
+        loading = false;
+    }
+
+    private async Task LoadItems()
+    {
+        saveError = null;
+        var res = await Mediator.Send(new ListItemsQuery(string.IsNullOrWhiteSpace(search) ? null : search.Trim()));
+        products = res.IsSuccess ? res.Value.Items.ToList() : new();
+    }
+
+    private async Task HandleSearchKey(Microsoft.AspNetCore.Components.Web.KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            await LoadItems();
+        }
+    }
+
+    private async Task AddToTicket(Guid itemId)
+    {
+        saveError = null;
+        var existing = lines.FirstOrDefault(l => l.ItemId == itemId);
+        if (existing != null)
+        {
+            existing.Qty += 1;
+            return;
+        }
+
+        var res = await Mediator.Send(new GetItemQuery(itemId));
+        if (!res.IsSuccess)
+        {
+            saveError = res.Error;
+            return;
+        }
+
+        var item = res.Value;
+        var baseUnit = item.Units.FirstOrDefault(u => u.ConversionFactor == 1m) ?? item.Units.FirstOrDefault();
+        if (baseUnit is null)
+        {
+            saveError = $"الصنف «{item.Name}» بلا وحدات.";
+            return;
+        }
+
+        lines.Add(new PurchaseLine
+        {
+            ItemId = item.Id,
+            ItemName = item.Name,
+            Units = item.Units,
+            ItemUnitId = baseUnit.Id,
+            UnitCost = baseUnit.PurchaseCost,
+        });
+    }
+
+    private void ChangeUnit(PurchaseLine line, string unitIdValue)
+    {
+        if (Guid.TryParse(unitIdValue, out var unitId))
+        {
+            var unit = line.Units.FirstOrDefault(u => u.Id == unitId);
+            if (unit != null)
+            {
+                line.ItemUnitId = unit.Id;
+                line.UnitCost = unit.PurchaseCost;
+            }
+        }
+    }
+
+    private void StepQty(PurchaseLine line, int delta)
+    {
+        var next = line.Qty + delta;
+        if (next >= 0)
+        {
+            line.Qty = next;
+        }
+    }
+
+    private void RemoveLine(PurchaseLine line) => lines.Remove(line);
+
+    private async Task PrintLabels()
+    {
+        saveError = null;
+        labelsBusy = true;
+        try
+        {
+            var templates = await Mediator.Send(new GetLabelTemplatesQuery());
+            if (!templates.IsSuccess || templates.Value.Count == 0)
+            {
+                saveError = "لا يوجد قالب ملصق مفعّل — أنشئه من إعدادات ملصقات الباركود أولاً.";
+                return;
+            }
+
+            var template = templates.Value[0];
+            var items = lines
+                .Where(l => l.Qty > 0)
+                .Select(l =>
+                {
+                    var product = products.FirstOrDefault(p => p.Id == l.ItemId);
+                    var barcode = string.IsNullOrEmpty(product?.PrimaryBarcode) ? product?.Code ?? string.Empty : product!.PrimaryBarcode!;
+                    return new BulkPrintItemDto(l.ItemId, "Item", barcode);
+                })
+                .ToList();
+
+            if (items.Count == 0)
+            {
+                saveError = "لا توجد أصناف بكميات للطباعة.";
+                return;
+            }
+
+            var result = await Mediator.Send(new BulkEnqueueBarcodePrintCommand(items, template.Id));
+            if (result.IsSuccess)
+            {
+                saveError = $"أُرسلت {result.Value.Count} مهمة طباعة إلى قائمة الطباعة.";
+            }
+            else
+            {
+                saveError = result.Error;
+            }
+        }
+        finally
+        {
+            labelsBusy = false;
+        }
+    }
+
+    private async Task SaveInvoice()
+    {
+        saveError = null;
+        if (string.IsNullOrWhiteSpace(supplierId))
+        {
+            saveError = "اختر المورد أولاً.";
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(warehouseId))
+        {
+            saveError = "اختر المخزن أولاً.";
+            return;
+        }
+        if (paymentType == PaymentType.Credit && paidAmount < 0)
+        {
+            paidAmount = 0;
+        }
+        if (paymentType == PaymentType.Credit && paidAmount > SubTotal)
+        {
+            saveError = "المقدَّم لا يمكن أن يتجاوز الإجمالي.";
+            return;
+        }
+
+        busy = true;
+        try
+        {
+            var request = new CreatePurchaseInvoiceCommand(
+                invoiceDate,
+                Guid.Parse(supplierId),
+                Guid.Parse(warehouseId),
+                paymentType,
+                CurrentUser.UserId,
+                paymentType == PaymentType.Cash ? SubTotal : paidAmount,
+                string.IsNullOrWhiteSpace(notes) ? null : notes.Trim(),
+                lines
+                    .Where(l => l.Qty > 0)
+                    .Select(l => new PurchaseLineRequest(
+                        l.ItemId,
+                        l.ItemUnitId,
+                        l.Qty,
+                        l.UnitCost,
+                        0m))
+                    .ToList());
+
+            var result = await Mediator.Send(request);
+            if (result.IsSuccess)
+            {
+                Nav.NavigateTo("purchases");
+            }
+            else
+            {
+                saveError = result.Error;
+            }
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+}

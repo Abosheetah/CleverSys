@@ -1,0 +1,151 @@
+@page "/customers"
+@using MediatR
+@using CleverSys.Application.Features.Customers
+@using CleverSys.Shared
+@inject ISender Mediator
+
+<PageTitle>العملاء</PageTitle>
+
+<div class="content">
+    <div class="page-head">
+        <div>
+            <h1 class="page-title">العملاء</h1>
+            <p class="page-desc">عملاؤك، أنواعهم، أرصدة مديونيتهم وحدود ائتمانهم.</p>
+        </div>
+        <a class="btn btn-primary" href="customers/new" style="font-size:13px; padding:9px 16px">+ عميل جديد</a>
+    </div>
+
+    <div class="toolbar" style="display:flex; align-items:center; gap:10px; margin-bottom:14px">
+        <div class="toolbar-search" style="position:relative; max-width:320px">
+            <span class="icon-embed">⌕</span>
+            <input class="toolbar-search-input" placeholder="بحث عن عميل…" value="@search"
+                   @oninput="(e) => { search = e.Value?.ToString(); _ = Search(); }"
+                   @onkeyup="HandleKey" />
+        </div>
+    </div>
+
+    @if (error != null)
+    {
+        <div class="alert-error">@error</div>
+    }
+    else if (loading)
+    {
+        <div class="table-wrap">
+            <div class="empty-card"><span>جارِ التحميل…</span></div>
+        </div>
+    }
+    else
+    {
+        <div class="app-card">
+            <table class="table table-hover">
+                <thead>
+                    <tr>
+                        <th>العميل</th>
+                        <th>النوع</th>
+                        <th>رقم الهاتف</th>
+                        <th>حد الائتمان</th>
+                        <th>المديونية</th>
+                        <th>الحالة</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (!data.Items.Any())
+                    {
+                        <tr>
+                            <td colspan="7" class="text-center" style="padding:34px">
+                                لا يوجد عملاء بعد. أضِف أول عميل.
+                            </td>
+                        </tr>
+                    }
+                    else
+                    {
+                        @foreach (var c in data.Items)
+                        {
+                            <tr>
+                                <td>@c.Name <span class="muted-block">@c.CompanyName · @c.Code</span></td>
+                                <td>@TypeLabel(c.CustomerTypeName)</td>
+                                <td>@c.Mobile</td>
+                                <td>@c.CreditLimit.ToString("N2")</td>
+                                <td>
+                                    @if (c.Balance > 0)
+                                    {
+                                        <span class="badge-due">عليه @c.Balance.ToString("N2") ج.م.</span>
+                                    }
+                                    else if (c.Balance < 0)
+                                    {
+                                        <span class="badge-ok">مسدد @(-c.Balance).ToString("N2")</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="muted-block">@c.Balance.ToString("N2") ج.م.</span>
+                                    }
+                                </td>
+                                <td>
+                                    @if (c.IsActive)
+                                    {
+                                        <span class="badge-ok">نشط</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge-muted">غير نشط</span>
+                                    }
+                                </td>
+                                <td>
+                                    <a class="btn btn-link" href="customer-ledger/@c.Id" style="font-size:13px">كشف حساب</a>
+                                    <a class="btn btn-link" href="customers/@c.Id/edit" style="font-size:13px">تعديل</a>
+                                </td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@code {
+    private ListCustomersQuery _query = new();
+    private PagedResult<CustomerListItemDto>? data;
+    private string? search;
+    private bool loading = true;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Search();
+    }
+
+    private async Task Search()
+    {
+        loading = true;
+        _query = new(search);
+        var result = await Mediator.Send(_query);
+        if (result.IsSuccess)
+        {
+            data = result.Value;
+        }
+        else
+        {
+            error = result.Error;
+        }
+        loading = false;
+    }
+
+    private static string TypeLabel(string enumName) => enumName switch
+    {
+        "Retail" => "تجزئة",
+        "Wholesale" => "جملة",
+        "Distributor" => "موزّع",
+        "Company" => "شركة",
+        _ => "أخرى",
+    };
+
+    private async Task HandleKey(Microsoft.AspNetCore.Components.Web.KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            await Search();
+        }
+    }
+}

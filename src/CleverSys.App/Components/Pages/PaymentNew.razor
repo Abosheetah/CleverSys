@@ -1,0 +1,270 @@
+@page "/customer-payments/new"
+@using CleverSys.Application.Features.CustomerPayments
+@using CleverSys.Application.Features.Customers
+@using CleverSys.Domain.Enums
+@using CleverSys.Shared
+@inject ISender Mediator
+@inject NavigationManager Nav
+
+<PageTitle>سند قبض جديد</PageTitle>
+
+<div class="content">
+    <div class="page-head">
+        <div>
+            <h1 class="page-title">سند قبض جديد</h1>
+            <p class="page-desc">تسجيل دفعة من عميل — مرتبطة بفواتير أو على الحساب.</p>
+        </div>
+        <a class="btn btn-outline" href="customer-payments" style="font-size:13px; padding:9px 16px">← سندات القبض</a>
+    </div>
+
+    <div class="form-row-card">
+        <div class="form-grid form-grid-3">
+            <label class="field">العميل
+                <select class="form-control" value="@selectedCustomerId" @onchange="OnCustomerChanged">
+                    <option value="">— اختر العميل —</option>
+                    @foreach (var c in customers)
+                    {
+                        <option value="@c.Id">@c.Name (@c.Code)</option>
+                    }
+                </select>
+            </label>
+            <label class="field">المبلغ المدفوع
+                <input class="form-control" type="number" step="0.01" min="0" placeholder="0.00" @bind="paymentAmount" @oninput="UpdateTotalAllocated" />
+            </label>
+            <label class="field">تاريخ السند
+                <input class="form-control" type="date" @bind="paymentDate" />
+            </label>
+            <label class="field">طريقة السداد
+                <select class="form-control" @bind="paymentMethod">
+                    @foreach (PaymentMethod method in Enum.GetValues(typeof(PaymentMethod)))
+                    {
+                        <option value="@method">@(method == PaymentMethod.Cash ? "نقدي" : "بنك")</option>
+                    }
+                </select>
+            </label>
+            <label class="field">نوع السداد
+                <select class="form-control" @bind="paymentMode" @bind:after="OnModeChanged">
+                    <option value="@CustomerPaymentAllocationMode.OnInvoice">مرتبط بفواتير</option>
+                    <option value="@CustomerPaymentAllocationMode.OnAccount">على الحساب</option>
+                </select>
+            </label>
+            <label class="field">ملاحظات
+                <textarea class="form-control" rows="2" @bind="notes"></textarea>
+            </label>
+        </div>
+
+        @if (balance != null)
+        {
+            <div class="entry-summary">
+                <div class="entry-summary-row">
+                    <span>إجمالي المديونية</span>
+                    <span class="num">@balance.TotalBalance.ToString("N2") ج.م</span>
+                </div>
+                <div class="entry-summary-row">
+                    <span>دفعات غير مخصصة</span>
+                    <span class="num">@balance.TotalUnallocatedPayments.ToString("N2") ج.م</span>
+                </div>
+            </div>
+        }
+    </div>
+
+    <div class="form-row-card">
+        <div class="row-head">
+            <div>
+                <h3 class="row-title">توزيع المبلغ على الفواتير</h3>
+                <p class="row-desc">حدد الفواتير والمبالغ المخصصة — إجمالي المخصص لا يتجاوز المبلغ المدفوع.</p>
+            </div>
+            <span class="badge-info">@openInvoices.Count فاتورة مفتوحة</span>
+        </div>
+
+        @if (paymentMode == CustomerPaymentAllocationMode.OnAccount)
+        {
+            <p class="muted-block">في وضع «على الحساب» يُخصم إجمالي المديونية دون ربط مبالغ بفواتير محددة.</p>
+        }
+        else if (selectedCustomerId == Guid.Empty)
+        {
+            <p class="muted-block">اختر عميلاً أولاً لعرض الفواتير المستحقة.</p>
+        }
+        else
+        {
+            <table class="table table-hover">
+                <thead>
+                    <tr>
+                        <th><input type="checkbox" @onchange="ToggleAll" /></th>
+                        <th>رقم الفاتورة</th>
+                        <th>التاريخ</th>
+                        <th>المتبقي</th>
+                        <th>المبلغ المخصص</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var inv in openInvoices)
+                    {
+                        <tr>
+                            <td><input type="checkbox" @onchange="() => ToggleInvoice(inv)" /></td>
+                            <td>@inv.InvoiceNumber</td>
+                            <td>@inv.InvoiceDate.ToString("yyyy-MM-dd")</td>
+                            <td>@inv.RemainingAmount.ToString("N2") ج.م</td>
+                            <td>
+                                <input class="form-control form-control-sm" type="number" step="0.01" min="0"
+                                       value="@(allocationAmounts.TryGetValue(inv.InvoiceId, out var _alloc) ? _alloc : 0m)"
+                                       @onchange="@(e => SetAllocation(inv.InvoiceId, e.Value))"
+                                       @oninput="UpdateTotalAllocated" />
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+
+            <div class="entry-summary">
+                <div class="entry-summary-row">
+                    <span>إجمالي المخصص</span>
+                    <span class="num @(TotalAllocated > paymentAmount ? "text-danger" : "text-ok")">@TotalAllocated.ToString("N2") ج.م</span>
+                </div>
+            </div>
+            @if (TotalAllocated > paymentAmount)
+            {
+                <p class="form-msg text-danger">المبلغ المخصص يتجاوز المبلغ المدفوع.</p>
+            }
+        }
+
+        <div class="form-actions">
+            <button class="btn btn-primary" @onclick="SavePayment" disabled="@(!canSave)">حفظ سند القبض</button>
+            <a class="btn btn-outline" href="customer-payments">إلغاء</a>
+            @if (saveError != null)
+            {
+                <span class="form-msg text-danger">@saveError</span>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    private Guid selectedCustomerId = Guid.Empty;
+    private decimal paymentAmount;
+    private DateTime paymentDate = DateTime.Now;
+    private PaymentMethod paymentMethod = PaymentMethod.Cash;
+    private CustomerPaymentAllocationMode paymentMode = CustomerPaymentAllocationMode.OnInvoice;
+    private string notes = "";
+    private string? saveError;
+    private List<CustomerListItemDto> customers = new();
+    private CustomerBalanceDto? balance;
+    private List<OpenInvoiceDto> openInvoices = new();
+    private Dictionary<Guid, decimal> allocationAmounts = new();
+
+    private decimal TotalAllocated => allocationAmounts.Values.Sum();
+    private bool canSave => selectedCustomerId != Guid.Empty && paymentAmount > 0 &&
+                            (paymentMode == CustomerPaymentAllocationMode.OnAccount || TotalAllocated <= paymentAmount);
+
+    protected override async Task OnInitializedAsync()
+    {
+        var res = await Mediator.Send(new ListCustomersQuery());
+        if (res.IsSuccess) customers = res.Value!.Items.ToList();
+    }
+
+    private async Task OnCustomerChanged(ChangeEventArgs e)
+    {
+        saveError = null;
+        if (Guid.TryParse(e.Value?.ToString(), out var id))
+        {
+            selectedCustomerId = id;
+            await LoadCustomerData();
+        }
+        else
+        {
+            selectedCustomerId = Guid.Empty;
+            balance = null;
+            openInvoices = new();
+            allocationAmounts.Clear();
+        }
+    }
+
+    private async Task LoadCustomerData()
+    {
+        var balanceRes = await Task.Run(async () => await Mediator.Send(new GetCustomerBalanceQuery(selectedCustomerId)));
+        if (balanceRes.IsSuccess) balance = balanceRes.Value;
+
+        var invoiceRes = await Task.Run(async () => await Mediator.Send(new GetOpenInvoicesQuery(selectedCustomerId)));
+        if (invoiceRes.IsSuccess)
+        {
+            openInvoices = invoiceRes.Value!.ToList();
+            allocationAmounts.Clear();
+        }
+    }
+
+    private void OnModeChanged()
+    {
+        if (paymentMode == CustomerPaymentAllocationMode.OnAccount) allocationAmounts.Clear();
+    }
+
+    private void ToggleInvoice(OpenInvoiceDto inv)
+    {
+        if (allocationAmounts.ContainsKey(inv.InvoiceId))
+        {
+            allocationAmounts.Remove(inv.InvoiceId);
+        }
+        else
+        {
+            allocationAmounts[inv.InvoiceId] = Math.Min(paymentAmount - TotalAllocated, inv.RemainingAmount);
+        }
+    }
+
+    private void ToggleAll(ChangeEventArgs e)
+    {
+        bool checkedAll = (bool)(e.Value ?? false);
+        if (checkedAll)
+        {
+            decimal remaining = paymentAmount;
+            foreach (var inv in openInvoices)
+            {
+                var amount = Math.Min(remaining, inv.RemainingAmount);
+                if (amount <= 0) break;
+                allocationAmounts[inv.InvoiceId] = amount;
+                remaining -= amount;
+            }
+        }
+        else
+        {
+            allocationAmounts.Clear();
+        }
+    }
+
+    private void UpdateTotalAllocated() { /* trigger re-render */ }
+
+    private void SetAllocation(Guid invoiceId, object? raw)
+    {
+        if (raw is null || !decimal.TryParse(raw.ToString(), System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var value)) return;
+        if (value > 0) allocationAmounts[invoiceId] = value;
+        else allocationAmounts.Remove(invoiceId);
+    }
+
+    private async Task SavePayment()
+    {
+        saveError = null;
+        var allocations = paymentMode == CustomerPaymentAllocationMode.OnAccount
+            ? null
+            : allocationAmounts
+                .Where(x => x.Value > 0)
+                .Select(x => new CreatePaymentAllocationRequest(x.Key, x.Value))
+                .ToList();
+
+        var res = await Mediator.Send(new CreateCustomerPaymentCommand(
+            selectedCustomerId,
+            paymentDate,
+            paymentAmount,
+            paymentMethod,
+            paymentMode,
+            null,
+            string.IsNullOrWhiteSpace(notes) ? null : notes,
+            allocations));
+
+        if (res.IsSuccess)
+        {
+            Nav.NavigateTo("/customer-payments");
+        }
+        else
+        {
+            saveError = res.Error;
+        }
+    }
+}

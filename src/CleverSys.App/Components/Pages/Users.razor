@@ -1,0 +1,143 @@
+@page "/users"
+@using MediatR
+@using CleverSys.Application.Features.Users
+@using CleverSys.Application.Abstractions
+@using CleverSys.App.Policies
+@using CleverSys.Domain.Enums
+@inject ISender Mediator
+@inject ICurrentUser CurrentUser
+
+<PageTitle>الموظفون</PageTitle>
+
+<div class="content">
+    <div class="page-head">
+        <div>
+            <h1 class="page-title">الموظفون</h1>
+            <p class="page-desc">حسابات الموظفين وأدوارهم وصلاحياتهم في النظام.</p>
+        </div>
+        <a class="btn btn-primary" href="users/new" style="font-size:13px; padding:9px 16px">+ موظف جديد</a>
+    </div>
+
+    <div class="toolbar" style="display:flex; align-items:center; gap:10px; margin-bottom:14px">
+        <div class="toolbar-search" style="position:relative; max-width:320px">
+            <span class="icon-embed">⌕</span>
+            <input class="toolbar-search-input" placeholder="بحث بالاسم أو اسم المستخدم…" value="@search"
+                   @oninput="(e) => { search = e.Value?.ToString(); _ = Search(string.IsNullOrWhiteSpace(search) ? null : search.Trim()); }"
+                   @onkeyup="HandleKey" />
+        </div>
+    </div>
+
+    <div class="app-card">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>اسم المستخدم</th>
+                    <th>الاسم</th>
+                    <th>الدور</th>
+                    <th>الحالة</th>
+                    <th>الصلاحيات</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (users.Count == 0)
+                {
+                    <tr>
+                        <td colspan="6" class="empty-cell">لا يوجد موظفون بعد. أضِف أول موظف.</td>
+                    </tr>
+                }
+                else
+                {
+                    @foreach (var user in users)
+                    {
+                        <tr>
+                            <td>@user.Username</td>
+                            <td>@user.DisplayName</td>
+                            <td><span class="badge @BadgeClass(user.Role)">@RoleLabel(user.Role)</span></td>
+                            <td>@if (user.IsActive) { <span class="badge-ok">نشط</span> } else { <span class="badge-off">موقوف</span> }</td>
+                            <td>@PermissionSummary(user)</td>
+                            <td class="text-left">
+                                <a class="btn btn-outline btn-xs" href="users/edit/@user.Id">تعديل</a>
+                            </td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@code {
+    private readonly List<UserDto> users = new();
+    private string search = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Search(null);
+    }
+
+    private async Task Search(string? term)
+    {
+        var result = await Mediator.Send(new ListUsersQuery(term));
+        if (result.IsSuccess)
+        {
+            users.Clear();
+            users.AddRange(result.Value);
+        }
+        StateHasChanged();
+    }
+
+    private async Task HandleKey(Microsoft.AspNetCore.Components.Web.KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            await Search(string.IsNullOrWhiteSpace(search) ? null : search.Trim());
+        }
+    }
+
+    private static string RoleLabel(UserRole role) => role switch
+    {
+        UserRole.Admin => "أدمن",
+        UserRole.Manager => "مدير",
+        UserRole.Cashier => "كاشير",
+        UserRole.Viewer => "مشاهد",
+        _ => role.ToString(),
+    };
+
+    private static string BadgeClass(UserRole role) => role switch
+    {
+        UserRole.Admin => "badge-admin",
+        UserRole.Manager => "badge-manager",
+        UserRole.Cashier => "badge-cashier",
+        UserRole.Viewer => "badge-viewer",
+        _ => string.Empty,
+    };
+
+    private string PermissionSummary(UserDto user)
+    {
+        if (user.Role == UserRole.Admin)
+        {
+            return "كل الصلاحيات";
+        }
+
+        var effective = NavPolicy.EffectivePermissions(user.Role, (long)user.PermissionFlags);
+        if (effective == SystemPermission.None)
+        {
+            return "بدون صلاحيات";
+        }
+
+        var labels = PermissionsList.Options
+            .Where(o => effective.HasFlag(o.Flag))
+            .Select(o => o.Label)
+            .ToArray();
+
+        if (labels.Length == 0)
+        {
+            return "بدون صلاحيات";
+        }
+
+        return labels.Length == PermissionsList.Options.Length
+            ? "كل الصلاحيات"
+            : $"{labels.Length} صلاحية: {string.Join("، ", labels)}";
+    }
+}

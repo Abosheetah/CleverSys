@@ -1,0 +1,171 @@
+@page "/customer-ledger/{CustomerId:guid}"
+@using CleverSys.Application.Features.CustomerLedgerModule
+@using CleverSys.Domain.Enums
+@using CleverSys.Shared
+@inject ISender Mediator
+
+<PageTitle>كشف حساب العميل</PageTitle>
+
+<div class="content">
+    <div class="page-head">
+        <div>
+            <h1 class="page-title">كشف حساب العميل</h1>
+            <p class="page-desc">عرض تفصيلي لكافة الحركات المالية والتسويات</p>
+        </div>
+        <div class="head-actions">
+            <a class="btn btn-outline" href="customers">← العملاء</a>
+            <button class="btn btn-primary" @onclick="OpenPaymentWizard">+ تسجيل سداد</button>
+        </div>
+    </div>
+
+    @if (loadError != null)
+    {
+        <div class="alert-error">@loadError</div>
+    }
+
+    <div class="kpi-strip">
+        <div class="kpi">
+            <div class="kpi-icon bg-abs"><span class="octi octi-box"></span></div>
+            <div>
+                <div class="kpi-val num">@summary?.TotalSales.ToString("N2") ج.م</div>
+                <div class="kpi-label">إجمالي المبيعات (مدين)</div>
+            </div>
+        </div>
+        <div class="kpi">
+            <div class="kpi-icon bg-gold"><span class="octi octi-credit-card"></span></div>
+            <div>
+                <div class="kpi-val num">@summary?.TotalCollections.ToString("N2") ج.م</div>
+                <div class="kpi-label">إجمالي التحصيلات (دائن)</div>
+            </div>
+        </div>
+        <div class="kpi">
+            <div class="kpi-icon bg-danger"><span class="octi octi-alert"></span></div>
+            <div>
+                <div class="kpi-val num">@summary?.NetBalance.ToString("N2") ج.م</div>
+                <div class="kpi-label">الرصيد النهائي المستحق</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="app-card">
+        <div class="ledger-filter">
+            <label class="field">من تاريخ
+                <input type="date" class="form-control" @bind="fromDate" />
+            </label>
+            <label class="field">إلى تاريخ
+                <input type="date" class="form-control" @bind="toDate" />
+            </label>
+            <button class="btn btn-outline" @onclick="LoadLedger">تحديث</button>
+        </div>
+
+        <div class="table-responsive ledger-table">
+            <table class="table table-hover align-middle">
+                <thead class="table-light">
+                    <tr>
+                        <th>التاريخ</th>
+                        <th>رقم المرجع</th>
+                        <th>البيان</th>
+                        <th>نوع الحركة</th>
+                        <th class="num">مدين (+)</th>
+                        <th class="num">دائن (-)</th>
+                        <th class="num">الرصيد التراكمي</th>
+                        <th class="text-center">الحالة</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (ledger == null && loadError == null)
+                    {
+                        <tr><td colspan="8" class="text-center load-cell">جارِ تحميل البيانات…</td></tr>
+                    }
+                    else if (ledger != null && !ledger.Entries.Any())
+                    {
+                        <tr><td colspan="8" class="text-center load-cell">لا توجد حركات في الفترة المحددة.</td></tr>
+                    }
+                    else if (ledger != null)
+                    {
+                        <tr class="opening-balance-row">
+                            <td colspan="6">الرصيد الافتتاحي</td>
+                            <td class="num">@ledger.OpeningBalance.ToString("N2") ج.م</td>
+                            <td class="text-center">—</td>
+                        </tr>
+                        @foreach (var entry in ledger.Entries)
+                        {
+                            <tr class="entry-row @GetRowClass(entry.EntryType)">
+                                <td>@entry.TransactionDate.ToShortDateString()</td>
+                                <td>@entry.ReferenceNumber</td>
+                                <td>@entry.Description</td>
+                                <td><span class="badge-type">@GetEntryTypeName(entry.EntryType)</span></td>
+                                <td class="num td-debit">@((entry.Debit > 0) ? entry.Debit.ToString("N2") : "—")</td>
+                                <td class="num td-credit">@((entry.Credit > 0) ? entry.Credit.ToString("N2") : "—")</td>
+                                <td class="num td-running">@entry.RunningBalance.ToString("N2") ج.م</td>
+                                <td class="text-center">
+                                    <span class="badge @(entry.IsReconciled ? "badge-ok" : "badge-muted")">
+                                        @(entry.IsReconciled ? "مسوى" : "معلق")
+                                    </span>
+                                </td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+@if (showWizard)
+{
+    <PaymentWizard
+        CustomerId="CustomerId"
+        OnClosed="() => showWizard = false"
+        OnPaymentSuccess="async () => await LoadLedger()" />
+}
+
+@code {
+    [Parameter] public Guid CustomerId { get; set; }
+    private DateTime fromDate = DateTime.Now.AddMonths(-1);
+    private DateTime toDate = DateTime.Now;
+    private CustomerLedgerDto? ledger;
+    private CustomerSummaryDto? summary;
+    private string? loadError;
+    private bool showWizard;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadLedger();
+    }
+
+    private async Task LoadLedger()
+    {
+        ledger = null;
+        summary = null;
+        loadError = null;
+
+        var ledgerTask = Mediator.Send(new GetCustomerLedgerQuery(CustomerId, fromDate, toDate));
+        var summaryTask = Mediator.Send(new GetCustomerSummaryQuery(CustomerId, fromDate, toDate));
+
+        await Task.WhenAll(ledgerTask, summaryTask);
+
+        ledger = ledgerTask.Result.IsSuccess ? ledgerTask.Result.Value : null;
+        summary = summaryTask.Result.IsSuccess ? summaryTask.Result.Value : null;
+        loadError = ledgerTask.Result.IsSuccess ? summaryTask.Result.Error : ledgerTask.Result.Error;
+    }
+
+    private void OpenPaymentWizard() => showWizard = true;
+
+    private string GetRowClass(LedgerEntryType type) => type switch
+    {
+        LedgerEntryType.Invoice => "row-invoice",
+        LedgerEntryType.Payment => "row-payment",
+        _ => ""
+    };
+
+    private string GetEntryTypeName(LedgerEntryType type) => type switch
+    {
+        LedgerEntryType.Invoice => "فاتورة",
+        LedgerEntryType.Payment => "سند قبض",
+        LedgerEntryType.CreditNote => "إشعار دائن",
+        LedgerEntryType.DebitNote => "إشعار مدين",
+        LedgerEntryType.OpeningBalance => "رصيد افتتاحي",
+        _ => "حركة"
+    };
+}

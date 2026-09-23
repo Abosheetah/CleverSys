@@ -1,0 +1,152 @@
+@page "/installments"
+@using MediatR
+@using CleverSys.Application.Features.Installments
+@inject ISender Mediator
+
+<PageTitle>التقسيط</PageTitle>
+
+<div class="content">
+    <div class="page-head">
+        <div>
+            <h1 class="page-title">البيع بالتقسيط</h1>
+            <p class="page-desc">خطط تقسيط الفواتير — الأقساط المستحقة والمتأخرة والمسدَّدة.</p>
+        </div>
+    </div>
+
+    @if (error != null)
+    {
+        <div class="alert-error">@error</div>
+    }
+    else if (loading)
+    {
+        <div class="table-wrap">
+            <div class="empty-card"><span>جارِ التحميل…</span></div>
+        </div>
+    }
+    else
+    {
+        <div class="app-card">
+            <div class="pos-bar" style="display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:14px">
+                <div class="toolbar-search" style="position:relative; flex:1; min-width:220px">
+                    <span class="icon-embed">⌕</span>
+                    <input class="toolbar-search-input" placeholder="ابحث برقم الفاتورة أو اسم العميل…" value="@search"
+                           @oninput="(e) => _ = Filter(e.Value?.ToString())" />
+                </div>
+                <label class="check-inline" style="display:flex; gap:6px; align-items:center; font-size:13px">
+                    <input type="checkbox" checked="@includeCompleted" @onchange="OnIncludeCompletedChanged" style="accent-color:#0f766e" />
+                    إظهار المكتملة
+                </label>
+            </div>
+
+            <table class="table table-hover">
+                <thead>
+                    <tr>
+                        <th>الفاتورة</th>
+                        <th>العميل</th>
+                        <th>البداية</th>
+                        <th>الأقساط</th>
+                        <th>المقدَّم</th>
+                        <th>المموَّل</th>
+                        <th>المدفوع</th>
+                        <th>المتبقي</th>
+                        <th>مسدّد/متأخر</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (!items.Any())
+                    {
+                        <tr>
+                            <td colspan="10" class="text-center" style="padding:34px">
+                                لا توجد خطط تقسيط بعد — اختر «تقسيط» من نقطة البيع لإنشاء خطة.
+                            </td>
+                        </tr>
+                    }
+                    else
+                    {
+                        @foreach (var p in items)
+                        {
+                            <tr>
+                                <td><strong>@p.InvoiceNumber</strong></td>
+                                <td>@(p.CustomerName ?? "—")</td>
+                                <td>@p.StartDate.ToString("yyyy-MM-dd")</td>
+                                <td>@p.InstallmentCount</td>
+                                <td>@p.DownPayment.ToString("N2")</td>
+                                <td>@p.FinancedAmount.ToString("N2")</td>
+                                <td>@p.TotalPaid.ToString("N2")</td>
+                                <td>
+                                    @if ((p.FinancedAmount - p.TotalPaid) > 0)
+                                    {
+                                        <span class="text-danger fw-700">@((p.FinancedAmount - p.TotalPaid).ToString("N2"))</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-ok fw-700">0.00</span>
+                                    }
+                                </td>
+                                <td>
+                                    @if (p.IsCompleted)
+                                    {
+                                        <span class="badge-ok">مكتملة</span>
+                                    }
+                                    else if (p.OverdueCount > 0)
+                                    {
+                                        <span class="badge-muted" style="color:#b00020">@p.OverdueCount متأخر</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge-muted">@p.PaidCount/@p.InstallmentCount مسدّد</span>
+                                    }
+                                </td>
+                                <td>
+                                    <a class="btn btn-outline" style="font-size:12px; padding:6px 12px" href="installments/@p.Id">فتح</a>
+                                </td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@code {
+    private IReadOnlyList<InstallmentPlanListItemDto> items = new List<InstallmentPlanListItemDto>();
+    private bool loading = true;
+    private string? error;
+    private string search = string.Empty;
+    private bool includeCompleted;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        error = null;
+        var result = await Mediator.Send(new ListInstallmentPlansQuery(IncludeCompleted: includeCompleted, Search: string.IsNullOrWhiteSpace(search) ? null : search.Trim()));
+        if (result.IsSuccess)
+        {
+            items = result.Value.Items;
+        }
+        else
+        {
+            error = result.Error;
+        }
+        loading = false;
+    }
+
+    private async Task Filter(string? term)
+    {
+        search = term ?? string.Empty;
+        await LoadAsync();
+    }
+
+    private async Task OnIncludeCompletedChanged(ChangeEventArgs e)
+    {
+        includeCompleted = e.Value is bool b && b;
+        await LoadAsync();
+    }
+}

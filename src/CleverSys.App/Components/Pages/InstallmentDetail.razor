@@ -1,0 +1,20 @@
+@page "/installments/{PlanId:guid}"
+
+<PageTitle>تفاصيل خطة التقسيط</PageTitle>
+
+<div class="content">
+    <div class="page-head">
+        <div>
+            <h1 class="page-title">خطة التقسيط</h1>
+            <p class="page-desc">جدول الأقساط وسداد ما استحق منها.</p>
+        </div>
+        <a class="btn btn-outline" href="installments" style="font-size:13px; padding:8px 14px">← خطط التقسيط</a>
+    </div>
+
+    <InstallmentSchedule PlanId="PlanId" />
+</div>
+
+@code {
+    [Parameter]
+    public Guid PlanId { get; set; }
+}

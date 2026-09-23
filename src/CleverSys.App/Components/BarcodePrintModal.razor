@@ -1,0 +1,201 @@
+@using MediatR
+@using CleverSys.Application.Features.Printing
+@using CleverSys.Application.Features.Printing.Dtos
+@using CleverSys.Domain.Entities
+@inject ISender Sender
+
+<div class="modal-backdrop @(Visible ? "" : "modal-hidden")" @onclick="CloseByBackground">
+    <div class="modal-panel modal-barcode" @onclick:stopPropagation="true">
+        <div class="modal-head">
+            <h3 class="modal-title">طباعة ملصق باركود</h3>
+            <button class="modal-close" title="إغلاق" @onclick="Close">×</button>
+        </div>
+
+        <div class="modal-body">
+            @if (loading)
+            {
+                <div class="empty-card"><span>جارِ تحميل المعاينة…</span></div>
+            }
+            else if (error != null)
+            {
+                <div class="alert-error">@error</div>
+            }
+            else if (preview != null)
+            {
+                <div class="barcode-preview">
+                    <img src="@preview.BarcodeImageDataUri" alt="معاينة الباركود" />
+                    <div class="barcode-preview-code">@preview.BarcodeValue</div>
+                </div>
+
+                <div class="form-grid form-grid-2" style="margin-top:12px">
+                    <label class="field">القالب
+                        <select class="form-control" value="@selectedTemplateId" @onchange="OnTemplateChanged">
+                            @foreach (var t in templates)
+                            {
+                                <option value="@t.Id">@t.Name (@SymbologyLabel(t.BarcodeType))</option>
+                            }
+                        </select>
+                    </label>
+                    <label class="field">عدد النسخ
+                        <input class="form-control" type="number" min="1" max="5" @bind="quantity" />
+                    </label>
+                </div>
+            }
+        </div>
+
+        <div class="modal-foot">
+            <button class="btn btn-outline" disabled="@busy" @onclick="Close">إلغاء</button>
+            <button class="btn btn-primary" disabled="@busy || preview == null" @onclick="Print">
+                @(busy ? "جارٍ الإرسال…" : "طباعة الملصق")
+            </button>
+            @if (message != null)
+            {
+                <span class="form-msg @(messageIsError ? "text-danger" : "text-ok")">@message</span>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public bool Visible { get; set; }
+
+    [Parameter] public EventCallback<bool> VisibleChanged { get; set; }
+
+    [Parameter] public string EntityType { get; set; } = "Item";
+
+    [Parameter] public Guid EntityId { get; set; } = Guid.Empty;
+
+    [Parameter] public string BarcodeValue { get; set; } = string.Empty;
+
+    [Parameter] public EventCallback OnClosed { get; set; }
+
+    private IReadOnlyList<LabelTemplateDto> templates = new List<LabelTemplateDto>();
+    private Guid? selectedTemplateId;
+    private int quantity = 1;
+    private BarcodePrintPreviewDto? preview;
+    private bool loading;
+    private bool busy;
+    private string? error;
+    private string? message;
+    private bool messageIsError;
+
+    public async Task RefreshAndShowAsync()
+    {
+        loading = true;
+        error = null;
+        message = null;
+        quantity = 1;
+        preview = null;
+        try
+        {
+            var templatesResult = await Sender.Send(new GetLabelTemplatesQuery());
+            if (!templatesResult.IsSuccess)
+            {
+                error = templatesResult.Error;
+            }
+            else
+            {
+                templates = templatesResult.Value;
+            }
+
+            if (templates.Count > 0)
+            {
+                selectedTemplateId = templates[0].Id;
+                await LoadPreviewAsync(selectedTemplateId.Value);
+            }
+            else
+            {
+                error = "لا يوجد قالب ملصق مفعّل — أنشئه من إعدادات ملصقات الباركود أولاً.";
+            }
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task LoadPreviewAsync(Guid templateId)
+    {
+        loading = true;
+        error = null;
+        try
+        {
+            var result = await Sender.Send(new GetBarcodePrintPreviewQuery(
+                EntityId,
+                EntityType,
+                templateId,
+                Math.Max(1, quantity)));
+            if (result.IsSuccess)
+            {
+                preview = result.Value;
+            }
+            else
+            {
+                error = result.Error;
+            }
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task OnTemplateChanged(ChangeEventArgs e)
+    {
+        if (Guid.TryParse(e.Value?.ToString(), out var templateId))
+        {
+            selectedTemplateId = templateId;
+            await LoadPreviewAsync(templateId);
+        }
+    }
+
+    private async Task Print()
+    {
+        if (selectedTemplateId is null)
+        {
+            return;
+        }
+
+        busy = true;
+        message = null;
+        try
+        {
+            var result = await Sender.Send(new EnqueueBarcodePrintCommand(
+                EntityId,
+                EntityType,
+                string.IsNullOrWhiteSpace(BarcodeValue) ? preview?.BarcodeValue ?? EntityId.ToString() : BarcodeValue,
+                selectedTemplateId.Value,
+                PrinterConfigurationId: null,
+                Copies: Math.Max(1, quantity)));
+            messageIsError = !result.IsSuccess;
+            message = result.IsSuccess ? "أُرسلت مهمة الطباعة بنجاح." : result.Error;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private void Close()
+    {
+        preview = null;
+        message = null;
+        error = null;
+        VisibleChanged.InvokeAsync(false);
+        OnClosed.InvokeAsync();
+    }
+
+    private void CloseByBackground()
+    {
+        Close();
+    }
+
+    private static string SymbologyLabel(BarcodeSymbology type) => type switch
+    {
+        BarcodeSymbology.Code128 => "Code128",
+        BarcodeSymbology.EAN13 => "EAN13",
+        BarcodeSymbology.QRCode => "QR",
+        BarcodeSymbology.DataMatrix => "DataMatrix",
+        _ => type.ToString(),
+    };
+}

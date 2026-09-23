@@ -1,0 +1,141 @@
+@page "/reports/general-ledger"
+@using MediatR
+@using CleverSys.Application.Features.Reports
+@using CleverSys.Application.Features.Accounts
+@using CleverSys.Shared
+@inject ISender Mediator
+
+<PageTitle>دفتر الأستاذ العام</PageTitle>
+
+<div class="content">
+    <div class="page-head">
+        <div>
+            <h1 class="page-title">دفتر الأستاذ العام</h1>
+            <p class="page-desc">حركة الحساب بالرصيد الجاري — ارجع للفترة لعرض الرصيد الافتتاحي.</p>
+        </div>
+        <a class="btn btn-outline" href="reports" style="font-size:13px; padding:9px 16px">← التقارير</a>
+    </div>
+
+    <div class="form-row-card">
+        <div class="form-grid form-grid-3">
+            <label class="field">الحساب
+                <select class="form-control" @bind="selectedAccountId" @bind:after="Load">
+                    <option value="">— اختر الحساب —</option>
+                    @foreach (var a in accounts)
+                    {
+                        <option value="@a.Id">@a.Code — @a.Name</option>
+                    }
+                </select>
+            </label>
+            <label class="field">من
+                <input class="form-control" type="date" @bind="fromDate" @bind:after="Load" />
+            </label>
+            <label class="field">إلى
+                <input class="form-control" type="date" @bind="toDate" @bind:after="Load" />
+            </label>
+        </div>
+    </div>
+
+    @if (error != null)
+    {
+        <div class="alert-error">@error</div>
+    }
+    else if (data == null)
+    {
+        <div class="empty-card"><span>اختر حساباً لعرض حركاته.</span></div>
+    }
+    else
+    {
+        <div class="app-card">
+            <div class="row-head">
+                <div>
+                    <h2 class="row-title">@data.AccountCode — @data.AccountName</h2>
+                    <p class="row-desc">الرصيد الافتتاحي: @data.OpeningBalance.ToString("N2") | الإجمالي الختامي: @data.ClosingBalance.ToString("N2")</p>
+                </div>
+            </div>
+            <table class="table table-hover">
+                <thead>
+                    <tr>
+                        <th>التاريخ</th>
+                        <th>رقم القيد</th>
+                        <th>البيان</th>
+                        <th>مدين</th>
+                        <th>دائن</th>
+                        <th>الرصيد</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (!data.Lines.Any())
+                    {
+                        <tr>
+                            <td colspan="6" class="text-center" style="padding:34px">لا توجد حركات في هذه الفترة.</td>
+                        </tr>
+                    }
+                    else
+                    {
+                        @foreach (var line in data.Lines)
+                        {
+                            <tr>
+                                <td>@line.PostingDate.ToString("yyyy-MM-dd")</td>
+                                <td>@line.Number</td>
+                                <td>@line.Description</td>
+                                <td>@line.Debit.ToString("N2")</td>
+                                <td>@line.Credit.ToString("N2")</td>
+                                <td>@line.RunningBalance.ToString("N2")</td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+                <tfoot>
+                    <tr>
+                        <th colspan="5">الرصيد الختامي</th>
+                        <th>@data.ClosingBalance.ToString("N2")</th>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+    }
+</div>
+
+@code {
+    private List<AccountListItemDto> accounts = new();
+    private string selectedAccountId = "";
+    private DateTime? fromDate;
+    private DateTime? toDate;
+    private GeneralLedgerDto? data;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var res = await Mediator.Send(new ListAccountsQuery());
+        if (res.IsSuccess)
+        {
+            accounts = res.Value!.ToList();
+        }
+        else
+        {
+            error = res.Error;
+        }
+    }
+
+    private async Task Load()
+    {
+        if (!Guid.TryParse(selectedAccountId, out var accountId) || accountId == Guid.Empty)
+        {
+            data = null;
+            return;
+        }
+
+        var res = await Mediator.Send(new GetGeneralLedgerQuery(accountId, fromDate, toDate));
+        if (res.IsSuccess)
+        {
+            data = res.Value;
+            error = null;
+        }
+        else
+        {
+            data = null;
+            error = res.Error;
+        }
+    }
+}

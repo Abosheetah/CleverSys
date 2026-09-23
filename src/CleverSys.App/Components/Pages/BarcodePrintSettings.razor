@@ -1,0 +1,477 @@
+@page "/settings/barcode-print"
+@using CleverSys.Application.Features.Printing
+@using CleverSys.Application.Features.Printing.Dtos
+@using CleverSys.Domain.Enums
+@using CleverSys.Domain.Entities
+@using MediatR
+@inject ISender Sender
+
+<PageTitle>إعدادات طباعة الباركود</PageTitle>
+
+<div class="content">
+    <div class="page-head">
+        <div>
+            <h1 class="page-title">ملصقات الباركود</h1>
+            <p class="page-desc">إعدادات الطابعات وقوالب الملصقات — تُستخدم من شاشات الأصناف والمخزون.</p>
+        </div>
+        <a class="btn btn-outline" href="settings" style="font-size:13px; padding:8px 14px">← الإعدادات</a>
+    </div>
+
+    @if (loadError != null)
+    {
+        <div class="alert-error">@loadError</div>
+    }
+    else if (loading)
+    {
+        <div class="table-wrap">
+            <div class="empty-card"><span>جارِ التحميل…</span></div>
+        </div>
+    }
+    else
+    {
+        <div class="form-section-title">الطابعات</div>
+        @foreach (var p in printers)
+        {
+            <div class="form-row-card">
+                <div class="row-head">
+                    <div>
+                        <h2 class="row-title">@p.Name <span class="badge-info">@p.ConnectionType</span></h2>
+                        <p class="row-desc">ملصق @p.LabelWidth×@p.LabelHeight مم — دقة @p.Dpi dpi — @p.PortOrAddress</p>
+                    </div>
+                </div>
+
+                <div class="form-grid form-grid-3" style="margin-top:10px">
+                    <label class="field">الاسم
+                        <input class="form-control" @bind="@p.Name" @bind:event="oninput" />
+                    </label>
+                    <label class="field">نوع الاتصال
+                        <select class="form-control" @bind="@p.ConnectionType">
+                            <option value="ZPL">ZPL</option>
+                            <option value="EPL">EPL</option>
+                            <option value="HTTP">HTTP</option>
+                            <option value="USB">USB</option>
+                        </select>
+                    </label>
+                    <label class="field">المنفذ / العنوان
+                        <input class="form-control" @bind="@p.PortOrAddress" @bind:event="oninput" />
+                    </label>
+                    <label class="field">العرض (مم)
+                        <input class="form-control" type="number" min="20" max="400" @bind="@p.LabelWidth" />
+                    </label>
+                    <label class="field">الارتفاع (مم)
+                        <input class="form-control" type="number" min="20" max="400" @bind="@p.LabelHeight" />
+                    </label>
+                    <label class="field">الدقة (dpi)
+                        <input class="form-control" type="number" min="150" max="600" @bind="@p.Dpi" />
+                    </label>
+                </div>
+
+                <div class="form-actions" style="margin-top:10px">
+                    <button class="btn btn-primary" disabled="@p.Busy" @onclick="() => SavePrinter(p)">
+                        @(p.Busy ? "جارٍ الحفظ…" : "حفظ الطابعة")
+                    </button>
+                    <button class="btn btn-outline" disabled="@p.Busy" @onclick="() => TogglePrinter(p)">
+                        @(p.IsActive ? "إيقاف" : "تفعيل")
+                    </button>
+                    @if (p.Msg != null)
+                    {
+                        <span class="form-msg @(p.MsgIsErr ? "text-danger" : "text-ok")">@p.Msg</span>
+                    }
+                </div>
+            </div>
+        }
+
+        <div class="form-row-card">
+            <div class="form-actions">
+                <button class="btn btn-primary" disabled="@newPrinterBusy" @onclick="() => CreatePrinter()">
+                    @(newPrinterBusy ? "جارٍ الإنشاء…" : "إضافة طابعة جديدة")
+                </button>
+                @if (newPrinterMsg != null)
+                {
+                    <span class="form-msg @(newPrinterMsgIsErr ? "text-danger" : "text-ok")">@newPrinterMsg</span>
+                }
+            </div>
+        </div>
+
+        <div class="form-section-title">قوالب الملصقات</div>
+        @foreach (var t in templates)
+        {
+            <div class="form-row-card">
+                <div class="row-head">
+                    <div>
+                        <h2 class="row-title">
+                            @t.Name
+                            <span class="badge-info">@SymbologyLabel(t.BarcodeType)</span>
+                            <span class="form-msg @(t.IsActive ? "text-ok" : "text-muted")">@(t.IsActive ? "مفعّل" : "متوقف")</span>
+                        </h2>
+                        <p class="row-desc">@t.Description</p>
+                    </div>
+                </div>
+
+                <div class="form-grid form-grid-3" style="margin-top:10px">
+                    <label class="field">اسم القالب
+                        <input class="form-control" @bind="@t.Name" @bind:event="oninput" />
+                    </label>
+                    <label class="field">الوصف
+                        <input class="form-control" @bind="@t.Description" @bind:event="oninput" />
+                    </label>
+                    <label class="field">الطابعة
+                        <select class="form-control" @bind="@t.PrinterConfigurationId">
+                            <option value="">— بدون —</option>
+                            @foreach (var p in printers)
+                            {
+                                <option value="@p.Id">@p.Name</option>
+                            }
+                        </select>
+                    </label>
+                    <label class="field">نوع الترميز
+                        <select class="form-control" @bind="@t.BarcodeType">
+                            <option value="@BarcodeSymbology.Code128">Code128</option>
+                            <option value="@BarcodeSymbology.EAN13">EAN13</option>
+                            <option value="@BarcodeSymbology.QRCode">QR</option>
+                            <option value="@BarcodeSymbology.DataMatrix">DataMatrix</option>
+                        </select>
+                    </label>
+                    <label class="field">ارتفاع الباركود (نقطة)
+                        <input class="form-control" type="number" min="10" max="300" @bind="@t.BarcodeHeight" />
+                    </label>
+                    <label class="field">عدد النسخ
+                        <input class="form-control" type="number" min="1" max="5" @bind="@t.Copies" />
+                    </label>
+                    <label class="field">الخط
+                        <input class="form-control" @bind="@t.TextFont" @bind:event="oninput" />
+                    </label>
+                    <label class="field">حجم الخط
+                        <input class="form-control" type="number" min="6" max="72" @bind="@t.TextFontSize" />
+                    </label>
+                    <label class="field form-check" style="margin-top:auto">
+                        <input type="checkbox" @bind="@t.TextBold" /> خط عريض
+                    </label>
+                </div>
+
+                <div class="form-section-title">الحقول الظاهرة</div>
+                <div class="perm-grid">
+                    <label class="form-check"><input type="checkbox" @bind="@t.IncludePrice" /> السعر</label>
+                    <label class="form-check"><input type="checkbox" @bind="@t.IncludeExpiryDate" /> تاريخ الصلاحية</label>
+                    <label class="form-check"><input type="checkbox" @bind="@t.IncludeWarehouse" /> المخزن</label>
+                    <label class="form-check"><input type="checkbox" @bind="@t.IncludeLocation" /> الموقع</label>
+                </div>
+
+                <div class="form-actions" style="margin-top:10px">
+                    <button class="btn btn-primary" disabled="@t.Busy" @onclick="() => SaveTemplate(t)">
+                        @(t.Busy ? "جارٍ الحفظ…" : "حفظ القالب")
+                    </button>
+                    <button class="btn btn-outline" disabled="@t.Busy" @onclick="() => ToggleTemplate(t)">
+                        @(t.IsActive ? "إيقاف" : "تفعيل")
+                    </button>
+                    @if (t.Msg != null)
+                    {
+                        <span class="form-msg @(t.MsgIsErr ? "text-danger" : "text-ok")">@t.Msg</span>
+                    }
+                </div>
+            </div>
+        }
+
+        <div class="form-row-card">
+            <div class="form-actions">
+                <button class="btn btn-primary" disabled="@newTemplateBusy" @onclick="() => CreateTemplate()">
+                    @(newTemplateBusy ? "جارٍ الإنشاء…" : "إضافة قالب جديد")
+                </button>
+                @if (newTemplateMsg != null)
+                {
+                    <span class="form-msg @(newTemplateMsgIsErr ? "text-danger" : "text-ok")">@newTemplateMsg</span>
+                }
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private readonly List<PrinterEdit> printers = new();
+    private readonly List<TemplateEdit> templates = new();
+    private bool loading = true;
+    private string? loadError;
+    private bool newPrinterBusy;
+    private string? newPrinterMsg;
+    private bool newPrinterMsgIsErr;
+    private bool newTemplateBusy;
+    private string? newTemplateMsg;
+    private bool newTemplateMsgIsErr;
+
+    private sealed class PrinterEdit
+    {
+        public Guid Id { get; init; }
+        public string Name { get; set; } = string.Empty;
+        public string ConnectionType { get; set; } = "ZPL";
+        public string PortOrAddress { get; set; } = string.Empty;
+        public int Dpi { get; set; } = 203;
+        public int LabelWidth { get; set; } = 104;
+        public int LabelHeight { get; set; } = 38;
+        public bool IsActive { get; set; }
+        public bool Busy { get; set; }
+        public string? Msg { get; set; }
+        public bool MsgIsErr { get; set; }
+    }
+
+    private sealed class TemplateEdit
+    {
+        public Guid Id { get; init; }
+        public string Name { get; set; } = string.Empty;
+        public string Description { get; set; } = string.Empty;
+        public Guid? PrinterConfigurationId { get; set; }
+        public int Copies { get; set; } = 1;
+        public bool IncludePrice { get; set; }
+        public bool IncludeExpiryDate { get; set; }
+        public bool IncludeWarehouse { get; set; }
+        public bool IncludeLocation { get; set; }
+        public string TextFont { get; set; } = "Arial";
+        public int TextFontSize { get; set; } = 10;
+        public bool TextBold { get; set; }
+        public int BarcodeHeight { get; set; } = 50;
+        public BarcodeSymbology BarcodeType { get; set; } = BarcodeSymbology.Code128;
+        public bool IsActive { get; set; }
+        public bool Busy { get; set; }
+        public string? Msg { get; set; }
+        public bool MsgIsErr { get; set; }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var printersResult = await Sender.Send(new GetPrinterConfigurationsQuery(IncludeInactive: true));
+        var templatesResult = await Sender.Send(new GetLabelTemplatesQuery(IncludeInactive: true));
+        if (!printersResult.IsSuccess || !templatesResult.IsSuccess)
+        {
+            loadError = printersResult.IsSuccess ? templatesResult.Error : printersResult.Error;
+            loading = false;
+            return;
+        }
+
+        foreach (var p in printersResult.Value)
+        {
+            printers.Add(new PrinterEdit
+            {
+                Id = p.Id,
+                Name = p.Name,
+                ConnectionType = p.ConnectionType,
+                PortOrAddress = p.PortOrAddress,
+                Dpi = p.Dpi,
+                LabelWidth = p.LabelWidth,
+                LabelHeight = p.LabelHeight,
+                IsActive = p.IsActive,
+            });
+        }
+
+        foreach (var t in templatesResult.Value)
+        {
+            templates.Add(new TemplateEdit
+            {
+                Id = t.Id,
+                Name = t.Name,
+                Description = t.Description,
+                PrinterConfigurationId = t.PrinterConfigurationId,
+                Copies = t.Copies,
+                IncludePrice = t.IncludePrice,
+                IncludeExpiryDate = t.IncludeExpiryDate,
+                IncludeWarehouse = t.IncludeWarehouse,
+                IncludeLocation = t.IncludeLocation,
+                TextFont = t.TextFont,
+                TextFontSize = t.TextFontSize,
+                TextBold = t.TextBold,
+                BarcodeHeight = t.BarcodeHeight,
+                BarcodeType = t.BarcodeType,
+                IsActive = t.IsActive,
+            });
+        }
+
+        loading = false;
+    }
+
+    private async Task SavePrinter(PrinterEdit p)
+    {
+        p.Busy = true;
+        p.Msg = null;
+        try
+        {
+            var res = await Sender.Send(new UpdatePrinterConfigurationCommand(
+                Id: p.Id,
+                Name: p.Name.Trim(),
+                ConnectionType: p.ConnectionType,
+                PortOrAddress: p.PortOrAddress.Trim(),
+                Dpi: p.Dpi,
+                LabelWidth: p.LabelWidth,
+                LabelHeight: p.LabelHeight,
+                IsActive: p.IsActive));
+            p.MsgIsErr = !res.IsSuccess;
+            p.Msg = res.IsSuccess ? "تم حفظ الطابعة." : res.Error;
+        }
+        finally
+        {
+            p.Busy = false;
+        }
+    }
+
+    private async Task TogglePrinter(PrinterEdit p)
+    {
+        p.Busy = true;
+        p.Msg = null;
+        try
+        {
+            var res = await Sender.Send(new TogglePrinterConfigurationCommand(p.Id));
+            if (res.IsSuccess)
+            {
+                p.IsActive = res.Value.IsActive;
+                p.Msg = "تم تحديث حالة الطابعة.";
+                p.MsgIsErr = false;
+            }
+            else
+            {
+                p.Msg = res.Error;
+                p.MsgIsErr = true;
+            }
+        }
+        finally
+        {
+            p.Busy = false;
+        }
+    }
+
+    private async Task CreatePrinter()
+    {
+        newPrinterBusy = true;
+        newPrinterMsg = null;
+        try
+        {
+            var res = await Sender.Send(new CreatePrinterConfigurationCommand(
+                Name: $"طابعة باركود {printers.Count + 1}",
+                ConnectionType: "ZPL",
+                PortOrAddress: "localhost"));
+            newPrinterMsgIsErr = !res.IsSuccess;
+            newPrinterMsg = res.IsSuccess ? "تم إنشاء الطابعة." : res.Error;
+            if (res.IsSuccess)
+            {
+                var p = res.Value;
+                printers.Add(new PrinterEdit
+                {
+                    Id = p.Id,
+                    Name = p.Name,
+                    ConnectionType = p.ConnectionType,
+                    PortOrAddress = p.PortOrAddress,
+                    Dpi = p.Dpi,
+                    LabelWidth = p.LabelWidth,
+                    LabelHeight = p.LabelHeight,
+                    IsActive = p.IsActive,
+                });
+            }
+        }
+        finally
+        {
+            newPrinterBusy = false;
+        }
+    }
+
+    private async Task SaveTemplate(TemplateEdit t)
+    {
+        t.Busy = true;
+        t.Msg = null;
+        try
+        {
+            var res = await Sender.Send(new UpdateLabelTemplateCommand(
+                Id: t.Id,
+                Name: t.Name.Trim(),
+                Description: t.Description.Trim(),
+                PrinterConfigurationId: t.PrinterConfigurationId,
+                Copies: t.Copies,
+                IncludePrice: t.IncludePrice,
+                IncludeExpiryDate: t.IncludeExpiryDate,
+                IncludeWarehouse: t.IncludeWarehouse,
+                IncludeLocation: t.IncludeLocation,
+                TextFont: t.TextFont,
+                TextFontSize: t.TextFontSize,
+                TextBold: t.TextBold,
+                BarcodeHeight: t.BarcodeHeight,
+                BarcodeType: t.BarcodeType,
+                IsActive: t.IsActive));
+            t.MsgIsErr = !res.IsSuccess;
+            t.Msg = res.IsSuccess ? "تم حفظ القالب." : res.Error;
+        }
+        finally
+        {
+            t.Busy = false;
+        }
+    }
+
+    private async Task ToggleTemplate(TemplateEdit t)
+    {
+        t.Busy = true;
+        t.Msg = null;
+        try
+        {
+            var res = await Sender.Send(new ToggleLabelTemplateCommand(t.Id));
+            if (res.IsSuccess)
+            {
+                t.IsActive = res.Value.IsActive;
+                t.Msg = "تم تحديث حالة القالب.";
+                t.MsgIsErr = false;
+            }
+            else
+            {
+                t.Msg = res.Error;
+                t.MsgIsErr = true;
+            }
+        }
+        finally
+        {
+            t.Busy = false;
+        }
+    }
+
+    private async Task CreateTemplate()
+    {
+        newTemplateBusy = true;
+        newTemplateMsg = null;
+        try
+        {
+            var res = await Sender.Send(new CreateLabelTemplateCommand(
+                Name: $"قالب ملصق {templates.Count + 1}",
+                Description: "ملصق باركود",
+                PrinterConfigurationId: printers.FirstOrDefault(p => p.IsActive)?.Id));
+            newTemplateMsgIsErr = !res.IsSuccess;
+            newTemplateMsg = res.IsSuccess ? "تم إنشاء القالب." : res.Error;
+            if (res.IsSuccess)
+            {
+                var t = res.Value;
+                templates.Add(new TemplateEdit
+                {
+                    Id = t.Id,
+                    Name = t.Name,
+                    Description = t.Description,
+                    PrinterConfigurationId = t.PrinterConfigurationId,
+                    Copies = t.Copies,
+                    IncludePrice = t.IncludePrice,
+                    IncludeExpiryDate = t.IncludeExpiryDate,
+                    IncludeWarehouse = t.IncludeWarehouse,
+                    IncludeLocation = t.IncludeLocation,
+                    TextFont = t.TextFont,
+                    TextFontSize = t.TextFontSize,
+                    TextBold = t.TextBold,
+                    BarcodeHeight = t.BarcodeHeight,
+                    BarcodeType = t.BarcodeType,
+                    IsActive = t.IsActive,
+                });
+            }
+        }
+        finally
+        {
+            newTemplateBusy = false;
+        }
+    }
+
+    private static string SymbologyLabel(BarcodeSymbology type) => type switch
+    {
+        BarcodeSymbology.Code128 => "Code128",
+        BarcodeSymbology.EAN13 => "EAN13",
+        BarcodeSymbology.QRCode => "QR",
+        BarcodeSymbology.DataMatrix => "DataMatrix",
+        _ => type.ToString(),
+    };
+}

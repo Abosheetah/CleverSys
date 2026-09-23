@@ -1,0 +1,126 @@
+@page "/customer-payments"
+@using CleverSys.Application.Features.CustomerPayments
+@using CleverSys.Application.Features.Printing
+@using CleverSys.Domain.Enums
+@using CleverSys.Shared
+@inject ISender Mediator
+
+<PageTitle>سندات القبض</PageTitle>
+
+<div class="content">
+    <div class="page-head">
+        <div>
+            <h1 class="page-title">سندات القبض</h1>
+            <p class="page-desc">المبالغ المحصّلة من العملاء — مسندة لفواتير أو على الحساب.</p>
+        </div>
+        <a class="btn btn-primary" href="customer-payments/new" style="font-size:13px; padding:9px 16px">+ سند قبض جديد</a>
+    </div>
+
+    @if (error != null)
+    {
+        <div class="alert-error">@error</div>
+    }
+    else if (printMsg != null)
+    {
+        <div class="alert-@(printMsgIsErr ? "error" : "success")">@printMsg</div>
+    }
+    else if (payments == null)
+    {
+        <div class="table-wrap">
+            <div class="empty-card"><span>جارِ التحميل…</span></div>
+        </div>
+    }
+    else
+    {
+        <div class="app-card">
+            <table class="table table-hover">
+                <thead>
+                    <tr>
+                        <th>رقم السند</th>
+                        <th>العميل</th>
+                        <th>التاريخ</th>
+                        <th>المبلغ</th>
+                        <th>النوع</th>
+                        <th>الحالة</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (!payments.Any())
+                    {
+                        <tr>
+                            <td colspan="7" class="text-center" style="padding:34px">
+                                لا توجد سندات قبض بعد — أضف سنداً جديداً من الزر أعلاه.
+                            </td>
+                        </tr>
+                    }
+                    else
+                    {
+                        @foreach (var p in payments)
+                        {
+                            <tr>
+                                <td>@p.Number</td>
+                                <td>@p.CustomerName</td>
+                                <td>@p.PaymentDate.ToString("yyyy-MM-dd")</td>
+                                <td>@p.Amount.ToString("N2") ج.م</td>
+                                <td>@(p.Mode == CustomerPaymentAllocationMode.OnInvoice ? "مرتبط بفواتير" : "على الحساب")</td>
+                                <td>
+                                    <span class="badge @(p.IsFullyAllocated ? "badge-ok" : "badge-muted")">
+                                        @(p.IsFullyAllocated ? "مخصص بالكامل" : "جزئي التخصيص")
+                                    </span>
+                                </td>
+                                <td>
+                                    <button class="btn btn-sm btn-outline" disabled="@(printingId == p.Id)" @onclick="() => Print(p.Id)">
+                                        @(printingId == p.Id ? "جارٍ…" : "طباعة")
+                                    </button>
+                                </td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@code {
+    private IReadOnlyList<CustomerPaymentListItemDto>? payments;
+    private string? error;
+    private Guid? printingId;
+    private string? printMsg;
+    private bool printMsgIsErr;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var result = await Mediator.Send(new ListCustomerPaymentsQuery(Guid.Empty));
+        if (result.IsSuccess)
+        {
+            payments = result.Value!.Items;
+        }
+        else
+        {
+            error = result.Error;
+        }
+    }
+
+    private async Task Print(Guid paymentId)
+    {
+        printingId = paymentId;
+        printMsg = null;
+        try
+        {
+            var result = await Mediator.Send(new EnqueuePrintJobCommand(
+                ReceiptDocumentType.CustomerPayment,
+                paymentId));
+
+            printMsgIsErr = !result.IsSuccess;
+            printMsg = result.IsSuccess
+                ? "أُضيفت مهمة الطباعة إلى قائمة الانتظار."
+                : result.Error;
+        }
+        finally
+        {
+            printingId = null;
+        }
+    }
+}

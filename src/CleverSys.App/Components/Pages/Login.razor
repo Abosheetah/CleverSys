@@ -1,0 +1,86 @@
+﻿@page "/login"
+@layout AuthLayout
+@using MediatR
+@using CleverSys.Application.Features.Auth
+@using CleverSys.Application.Abstractions
+@using CleverSys.Shared
+@inject ISender Mediator
+@inject ICurrentUser CurrentUser
+@inject NavigationManager Nav
+
+<PageTitle>تسجيل الدخول</PageTitle>
+
+<div class="login-page">
+    <div class="login-card">
+        <div class="login-brand">
+            <div class="logo logo-lg">ك</div>
+            <div class="brand-name">CleverSys</div>
+            <p class="brand-sub">نظام إدارة المحلات التجارية</p>
+        </div>
+
+        @if (error != null)
+        {
+            <div class="alert-error">@error</div>
+        }
+
+        <div class="field">
+            <label>اسم المستخدم</label>
+            <input class="form-control form-control-lg" placeholder="admin" @bind="username" @bind:event="oninput" />
+        </div>
+        <div class="field">
+            <label>كلمة المرور</label>
+            <input class="form-control form-control-lg" type="password" placeholder="••••••••" @bind="password" @bind:event="oninput" @onkeydown="OnKeyDown" />
+        </div>
+
+        <button class="btn btn-primary btn-block btn-lg" disabled="@busy" @onclick="DoLogin">
+            @(busy ? "جارٍ الدخول…" : "دخول")
+        </button>
+
+        <p class="login-hint">المسؤول الافتراضي: admin / admin123</p>
+    </div>
+</div>
+
+@code {
+    private string username = string.Empty;
+    private string password = string.Empty;
+    private bool busy;
+    private string? error;
+
+    protected override void OnInitialized()
+    {
+        if (CurrentUser.IsAuthenticated)
+        {
+            Nav.NavigateTo("", forceLoad: false);
+        }
+    }
+
+    private async Task DoLogin()
+    {
+        error = null;
+        busy = true;
+        try
+        {
+            var result = await Mediator.Send(new LoginCommand(username.Trim(), password));
+            if (result.IsSuccess)
+            {
+                Nav.NavigateTo("", forceLoad: false);
+            }
+            else
+            {
+                error = result.Error;
+            }
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task OnKeyDown(KeyboardEventArgs args)
+    {
+        if (args.Key == "Enter")
+        {
+            await DoLogin();
+        }
+    }
+}

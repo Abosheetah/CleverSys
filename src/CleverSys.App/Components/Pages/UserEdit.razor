@@ -1,0 +1,217 @@
+@page "/users/edit/{Id:guid}"
+@using MediatR
+@using CleverSys.Application.Features.Users
+@using CleverSys.Application.Abstractions
+@using CleverSys.App.Policies
+@using CleverSys.Domain.Enums
+@inject ISender Mediator
+@inject NavigationManager Nav
+
+<PageTitle>تعديل موظف</PageTitle>
+
+<div class="content">
+    <div class="page-head">
+        <h1 class="page-title">تعديل موظف</h1>
+        <p class="page-desc">تحديث بيانات الموظف، دوره، وصلاحياته.</p>
+    </div>
+
+    <div class="form-row-card">
+        <div class="form-grid form-grid-3">
+            <label class="field">اسم المستخدم
+                <input class="form-control" disabled @bind="username" @bind:event="oninput" />
+            </label>
+            <label class="field">الاسم الظاهر
+                <input class="form-control" placeholder="مثال: محمد أحمد" @bind="displayName" @bind:event="oninput" />
+            </label>
+            <label class="field">كلمة مرور جديدة
+                <input class="form-control" type="password" placeholder="اتركها فارغة للإبقاء على الحالية" @bind="password" @bind:event="oninput" />
+            </label>
+            <label class="field">الدور
+                <select class="form-control" @bind="role" @bind:after="OnRoleChanged">
+                    @foreach (var r in Enum.GetValues<UserRole>())
+                    {
+                        <option value="@r">@RoleLabel(r)</option>
+                    }
+                </select>
+            </label>
+            <label class="field check-field">
+                <input type="checkbox" class="form-check-input" @bind="isActive" /> حساب نشط (يسمح بتسجيل الدخول)
+            </label>
+        </div>
+
+        <div class="form-section-title">الصلاحيات</div>
+        @if (role == UserRole.Admin)
+        {
+            <p class="muted-block">دور الأدمن: كامل الصلاحيات في كل التفاصيل والإعدادات — لا يمكن تقييده.</p>
+        }
+        else
+        {
+<p class="muted-block">حدّد شاشات النظام المتاحة لهذا الموظف. عند تغيير الدور يُعاد تعبئة الافتراضي.</p>
+            @foreach (var section in PermissionsList.Sections)
+            {
+                <div class="perm-section">
+                    <div class="perm-section-title">@PermissionsList.GroupLabel(section.Group)</div>
+                    <div class="perm-grid">
+                        @foreach (var option in section.Features)
+                        {
+                            var i = featureIndex[option.Flag];
+                            <label class="perm-item">
+                                <input type="checkbox" @bind="permissionChecks[i]" />
+                                <span>@option.Label</span>
+                            </label>
+                        }
+                    </div>
+                </div>
+            }
+        }
+
+        <div class="form-actions">
+            <button class="btn btn-primary" disabled="@busy" @onclick="Save">@(busy ? "جارٍ الحفظ…" : "حفظ التعديلات")</button>
+            <a class="btn btn-outline" href="users">إلغاء</a>
+            @if (error != null)
+            {
+                <span class="form-msg text-danger">@error</span>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter]
+    public Guid Id { get; set; }
+
+    private readonly FeaturePermission[] permissionOptions = PermissionsList.Options;
+    private readonly Dictionary<SystemPermission, int> featureIndex =
+        PermissionsList.Options.Select((o, i) => (o.Flag, i))
+            .ToDictionary(x => x.Flag, x => x.i);
+
+    private bool[] permissionChecks = null!;
+    private string username = string.Empty;
+    private string displayName = string.Empty;
+    private string password = string.Empty;
+    private UserRole role = UserRole.Cashier;
+    private bool isActive = true;
+    private bool busy;
+    private string? error;
+
+    protected override void OnInitialized()
+    {
+        ApplyRoleDefaults();
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var result = await Mediator.Send(new ListUsersQuery());
+        if (result.IsSuccess)
+        {
+            var user = result.Value.FirstOrDefault(u => u.Id == Id);
+            if (user is null)
+            {
+                error = "الموظف غير موجود.";
+                return;
+            }
+
+            username = user.Username;
+            displayName = user.DisplayName;
+            role = user.Role;
+            isActive = user.IsActive;
+            ApplyPermissions(user.PermissionFlags);
+        }
+        else
+        {
+            error = result.Error;
+        }
+    }
+
+    private void OnRoleChanged()
+    {
+        if (!explicitPermissionsTouched)
+        {
+            ApplyRoleDefaults();
+        }
+        StateHasChanged();
+    }
+
+    private bool explicitPermissionsTouched;
+
+    private void ApplyRoleDefaults()
+    {
+        permissionChecks = permissionOptions
+            .Select(o => NavPolicy.BasePermissions(role).HasFlag(o.Flag))
+            .ToArray();
+    }
+
+    private void ApplyPermissions(SystemPermission flags)
+    {
+        explicitPermissionsTouched = flags != SystemPermission.None;
+        permissionChecks = permissionOptions
+            .Select(o => flags == SystemPermission.None
+                ? NavPolicy.BasePermissions(role).HasFlag(o.Flag)
+                : flags.HasFlag(o.Flag))
+            .ToArray();
+    }
+
+    private async Task Save()
+    {
+        error = null;
+        if (string.IsNullOrWhiteSpace(displayName))
+        {
+            error = "الاسم الظاهر مطلوب.";
+            return;
+        }
+
+        var flags = CollectFlags();
+        busy = true;
+        try
+        {
+            var result = await Mediator.Send(new UpdateUserCommand(
+                Id,
+                displayName.Trim(),
+                role,
+                flags,
+                isActive,
+                string.IsNullOrWhiteSpace(password) ? null : password));
+
+            if (result.IsSuccess)
+            {
+                Nav.NavigateTo("users");
+            }
+            else
+            {
+                error = result.Error;
+            }
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private SystemPermission CollectFlags()
+    {
+        if (role == UserRole.Admin)
+        {
+            return SystemPermission.All;
+        }
+
+        var flags = SystemPermission.None;
+        for (var i = 0; i < permissionOptions.Length; i++)
+        {
+            if (permissionChecks[i])
+            {
+                flags |= permissionOptions[i].Flag;
+            }
+        }
+
+        return flags;
+    }
+
+    internal static string RoleLabel(UserRole r) => r switch
+    {
+        UserRole.Admin => "أدمن (كامل الصلاحيات)",
+        UserRole.Manager => "مدير",
+        UserRole.Cashier => "كاشير",
+        UserRole.Viewer => "مشاهد (قراءة)",
+        _ => r.ToString(),
+    };
+}

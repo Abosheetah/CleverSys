@@ -1,0 +1,175 @@
+@page "/sales"
+@using MediatR
+@using CleverSys.Application.Features.Printing
+@using CleverSys.Application.Features.Sales
+@using CleverSys.Domain.Enums
+@using CleverSys.Shared
+@inject ISender Mediator
+
+<PageTitle>فواتير البيع</PageTitle>
+
+<div class="content">
+    <div class="page-head">
+        <h1 class="page-title">فواتير البيع</h1>
+        <p class="page-desc">كل فواتير البيع الكاش والآجل — مع حالة الدفع.</p>
+    </div>
+
+    <div class="actions-row">
+        <a class="btn btn-primary" href="quick-sale">+ فاتورة بيع جديدة</a>
+        @if (printMsg != null)
+        {
+            <span class="form-msg @(printMsgIsErr ? "text-danger" : "text-ok")">@printMsg</span>
+        }
+    </div>
+
+    @if (error != null)
+    {
+        <div class="alert-error">@error</div>
+    }
+    else if (loading)
+    {
+        <div class="table-wrap">
+            <div class="empty-card"><span>جارِ التحميل…</span></div>
+        </div>
+    }
+    else
+    {
+        <div class="app-card">
+            <table class="table table-hover">
+                <thead>
+                    <tr>
+                        <th>الرقم</th>
+                        <th>التاريخ</th>
+                        <th>العميل</th>
+                        <th>المخزن</th>
+                        <th>الدفع</th>
+                        <th>الإجمالي</th>
+                        <th>المردودات</th>
+                        <th>المدفوع</th>
+                        <th>المتبقي</th>
+                        <th>الحالة</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (!data.Items.Any())
+                    {
+                        <tr>
+                            <td colspan="11" class="text-center" style="padding:34px">
+                                لا توجد فواتير بيع بعد. ابدأ أول فاتورة من نقطة البيع.
+                            </td>
+                        </tr>
+                    }
+                    else
+                    {
+                        @foreach (var inv in data.Items)
+                        {
+                            <tr>
+                                <td><strong>@inv.Number</strong> <span class="muted-block">@inv.ItemsCount صنف</span></td>
+                                <td>@inv.InvoiceDate.ToString("yyyy-MM-dd")</td>
+                                <td>@(inv.CustomerName ?? "كاش")</td>
+                                <td>@inv.WarehouseName</td>
+                                <td>@PaymentLabel(inv.PaymentType)</td>
+                                <td>@inv.Total.ToString("N2")</td>
+                                <td>
+                                    @if (inv.ReturnedAmount > 0)
+                                    {
+                                        <span class="text-danger fw-700">-@inv.ReturnedAmount.ToString("N2")</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="muted-block">—</span>
+                                    }
+                                </td>
+                                <td>@inv.PaidAmount.ToString("N2")</td>
+                                <td>
+                                    @if (inv.RemainingAmount > 0)
+                                    {
+                                        <span class="text-danger fw-700">@inv.RemainingAmount.ToString("N2")</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-ok fw-700">0</span>
+                                    }
+                                </td>
+                                <td>
+                                    @if (inv.Status == InvoiceStatus.Void)
+                                    {
+                                        <span class="badge-muted">ملغية</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge-ok">مسجلة</span>
+                                    }
+                                </td>
+                                <td>
+                                    <a class="btn btn-outline" style="font-size:12px; padding:6px 12px" href="sales/@inv.Id">فتح</a>
+                                    @if (inv.Status == InvoiceStatus.Posted)
+                                    {
+                                        <button class="btn btn-outline print-btn" style="font-size:12px; padding:6px 12px"
+                                                disabled="@(printingId == inv.Id)" @onclick="() => Print(inv.Id)">
+                                            @(printingId == inv.Id ? "جارٍ…" : "طباعة")
+                                        </button>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@code {
+    private PagedResult<SalesInvoiceListItemDto>? data;
+    private bool loading = true;
+    private string? error;
+    private Guid? printingId;
+    private string? printMsg;
+    private bool printMsgIsErr;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var result = await Mediator.Send(new ListSalesInvoicesQuery());
+        if (result.IsSuccess)
+        {
+            data = result.Value;
+        }
+        else
+        {
+            error = result.Error;
+        }
+        loading = false;
+    }
+
+    private async Task Print(Guid invoiceId)
+    {
+        printingId = invoiceId;
+        printMsg = null;
+        try
+        {
+            var result = await Mediator.Send(new EnqueuePrintJobCommand(
+                ReceiptDocumentType.SaleReceipt,
+                invoiceId));
+
+            printMsgIsErr = !result.IsSuccess;
+            printMsg = result.IsSuccess
+                ? "أُضيفت مهمة الطباعة إلى قائمة الانتظار."
+                : result.Error;
+        }
+        finally
+        {
+            printingId = null;
+        }
+    }
+
+    private static string PaymentLabel(PaymentType t) => t switch
+    {
+        PaymentType.Cash => "كاش",
+        PaymentType.Credit => "آجل",
+        PaymentType.Installment => "تقسيط",
+        PaymentType.Mixed => "مدفوع جزئياً",
+        _ => t.ToString(),
+    };
+}

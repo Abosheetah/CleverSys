@@ -1,0 +1,125 @@
+@page "/expenses/new"
+@using MediatR
+@using CleverSys.Application.Abstractions
+@using CleverSys.Application.Features.Lookups
+@using CleverSys.Application.Features.Expenses
+@using CleverSys.Application.Features.Shifts
+@inject ISender Mediator
+@inject ICurrentUser CurrentUser
+@inject NavigationManager Nav
+
+<PageTitle>مصروف جديد</PageTitle>
+
+<div class="content">
+    <div class="page-head">
+        <h1 class="page-title">مصروف جديد</h1>
+        <p class="page-desc">تسجيل مصروف تشغيلي داخل الوردية المفتوحة إن وُجدت.</p>
+    </div>
+
+    <div class="form-row-card">
+        <div class="form-grid form-grid-3">
+            <label class="field">نوع المصروف
+                <select class="form-control" @bind="expenseTypeId">
+                    <option value="">— اختر —</option>
+                    @foreach (var t in expenseTypes)
+                    {
+                        <option value="@t.Id">@t.Name</option>
+                    }
+                </select>
+            </label>
+            <label class="field">المبلغ
+                <input class="form-control" type="number" step="0.01" min="0" @bind="amount" @bind:event="oninput" />
+            </label>
+            <label class="field">التاريخ
+                <input class="form-control" type="date" @bind="expenseDate" />
+            </label>
+            <label class="field">البيان
+                <input class="form-control" placeholder="مثال: فاتورة الكهرباء" @bind="description" @bind:event="oninput" />
+            </label>
+            <label class="field">رقم الإيصال
+                <input class="form-control" placeholder="اختياري" @bind="receiptNumber" @bind:event="oninput" />
+            </label>
+        </div>
+
+        <div class="form-actions">
+            <button class="btn btn-primary" disabled="@busy" @onclick="Save">@(busy ? "جارٍ الحفظ…" : "حفظ المصروف")</button>
+            <a class="btn btn-outline" href="expenses">إلغاء</a>
+            @if (error != null)
+            {
+                <span class="form-msg text-danger">@error</span>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    private readonly List<LookupOptionDto> expenseTypes = new();
+
+    private string expenseTypeId = string.Empty;
+    private decimal amount;
+    private DateTime expenseDate = DateTime.Today;
+    private string description = string.Empty;
+    private string receiptNumber = string.Empty;
+    private Guid? cashierShiftId;
+    private bool busy;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var lookups = await Mediator.Send(new GetLookupsQuery());
+        if (lookups.IsSuccess)
+        {
+            expenseTypes.AddRange(lookups.Value.ExpenseTypes);
+        }
+
+        if (CurrentUser.IsAuthenticated && CurrentUser.UserId.HasValue)
+        {
+            var shift = await Mediator.Send(new GetOpenShiftQuery(CurrentUser.UserId.Value));
+            if (shift.IsSuccess)
+            {
+                cashierShiftId = shift.Value?.Id;
+            }
+        }
+    }
+
+    private async Task Save()
+    {
+        error = null;
+        if (string.IsNullOrWhiteSpace(expenseTypeId))
+        {
+            error = "اختر نوع المصروف.";
+            return;
+        }
+        if (amount <= 0)
+        {
+            error = "قيمة المصروف يجب أن تكون أكبر من صفر.";
+            return;
+        }
+
+        busy = true;
+        try
+        {
+            var result = await Mediator.Send(new CreateExpenseCommand(
+                Guid.Parse(expenseTypeId),
+                expenseDate,
+                amount,
+                string.IsNullOrWhiteSpace(description) ? null : description.Trim(),
+                string.IsNullOrWhiteSpace(receiptNumber) ? null : receiptNumber.Trim(),
+                cashierShiftId,
+                CurrentUser.UserId));
+
+            if (result.IsSuccess)
+            {
+                Nav.NavigateTo("expenses");
+            }
+            else
+            {
+                error = result.Error;
+            }
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+}

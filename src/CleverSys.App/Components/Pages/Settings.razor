@@ -1,0 +1,821 @@
+@page "/settings"
+@using CleverSys.Application.Features.BaseData
+@using CleverSys.Application.Features.Lookups
+@using CleverSys.Application.Features.Accounts
+@using CleverSys.Application.Features.Expenses
+@using CleverSys.Application.Features.Notifications
+@using CleverSys.Application.Features.Periods
+@using CleverSys.Domain.Entities
+@using CleverSys.Domain.Enums
+@using MediatR
+@using CleverSys.Shared
+@inject ISender Sender
+@inject NavigationManager Nav
+
+<PageTitle>بينات أساسية</PageTitle>
+
+<div class="content">
+    <div class="page-head">
+        <h1 class="page-title">بيانات أساسية</h1>
+        <p class="page-desc">أضف وبادر التصنيفات والعلامات ووحدات القياس والمخازن وأنواع المصروفات والمناطق.</p>
+    </div>
+
+    <div class="actions-row">
+        <a class="btn btn-outline" href="settings/profile">بيانات الشركة</a>
+        <a class="btn btn-outline" href="settings/receipt-templates">قوالب الإيصالات</a>
+        <a class="btn btn-outline" href="settings/print-queue">قائمة الطباعة</a>
+    </div>
+
+    <PageTitle />
+
+    @if (Error != null)
+    {
+        <div class="alert-error">@Error</div>
+    }
+    else if (loading)
+    {
+        <div class="table-wrap">
+            <div class="empty-card"><span>لو رجاءً…</span></div>
+        </div>
+    }
+    else
+    {
+        @* ===== التصنيفات ===== *@
+
+        <div class="form-row-card">
+            <div class="row-head">
+                <div>
+                    <h2 class="row-title">التصنيفات</h2>
+                    <p class="row-desc">التصنيف الرئيسي «بدون أب» والفرعي تُختار له تصنيفُ أب.</p>
+                </div>
+                <span class="badge-info">@Data.Categories.Count تصنيف</span>
+            </div>
+
+            <div class="form-grid form-grid-3">
+                <label class="field">الكود
+                    <input class="form-control" placeholder="مثال: C001" @bind="@catCode" @bind:event="oninput" />
+                </label>
+                <label class="field">الاسم
+                    <input class="form-control" placeholder="مثال: مواد غذائية" @bind="@catName" @bind:event="oninput" />
+                </label>
+                <label class="field">التصنيف الأب (اختياري)
+                    <select class="form-control" @bind="@catParentId">
+                        <option value="">لا أب — تصنيف رئيسي</option>
+                        @foreach (var main in MainCategories)
+                        {
+                            <option value="@main.Id">@main.Name</option>
+                        }
+                    </select>
+                </label>
+            </div>
+            <div class="form-actions">
+                <button class="btn btn-primary" disabled="@catBusy" @onclick="AddCategory">@(catBusy ? "…" : "+ إضافة")</button>
+                @if (catMsg != null)
+                {
+                    <span class="form-msg @(catMsgIsErr ? "text-danger" : "text-ok")">@catMsg</span>
+                }
+            </div>
+
+            <div class="mini-grid">
+                @foreach (var main in MainCategories)
+                {
+                    <div class="mini-item">
+                        <span class="mini-title">@main.Name <span class="mini-code">@main.Code</span></span>
+                        @foreach (var sub in SubCategoriesOf(main.Id))
+                        {
+                            <span class="mini-sub">⬑ @sub.Name</span>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+
+        @* ===== العلامات التجارية ===== *@
+
+        <div class="form-row-card">
+            <div class="row-head">
+                <div>
+                    <h2 class="row-title">العلامات التجارية</h2>
+                    <p class="row-desc">مثال: سامسونج، نستله.</p>
+                </div>
+                <span class="badge-info">@Data.Brands.Count علامة</span>
+            </div>
+
+            <div class="form-grid form-grid-3">
+                <label class="field">الكود
+                    <input class="form-control" placeholder="مثال: BR01" @bind="@brandCode" @bind:event="oninput" />
+                </label>
+                <label class="field">الاسم
+                    <input class="form-control" placeholder="مثال: نستله" @bind="@brandName" @bind:event="oninput" />
+                </label>
+            </div>
+            <div class="form-actions">
+                <button class="btn btn-primary" disabled="@brandBusy" @onclick="AddBrand">@(brandBusy ? "…" : "+ إضافة")</button>
+                @if (brandMsg != null)
+                {
+                    <span class="form-msg @(brandMsgIsErr ? "text-danger" : "text-ok")">@brandMsg</span>
+                }
+            </div>
+
+            <div class="mini-grid">
+                @foreach (var item in Data.Brands)
+                {
+                    <div class="mini-item">
+                        <span class="mini-title">@item.Name</span>
+                        <span class="mini-code">@item.Code</span>
+                    </div>
+                }
+            </div>
+        </div>
+
+        @* ===== وحدات القياس ===== *@
+
+        <div class="form-row-card">
+            <div class="row-head">
+                <div>
+                    <h2 class="row-title">وحدات القياس</h2>
+                    <p class="row-desc">مثال: قطعة، كرتونة، كيلو.</p>
+                </div>
+                <span class="badge-info">@Data.Units.Count وحدة</span>
+            </div>
+
+            <div class="form-grid form-grid-3">
+                <label class="field">الاسم
+                    <input class="form-control" placeholder="مثال: كرتونة" @bind="@unitName" @bind:event="oninput" />
+                </label>
+                <label class="field">الاختصار
+                    <input class="form-control" placeholder="مثال: كرت" @bind="@unitAbbr" @bind:event="oninput" />
+                </label>
+                <label class="field form-check">
+                    <input type="checkbox" @bind="@unitIsBase" />
+                    <span>وحدة أساسية</span>
+                </label>
+            </div>
+            <div class="form-actions">
+                <button class="btn btn-primary" disabled="@unitBusy" @onclick="AddUnit">@(unitBusy ? "…" : "+ إضافة")</button>
+                @if (unitMsg != null)
+                {
+                    <span class="form-msg @(unitMsgIsErr ? "text-danger" : "text-ok")">@unitMsg</span>
+                }
+            </div>
+
+            <div class="mini-grid">
+                @foreach (var item in Data.Units)
+                {
+                    <div class="mini-item">
+                        <span class="mini-title">@item.Name</span>
+                    </div>
+                }
+            </div>
+        </div>
+
+        @* ===== المخازن ===== *@
+
+        <div class="form-row-card">
+            <div class="row-head">
+                <div>
+                    <h2 class="row-title">المخازن</h2>
+                    <p class="row-desc">مثال: المخزن الرئيسي.</p>
+                </div>
+                <span class="badge-info">@Data.Warehouses.Count مخزن</span>
+            </div>
+
+            <div class="form-grid form-grid-3">
+                <label class="field">الكود
+                    <input class="form-control" placeholder="مثال: WH01" @bind="@whCode" @bind:event="oninput" />
+                </label>
+                <label class="field">الاسم
+                    <input class="form-control" placeholder="مثال: المخزن الرئيسي" @bind="@whName" @bind:event="oninput" />
+                </label>
+                <label class="field">العنوان (اختياري)
+                    <input class="form-control" placeholder="مثال: العجوزة" @bind="@whAddress" @bind:event="oninput" />
+                </label>
+            </div>
+            <div class="form-actions">
+                <button class="btn btn-primary" disabled="@whBusy" @onclick="AddWarehouse">@(whBusy ? "…" : "+ إضافة")</button>
+                @if (whMsg != null)
+                {
+                    <span class="form-msg @(whMsgIsErr ? "text-danger" : "text-ok")">@whMsg</span>
+                }
+            </div>
+
+            <div class="mini-grid">
+                @foreach (var item in Data.Warehouses)
+                {
+                    <div class="mini-item">
+                        <span class="mini-title">@item.Name</span>
+                        <span class="mini-code">@item.Code</span>
+                    </div>
+                }
+            </div>
+        </div>
+
+        @* ===== أنواع المصروفات ===== *@
+
+        <div class="form-row-card">
+            <div class="row-head">
+                <div>
+                    <h2 class="row-title">أنواع المصروفات</h2>
+                    <p class="row-desc">مثال: إيجار، كهرباء، مرتبات. خصّص لكل نوع حسابه المحاسبي أو أبقِه على الحساب الافتراضي.</p>
+                </div>
+                <span class="badge-info">@Data.ExpenseTypes.Count نوع</span>
+            </div>
+
+            <div class="form-grid form-grid-3">
+                <label class="field">الاسم
+                    <input class="form-control" placeholder="مثال: إيجار" @bind="@expName" @bind:event="oninput" />
+                </label>
+            </div>
+            <div class="form-actions">
+                <button class="btn btn-primary" disabled="@expBusy" @onclick="AddExpenseType">@(expBusy ? "…" : "+ إضافة")</button>
+                @if (expMsg != null)
+                {
+                    <span class="form-msg @(expMsgIsErr ? "text-danger" : "text-ok")">@expMsg</span>
+                }
+            </div>
+
+            <div class="mini-grid">
+                @foreach (var item in Data.ExpenseTypes)
+                {
+                    <div class="mini-item">
+                        <span class="mini-title">@item.Name</span>
+                        <select class="form-control form-control-sm mt-2" value="@expenseTypeAccounts[item.Id]"
+                                @onchange="e => SaveExpenseTypeAccount(item, e)">
+                            <option value="">— الحساب الافتراضي —</option>
+                            @foreach (var a in accounts)
+                            {
+                                <option value="@a.Id" selected="@(expenseTypeAccounts[item.Id] == a.Id.ToString())">@a.Code — @a.Name</option>
+                            }
+                        </select>
+                    </div>
+                }
+            </div>
+        </div>
+
+        @* ===== الحسابات الافتراضية للمحاسبة ===== *@
+
+        <div class="form-row-card">
+            <div class="row-head">
+                <div>
+                    <h2 class="row-title">الحسابات الافتراضية للمحاسبة</h2>
+                    <p class="row-desc">الحسابات المستخدمة في الترحيل التلقائي للعمليات (بيع، شراء، سداد، مصروف...) — لا يبدأ أي ترحيل تلقائي قبل اكتمالها.</p>
+                </div>
+            </div>
+
+            <div class="form-grid form-grid-3">
+                <label class="field">النقدية
+                    <select class="form-control" @bind="fdCashId">
+                        <option value="">— اختر الحساب —</option>
+                        @foreach (var a in accounts)
+                        {
+                            <option value="@a.Id">@a.Code — @a.Name</option>
+                        }
+                    </select>
+                </label>
+                <label class="field">البنوك
+                    <select class="form-control" @bind="fdBankId">
+                        <option value="">— اختر الحساب —</option>
+                        @foreach (var a in accounts)
+                        {
+                            <option value="@a.Id">@a.Code — @a.Name</option>
+                        }
+                    </select>
+                </label>
+                <label class="field">ذمم العملاء
+                    <select class="form-control" @bind="fdReceivableId">
+                        <option value="">— اختر الحساب —</option>
+                        @foreach (var a in accounts)
+                        {
+                            <option value="@a.Id">@a.Code — @a.Name</option>
+                        }
+                    </select>
+                </label>
+                <label class="field">ذمم الموردين
+                    <select class="form-control" @bind="fdPayableId">
+                        <option value="">— اختر الحساب —</option>
+                        @foreach (var a in accounts)
+                        {
+                            <option value="@a.Id">@a.Code — @a.Name</option>
+                        }
+                    </select>
+                </label>
+                <label class="field">المبيعات
+                    <select class="form-control" @bind="fdRevenueId">
+                        <option value="">— اختر الحساب —</option>
+                        @foreach (var a in accounts)
+                        {
+                            <option value="@a.Id">@a.Code — @a.Name</option>
+                        }
+                    </select>
+                </label>
+                <label class="field">تكلفة المبيعات
+                    <select class="form-control" @bind="fdCogsId">
+                        <option value="">— اختر الحساب —</option>
+                        @foreach (var a in accounts)
+                        {
+                            <option value="@a.Id">@a.Code — @a.Name</option>
+                        }
+                    </select>
+                </label>
+                <label class="field">المخزون
+                    <select class="form-control" @bind="fdInventoryId">
+                        <option value="">— اختر الحساب —</option>
+                        @foreach (var a in accounts)
+                        {
+                            <option value="@a.Id">@a.Code — @a.Name</option>
+                        }
+                    </select>
+                </label>
+                <label class="field">المصروفات
+                    <select class="form-control" @bind="fdExpenseId">
+                        <option value="">— اختر الحساب —</option>
+                        @foreach (var a in accounts)
+                        {
+                            <option value="@a.Id">@a.Code — @a.Name</option>
+                        }
+                    </select>
+                </label>
+                <label class="field">فروق السداد
+                    <select class="form-control" @bind="fdWriteOffId">
+                        <option value="">— اختر الحساب —</option>
+                        @foreach (var a in accounts)
+                        {
+                            <option value="@a.Id">@a.Code — @a.Name</option>
+                        }
+                    </select>
+                </label>
+                <label class="field">ضريبة المبيعات المستحقة
+                    <select class="form-control" @bind="fdOutputTaxId">
+                        <option value="">— بدون ضريبة —</option>
+                        @foreach (var a in accounts)
+                        {
+                            <option value="@a.Id">@a.Code — @a.Name</option>
+                        }
+                    </select>
+                </label>
+                <label class="field">مردودات ومسموحات المبيعات
+                    <select class="form-control" @bind="fdSalesReturnsId">
+                        <option value="">— استخدام حساب المبيعات —</option>
+                        @foreach (var a in accounts)
+                        {
+                            <option value="@a.Id">@a.Code — @a.Name</option>
+                        }
+                    </select>
+                </label>
+                </div>
+            <div class="form-actions">
+                <button class="btn btn-primary" disabled="@financeBusy" @onclick="SaveFinanceDefaults">@(financeBusy ? "…" : "حفظ الحسابات الافتراضية")</button>
+                @if (financeMsg != null)
+                {
+                    <span class="form-msg @(financeMsgIsErr ? "text-danger" : "text-ok")">@financeMsg</span>
+                }
+            </div>
+        </div>
+
+        @* ===== الفترة المحاسبية ===== *@
+
+        <div class="form-row-card">
+            <div class="row-head">
+                <div>
+                    <h2 class="row-title">الفترة المحاسبية</h2>
+                    <p class="row-desc">عند إغلاق الفترة حتى تاريخ معيّن لا يُرحَّل أي مستند (فاتورة، إشعار، سداد...) بتاريخ قبله أو يساويه.</p>
+                </div>
+                @if (period != null)
+                {
+                    <span class="badge-info">مُقفلة حتى @(period.ClosedThroughDate?.ToString("yyyy-MM-dd") ?? "— غير مقفلة —")</span>
+                }
+            </div>
+
+            <div class="form-grid form-grid-3">
+                <label class="field">إغلاق الفترة حتى تاريخ
+                    <input class="form-control" type="date" @bind="periodClosedThrough" />
+                </label>
+            </div>
+            <div class="form-actions">
+                <button class="btn btn-primary" disabled="@periodBusy" @onclick="SavePeriod">@(periodBusy ? "…" : "حفظ إغلاق الفترة")</button>
+                @if (periodMsg != null)
+                {
+                    <span class="form-msg @(periodMsgIsErr ? "text-danger" : "text-ok")">@periodMsg</span>
+                }
+            </div>
+        </div>
+
+        @* ===== إعدادات واتساب ===== *@
+
+        <div class="form-row-card">
+            <div class="row-head">
+                <div>
+                    <h2 class="row-title">إشعارات واتساب</h2>
+                    <p class="row-desc">عند حلول موعد استحقاق القسط يُجرّب توليد رسالة تذكير تُرسل عبر رقم واتساب الأدمن التالي — القالب يدعم <code>{customer}</code> الاسم، <code>{invoice}</code> الفاتورة، <code>{amount}</code> المبلغ، <code>{dueDate}</code> التاريخ، <code>{sequence}</code> رقم القسط.</p>
+                </div>
+                <span class="badge-info">@(waEnabled ? "مفعّلة" : "متوقفة")</span>
+            </div>
+
+            <div class="form-grid form-grid-3">
+                <label class="field form-check">
+                    <input type="checkbox" @bind="waEnabled" />
+                    <span>تفعيل إرسال رسائل واتساب للأقساط المستحقة</span>
+                </label>
+                <label class="field form-check">
+                    <input type="checkbox" @bind="waDirectEnabled" />
+                    <span>إرسال مباشر إلى العميل بدون فتح واتساب</span>
+                </label>
+                <label class="field">مزوّد الإرسال المباشر
+                    <select class="form-control" @bind="waProvider">
+                        <option value="@WhatsAppProvider.UltraMsg">UltraMsg</option>
+                        <option value="@WhatsAppProvider.GreenApi">Green API</option>
+                    </select>
+                </label>
+                <label class="field">معرّف النسخة (Instance ID)
+                    <input class="form-control" dir="ltr" placeholder="مثال: instance12345" @bind="waInstanceId" @bind:event="oninput" />
+                </label>
+                <label class="field">رمز API (Token)
+                    <input class="form-control" dir="ltr" type="password" placeholder="أدخل رمز المزوّد" @bind="waApiToken" @bind:event="oninput" />
+                </label>
+                <label class="field">كود الدولة
+                    <input class="form-control" dir="ltr" placeholder="مثال: 20" @bind="waCountryCode" @bind:event="oninput" />
+                </label>
+                <label class="field">رقم واتساب الأدمن
+                    <input class="form-control" dir="ltr" placeholder="مثال: 201012345678" @bind="waAdminNumber" @bind:event="oninput" />
+                </label>
+            </div>
+            <p class="row-desc" style="margin-top:8px">عند تفعيل «الإرسال المباشر» تُرسل الرسالة تلقائيًا من زر الإرسال في صفحة الإشعارات عبر المزوّد أعلاه، دون فتح تطبيق واتساب. يُضاف كود الدولة تلقائيًا للأرقام المحلية التي تبدأ بـ 0.</p>
+            <label class="field" style="margin-top:12px">نص رسالة التذكير
+                <textarea class="form-control" rows="4" @bind="waMessageTemplate" @bind:event="oninput"></textarea>
+            </label>
+            <div class="form-actions">
+                <button class="btn btn-primary" disabled="@waBusy" @onclick="SaveWhatsAppSettings">@(waBusy ? "…" : "حفظ إعدادات واتساب")</button>
+                @if (waMsg != null)
+                {
+                    <span class="form-msg @(waMsgIsErr ? "text-danger" : "text-ok")">@waMsg</span>
+                }
+            </div>
+        </div>
+
+        @* ===== المناطق ===== *@
+
+        <div class="form-row-card">
+            <div class="row-head">
+                <div>
+                    <h2 class="row-title">المناطق</h2>
+                    <p class="row-desc">للعملاء والموردين: مثال الجيزة، القاهرة.</p>
+                </div>
+                <span class="badge-info">@Data.Areas.Count منطقة</span>
+            </div>
+
+            <div class="form-grid form-grid-3">
+                <label class="field">الكود
+                    <input class="form-control" placeholder="مثال: AREA01" @bind="@areaCode" @bind:event="oninput" />
+                </label>
+                <label class="field">الاسم
+                    <input class="form-control" placeholder="مثال: الجيزة" @bind="@areaName" @bind:event="oninput" />
+                </label>
+                <label class="field">الوصف (اختياري)
+                    <input class="form-control" @bind="@areaDesc" @bind:event="oninput" />
+                </label>
+            </div>
+            <div class="form-actions">
+                <button class="btn btn-primary" disabled="@areaBusy" @onclick="AddArea">@(areaBusy ? "…" : "+ إضافة")</button>
+                @if (areaMsg != null)
+                {
+                    <span class="form-msg @(areaMsgIsErr ? "text-danger" : "text-ok")">@areaMsg</span>
+                }
+            </div>
+
+            <div class="mini-grid">
+                @foreach (var item in Data.Areas)
+                {
+                    <div class="mini-item">
+                        <span class="mini-title">@item.Name</span>
+                        <span class="mini-code">@item.Code</span>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private Result<ListBaseDataListDto>? _result;
+    private ListBaseDataListDto Data => _result!.Value;
+    private bool loading = true;
+    private string? Error;
+
+    private string catCode = string.Empty;
+    private string catName = string.Empty;
+    private string catParentId = string.Empty;
+    private bool catBusy;
+    private string? catMsg;
+    private bool catMsgIsErr;
+
+    private string brandCode = string.Empty;
+    private string brandName = string.Empty;
+    private bool brandBusy;
+    private string? brandMsg;
+    private bool brandMsgIsErr;
+
+    private string unitName = string.Empty;
+    private string unitAbbr = string.Empty;
+    private bool unitIsBase;
+    private bool unitBusy;
+    private string? unitMsg;
+    private bool unitMsgIsErr;
+
+    private string whCode = string.Empty;
+    private string whName = string.Empty;
+    private string whAddress = string.Empty;
+    private bool whBusy;
+    private string? whMsg;
+    private bool whMsgIsErr;
+
+    private string expName = string.Empty;
+    private bool expBusy;
+    private string? expMsg;
+    private bool expMsgIsErr;
+
+    private string areaCode = string.Empty;
+    private string areaName = string.Empty;
+    private string areaDesc = string.Empty;
+    private bool areaBusy;
+    private string? areaMsg;
+    private bool areaMsgIsErr;
+
+    private List<AccountListItemDto> accounts = new();
+    private string fdCashId = "";
+    private string fdBankId = "";
+    private string fdReceivableId = "";
+    private string fdPayableId = "";
+    private string fdRevenueId = "";
+    private string fdCogsId = "";
+    private string fdInventoryId = "";
+    private string fdExpenseId = "";
+    private string fdWriteOffId = "";
+    private string fdOutputTaxId = "";
+    private string fdSalesReturnsId = "";
+    private Dictionary<Guid, string> expenseTypeAccounts = new();
+    private bool financeBusy;
+    private string? financeMsg;
+    private bool financeMsgIsErr;
+
+    private AccountingPeriodDto? period;
+    private DateTime? periodClosedThrough;
+    private bool periodBusy;
+    private string? periodMsg;
+    private bool periodMsgIsErr;
+
+    private bool waEnabled;
+    private string waAdminNumber = string.Empty;
+    private string waMessageTemplate = NotificationSetting.DefaultWhatsAppMessageTemplate;
+    private int waLeadDays = NotificationSetting.DefaultLeadDays;
+    private bool waDirectEnabled;
+    private WhatsAppProvider waProvider = WhatsAppProvider.UltraMsg;
+    private string waInstanceId = string.Empty;
+    private string waApiToken = string.Empty;
+    private string waCountryCode = "20";
+    private bool waBusy;
+    private string? waMsg;
+    private bool waMsgIsErr;
+
+    private List<CategoryItemDto> MainCategories =>
+        Data.Categories.Where(c => c.ParentId == null).ToList();
+
+    private List<CategoryItemDto> SubCategoriesOf(Guid parentId) =>
+        Data.Categories.Where(c => c.ParentId == parentId).ToList();
+
+    private async Task AddCategory()
+    {
+        catBusy = true;
+        catMsg = null;
+        Guid? parent = string.IsNullOrWhiteSpace(catParentId) ? null : Guid.Parse(catParentId);
+        var res = await Sender.Send(new CreateCategoryCommand(catCode, catName, parent));
+        Report(ref catMsg, ref catMsgIsErr, res, "تمت إضافة التصنيف بنجاح.");
+        catBusy = false;
+        await Reload();
+    }
+
+    private async Task AddBrand()
+    {
+        brandBusy = true;
+        brandMsg = null;
+        var res = await Sender.Send(new CreateBrandCommand(brandCode, brandName));
+        Report(ref brandMsg, ref brandMsgIsErr, res, "تمت إضافة العلامة بنجاح.");
+        brandBusy = false;
+        await Reload();
+    }
+
+    private async Task AddUnit()
+    {
+        unitBusy = true;
+        unitMsg = null;
+        var res = await Sender.Send(new CreateUnitOfMeasureCommand(unitName, string.IsNullOrWhiteSpace(unitAbbr) ? null : unitAbbr, unitIsBase));
+        Report(ref unitMsg, ref unitMsgIsErr, res, "تمت إضافة الوحدة بنجاح.");
+        unitBusy = false;
+        await Reload();
+    }
+
+    private async Task AddWarehouse()
+    {
+        whBusy = true;
+        whMsg = null;
+        var res = await Sender.Send(new CreateWarehouseCommand(whCode, whName, string.IsNullOrWhiteSpace(whAddress) ? null : whAddress));
+        Report(ref whMsg, ref whMsgIsErr, res, "تمت إضافة المخزن بنجاح.");
+        whBusy = false;
+        await Reload();
+    }
+
+    private async Task AddExpenseType()
+    {
+        expBusy = true;
+        expMsg = null;
+        var res = await Sender.Send(new CreateExpenseTypeCommand(expName));
+        Report(ref expMsg, ref expMsgIsErr, res, "تمت إضافة نوع المصروف بنجاح.");
+        expBusy = false;
+        await Reload();
+    }
+
+    private async Task AddArea()
+    {
+        areaBusy = true;
+        areaMsg = null;
+        var res = await Sender.Send(new CreateAreaCommand(areaCode, areaName, string.IsNullOrWhiteSpace(areaDesc) ? null : areaDesc));
+        Report(ref areaMsg, ref areaMsgIsErr, res, "تمت إضافة المنطقة بنجاح.");
+        areaBusy = false;
+        await Reload();
+    }
+
+    private void Report(ref string? msg, ref bool isErr, Result<Guid> res, string success)
+    {
+        if (res.IsSuccess)
+        {
+            msg = success;
+            isErr = false;
+        }
+        else
+        {
+            msg = res.Error;
+            isErr = true;
+        }
+    }
+
+    private async Task Reload()
+    {
+        _result = await Sender.Send(new ListBaseDataQuery());
+        if (_result.IsSuccess)
+        {
+            expenseTypeAccounts = Data.ExpenseTypes.ToDictionary(et => et.Id, et => et.AccountId?.ToString() ?? "");
+            StateHasChanged();
+        }
+    }
+
+    private async Task SaveFinanceDefaults()
+    {
+        financeBusy = true;
+        financeMsg = null;
+        Guid? Parse(string v) => string.IsNullOrWhiteSpace(v) ? null : Guid.Parse(v);
+
+        var res = await Sender.Send(new UpdateFinanceDefaultsCommand(
+            Parse(fdCashId),
+            Parse(fdBankId),
+            Parse(fdReceivableId),
+            Parse(fdPayableId),
+            Parse(fdRevenueId),
+            Parse(fdCogsId),
+            Parse(fdInventoryId),
+            Parse(fdExpenseId),
+            Parse(fdWriteOffId),
+            Parse(fdOutputTaxId),
+            Parse(fdSalesReturnsId)));
+
+        if (res.IsSuccess)
+        {
+            financeMsg = "تم حفظ الحسابات الافتراضية.";
+            financeMsgIsErr = false;
+        }
+        else
+        {
+            financeMsg = res.Error;
+            financeMsgIsErr = true;
+        }
+        financeBusy = false;
+    }
+
+    private async Task SaveWhatsAppSettings()
+    {
+        waBusy = true;
+        waMsg = null;
+
+        var result = await Sender.Send(new UpdateNotificationSettingsCommand(
+            waLeadDays,
+            waEnabled,
+            string.IsNullOrWhiteSpace(waAdminNumber) ? null : waAdminNumber,
+            waMessageTemplate,
+            waDirectEnabled,
+            waProvider,
+            string.IsNullOrWhiteSpace(waInstanceId) ? null : waInstanceId,
+            string.IsNullOrWhiteSpace(waApiToken) ? null : waApiToken,
+            string.IsNullOrWhiteSpace(waCountryCode) ? null : waCountryCode));
+
+        waMsgIsErr = !result.IsSuccess;
+        waMsg = result.IsSuccess ? "تم حفظ إعدادات واتساب." : result.Error;
+        waBusy = false;
+    }
+
+    private async Task SaveExpenseTypeAccount(ExpenseTypeOptionDto item, ChangeEventArgs e)
+    {
+        Guid? accountId = Guid.TryParse(e.Value?.ToString(), out var id) ? id : null;
+        var res = await Sender.Send(new UpdateExpenseTypeAccountCommand(item.Id, accountId));
+        if (res.IsSuccess)
+        {
+            expenseTypeAccounts[item.Id] = accountId?.ToString() ?? "";
+        }
+    }
+
+    private async Task SavePeriod()
+    {
+        periodBusy = true;
+        periodMsg = null;
+
+        var res = await Sender.Send(new UpdateAccountingPeriodCommand(periodClosedThrough));
+        if (res.IsSuccess)
+        {
+            periodMsgIsErr = false;
+            periodMsg = "تم حفظ إغلاق الفترة المحاسبية.";
+            period = new AccountingPeriodDto(periodClosedThrough);
+        }
+        else
+        {
+            periodMsgIsErr = true;
+            periodMsg = res.Error;
+        }
+        periodBusy = false;
+    }
+
+    private async Task LoadFinanceSettings()
+    {
+        var accountsRes = await Sender.Send(new ListAccountsQuery());
+        if (accountsRes.IsSuccess)
+        {
+            accounts = accountsRes.Value!.ToList();
+        }
+
+        var defaultsRes = await Sender.Send(new GetFinanceDefaultsQuery());
+        if (defaultsRes.IsSuccess)
+        {
+            var d = defaultsRes.Value!;
+            fdCashId = d.CashId?.ToString() ?? "";
+            fdBankId = d.BankId?.ToString() ?? "";
+            fdReceivableId = d.ReceivableId?.ToString() ?? "";
+            fdPayableId = d.PayableId?.ToString() ?? "";
+            fdRevenueId = d.RevenueId?.ToString() ?? "";
+            fdCogsId = d.CogsId?.ToString() ?? "";
+            fdInventoryId = d.InventoryId?.ToString() ?? "";
+            fdExpenseId = d.ExpenseId?.ToString() ?? "";
+            fdWriteOffId = d.WriteOffId?.ToString() ?? "";
+            fdOutputTaxId = d.OutputTaxId?.ToString() ?? "";
+            fdSalesReturnsId = d.SalesReturnsId?.ToString() ?? "";
+        }
+
+        var periodRes = await Sender.Send(new GetAccountingPeriodQuery());
+        if (periodRes.IsSuccess)
+        {
+            period = periodRes.Value;
+            periodClosedThrough = period.ClosedThroughDate;
+        }
+
+        var notifRes = await Sender.Send(new GetNotificationSettingsQuery());
+        if (notifRes.IsSuccess)
+        {
+            var ns = notifRes.Value!;
+            waLeadDays = ns.InstallmentLeadDays;
+            waEnabled = ns.WhatsAppEnabled;
+            waAdminNumber = ns.AdminWhatsAppNumber ?? "";
+            waMessageTemplate = ns.WhatsAppMessageTemplate ?? NotificationSetting.DefaultWhatsAppMessageTemplate;
+            waDirectEnabled = ns.WhatsAppDirectEnabled;
+            waProvider = ns.WhatsAppProvider;
+            waInstanceId = ns.WhatsAppInstanceId ?? "";
+            waApiToken = ns.WhatsAppApiToken ?? "";
+            waCountryCode = ns.WhatsAppCountryCode ?? "20";
+        }
+
+        if (_result is { IsSuccess: true })
+        {
+            expenseTypeAccounts = Data.ExpenseTypes.ToDictionary(et => et.Id, et => et.AccountId?.ToString() ?? "");
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var result = await Sender.Send(new ListBaseDataQuery());
+        if (result.IsSuccess)
+        {
+            _result = result;
+        }
+        else
+        {
+            Error = result.Error;
+        }
+
+        await LoadFinanceSettings();
+        loading = false;
+    }
+}

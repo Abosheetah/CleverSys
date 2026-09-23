@@ -1,0 +1,161 @@
+@page "/reports/treasury"
+@using MediatR
+@using CleverSys.Application.Features.Treasury
+@using CleverSys.Application.Features.Accounts
+@inject ISender Mediator
+@inject NavigationManager Nav
+
+<PageTitle>تقرير الخزنة</PageTitle>
+
+<div class="content">
+    <div class="page-head">
+        <div>
+            <h1 class="page-title">تقرير الخزنة</h1>
+            <p class="page-desc">عرض حركات النقد على حسابات الخزنة مع الرصيد الافتتاحي والمجاميع والرصيد الجاري - متابعة يومية للخزينة.</p>
+        </div>
+        <a class="btn btn-outline" href="reports" style="font-size:13px; padding:8px 14px">التقارير</a>
+    </div>
+
+    <div class="app-card" style="margin-bottom: 14px">
+        <div class="section-title">التصفية</div>
+        <div class="form-row" style="display:flex; gap:12px; align-items:end; flex-wrap:wrap">
+            <label class="field">من تاريخ
+                <input class="form-control" type="date" @bind="dateFrom" />
+            </label>
+            <label class="field">إلى تاريخ
+                <input class="form-control" type="date" @bind="dateTo" />
+            </label>
+            <label class="field">حساب الخزنة
+                <select class="form-control" @bind="accountId">
+                    <option value="">كل حسابات النقد (الافتراضي)</option>
+                    @foreach (var a in accounts)
+                    {
+                        <option value="@a.Id">@a.Code - @a.Name</option>
+                    }
+                </select>
+            </label>
+            <button class="btn btn-primary" disabled="@busy" @onclick="LoadAsync">عرض</button>
+        </div>
+        @if (error != null)
+        {
+            <div class="text-danger" style="margin-top:10px">@error</div>
+        }
+    </div>
+
+    @if (busy)
+    {
+        <div class="table-wrap">
+            <div class="empty-card"><span>جارٍ التحميل...</span></div>
+        </div>
+    }
+    else if (report != null)
+    {
+        <div class="app-card">
+            <div class="section-title">حركات الخزنة - @report.Rows.Count</div>
+            <div style="overflow-x:auto">
+                <table class="table table-hover">
+                    <thead>
+                        <tr>
+                            <th>التاريخ</th>
+                            <th>المرجع</th>
+                            <th>البيان</th>
+                            <th class="num">وارد</th>
+                            <th class="num">صادر</th>
+                            <th class="num">الرصيد الجاري</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (!report.Rows.Any())
+                        {
+                            <tr>
+                                <td colspan="6" class="text-center" style="padding:28px">
+                                    لا توجد حركات مطابقة لهذه التصفية.
+                                </td>
+                            </tr>
+                        }
+                        else
+                        {
+                            @foreach (var m in report.Rows)
+                            {
+                                <tr>
+                                    <td>@m.PostingDate.ToString("dd/MM/yyyy")</td>
+                                    <td>@m.Reference</td>
+                                    <td>@(m.Description ?? "-")</td>
+                                    <td class="num" style="color:var(--ok)">@(m.InAmount > 0 ? m.InAmount.ToString("N2") : "-")</td>
+                                    <td class="num" style="color:var(--danger)">@(m.OutAmount > 0 ? m.OutAmount.ToString("N2") : "-")</td>
+                                    <td class="num fw-700">@m.RunningBalance.ToString("N2")</td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                    <tfoot>
+                        <tr>
+                            <td colspan="3"><strong>المجموع (الرصيد الافتتاحي: @report.OpeningBalance.ToString("N2"))</strong></td>
+                            <td class="num fw-700" style="color:var(--ok)">@report.InTotal.ToString("N2")</td>
+                            <td class="num fw-700" style="color:var(--danger)">@report.OutTotal.ToString("N2")</td>
+                            <td class="num fw-700">@report.ClosingBalance.ToString("N2")</td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private bool busy;
+    private string? error;
+    private string? accountId;
+    private DateOnly? dateFrom;
+    private DateOnly? dateTo;
+
+    private List<AccountListItemDto> accounts = new();
+    private TreasuryReportDto? report;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var accts = await Mediator.Send(new ListAccountsQuery());
+        if (accts.IsSuccess)
+        {
+            accounts = accts.Value;
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        busy = true;
+        error = null;
+        try
+        {
+            var query = new GetTreasuryReportQuery(
+                string.IsNullOrWhiteSpace(accountId) ? null : Guid.Parse(accountId),
+                ParseDate(dateFrom),
+                ParseDate(dateTo));
+
+            var res = await Mediator.Send(query);
+            if (res.IsSuccess)
+            {
+                report = res.Value;
+            }
+            else
+            {
+                error = res.Error;
+            }
+        }
+        catch (Exception ex)
+        {
+            var e = ex;
+            while (e.InnerException != null) e = e.InnerException;
+            error = e.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private static DateTime? ParseDate(DateOnly? value)
+        => value.HasValue ? value.Value.ToDateTime(TimeOnly.MinValue) : null;
+}

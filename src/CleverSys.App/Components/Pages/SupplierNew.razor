@@ -1,0 +1,169 @@
+@page "/suppliers/new"
+@using MediatR
+@using CleverSys.Application.Features.Lookups
+@using CleverSys.Application.Features.Customers
+@using CleverSys.Application.Features.Suppliers
+@using CleverSys.Domain.Enums
+@inject ISender Mediator
+@inject NavigationManager Nav
+
+<PageTitle>مورد جديد</PageTitle>
+
+<div class="content">
+    <div class="page-head">
+        <h1 class="page-title">مورد جديد</h1>
+        <p class="page-desc">إدخال بيانات مورد لإدارته في المشتريات والحسابات.</p>
+    </div>
+
+    <div class="form-row-card">
+        <div class="form-grid form-grid-3">
+            <label class="field">النوع
+                <select class="form-control" @bind="type" @bind:after="() => { }">
+                    @foreach (var t in Enum.GetValues<SupplierType>())
+                    {
+                        <option value="@t">@TypeLabel(t)</option>
+                    }
+                </select>
+            </label>
+            <label class="field">الكود
+                <input class="form-control" placeholder="مثال: S001" @bind="code" @bind:event="oninput" />
+            </label>
+            <label class="field">اسم الشركة
+                <input class="form-control" placeholder="مثال: شركة النور" @bind="company" @bind:event="oninput" />
+            </label>
+            <label class="field">الاسم
+                <input class="form-control" placeholder="مثال: أحمد" @bind="name" @bind:event="oninput" />
+            </label>
+            <label class="field">رقم الكارت
+                <input class="form-control" placeholder="اختياري" @bind="cardNumber" @bind:event="oninput" />
+            </label>
+            <label class="field">رقم الهاتف
+                <input class="form-control" placeholder="مثال: 02" @bind="phone" @bind:event="oninput" />
+            </label>
+            <label class="field">رقم الموبايل
+                <input class="form-control" placeholder="مثال: 01000000000" @bind="mobile" @bind:event="oninput" />
+            </label>
+            <label class="field">العنوان
+                <input class="form-control" placeholder="اختياري" @bind="address" @bind:event="oninput" />
+            </label>
+            <label class="field">المدينة
+                <input class="form-control" placeholder="اختياري" @bind="city" @bind:event="oninput" />
+            </label>
+            <label class="field">الرصيد الافتتاحي
+                <input class="form-control" type="number" step="0.01" @bind="openingBalance" @bind:event="oninput" />
+            </label>
+            <label class="field">حد الائتمان
+                <input class="form-control" type="number" step="0.01" @bind="creditLimit" @bind:event="oninput" />
+            </label>
+            <label class="field">العملة
+                <select class="form-control" @bind="currencyId">
+                    <option value="">—</option>
+                    @foreach (var c in currencies)
+                    {
+                        <option value="@c.Id">@c.Name</option>
+                    }
+                </select>
+            </label>
+            <label class="field">المنطقة
+                <select class="form-control" @bind="areaId">
+                    <option value="">—</option>
+                    @foreach (var a in areas)
+                    {
+                        <option value="@a.Id">@a.Name</option>
+                    }
+                </select>
+            </label>
+        </div>
+
+        <div class="form-actions">
+            <button class="btn btn-primary" disabled="@busy" @onclick="Save">@(busy ? "جارٍ الحفظ…" : "حفظ المورد")</button>
+            <a class="btn btn-outline" href="suppliers">إلغاء</a>
+            @if (error != null)
+            {
+                <span class="form-msg text-danger">@error</span>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    private readonly List<LookupOptionDto> currencies = new();
+    private readonly List<LookupOptionDto> areas = new();
+
+    private SupplierType type = SupplierType.Local;
+    private string code = string.Empty;
+    private string company = string.Empty;
+    private string name = string.Empty;
+    private string cardNumber = string.Empty;
+    private string phone = string.Empty;
+    private string mobile = string.Empty;
+    private string address = string.Empty;
+    private string city = string.Empty;
+    private decimal openingBalance;
+    private decimal creditLimit;
+    private string currencyId = string.Empty;
+    private string areaId = string.Empty;
+    private bool busy;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var lookups = await Mediator.Send(new GetLookupsQuery());
+        if (lookups.IsSuccess)
+        {
+            currencies.AddRange(lookups.Value.Currencies);
+            areas.AddRange(lookups.Value.Areas);
+        }
+    }
+
+    private async Task Save()
+    {
+        error = null;
+        if (string.IsNullOrWhiteSpace(code) || string.IsNullOrWhiteSpace(company) || string.IsNullOrWhiteSpace(name))
+        {
+            error = "الكود واسم الشركة والاسم مطلوبون.";
+            return;
+        }
+
+        busy = true;
+        try
+        {
+            var result = await Mediator.Send(new CreateSupplierCommand(
+                type,
+                code.Trim(),
+                company.Trim(),
+                name.Trim(),
+                string.IsNullOrWhiteSpace(cardNumber) ? null : cardNumber.Trim(),
+                new ContactDto(string.IsNullOrWhiteSpace(address) ? null : address.Trim(),
+                               string.IsNullOrWhiteSpace(city) ? null : city.Trim(),
+                               string.IsNullOrWhiteSpace(phone) ? null : phone.Trim(),
+                               string.IsNullOrWhiteSpace(mobile) ? null : mobile.Trim()),
+                openingBalance,
+                creditLimit,
+                string.IsNullOrWhiteSpace(currencyId) ? null : Guid.Parse(currencyId),
+                string.IsNullOrWhiteSpace(areaId) ? null : Guid.Parse(areaId)));
+
+            if (result.IsSuccess)
+            {
+                Nav.NavigateTo("suppliers");
+            }
+            else
+            {
+                error = result.Error;
+            }
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private static string TypeLabel(SupplierType t) => t switch
+    {
+        SupplierType.Local => "محلي",
+        SupplierType.Importer => "مستورد",
+        SupplierType.Manufacturer => "مصنّع",
+        SupplierType.Wholesale => "بيع جملة",
+        _ => "أخرى",
+    };
+}

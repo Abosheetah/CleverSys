@@ -1,0 +1,131 @@
+@page "/suppliers"
+@using MediatR
+@using CleverSys.Application.Features.Suppliers
+@using CleverSys.Shared
+@inject ISender Mediator
+
+<PageTitle>الموردون</PageTitle>
+
+<div class="content">
+    <div class="page-head">
+        <div>
+            <h1 class="page-title">الموردون</h1>
+            <p class="page-desc">إدارة الموردين وحساباتهم وفواتير المشتريات الخاصة بكل مورد.</p>
+        </div>
+        <a class="btn btn-primary" href="suppliers/new" style="font-size:13px; padding:9px 16px">+ مورد جديد</a>
+    </div>
+
+    <div class="toolbar" style="display:flex; align-items:center; gap:10px; margin-bottom:14px">
+        <div class="toolbar-search" style="position:relative; max-width:320px">
+            <span class="icon-embed">⌕</span>
+            <input class="toolbar-search-input" placeholder="بحث عن مورد…" value="@search"
+                   @oninput="(e) => { search = e.Value?.ToString(); _ = Search(); }"
+                   @onkeyup="HandleKey" />
+        </div>
+    </div>
+
+    @if (error != null)
+    {
+        <div class="alert-error">@error</div>
+    }
+    else if (loading)
+    {
+        <div class="table-wrap">
+            <div class="empty-card"><span>جارِ التحميل…</span></div>
+        </div>
+    }
+    else
+    {
+        <div class="app-card">
+            <table class="table table-hover">
+                <thead>
+                    <tr>
+                        <th>الاسم التجاري</th>
+                        <th>النوع</th>
+                        <th>رقم الهاتف</th>
+                        <th>حد الائتمان</th>
+                        <th>الحالة</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (!data.Items.Any())
+                    {
+                        <tr>
+                            <td colspan="5" class="text-center" style="padding:34px">
+                                لا يوجد موردون بعد. أضِف أول مورد لبدء إدارة المشتريات.
+                            </td>
+                        </tr>
+                    }
+                    else
+                    {
+                        @foreach (var s in data.Items)
+                        {
+                            <tr>
+                                <td>@s.Name <span class="muted-block">@s.CompanyName · @s.Code</span></td>
+                                <td>@TypeLabel(s.SupplierTypeName)</td>
+                                <td>@s.Mobile</td>
+                                <td>@s.CreditLimit.ToString("N2")</td>
+                                <td>
+                                    @if (s.IsActive)
+                                    {
+                                        <span class="badge-ok">نشط</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge-muted">غير نشط</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@code {
+    private ListSuppliersQuery _query = new();
+    private PagedResult<SupplierListItemDto>? data;
+    private string? search;
+    private bool loading = true;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Search();
+    }
+
+    private async Task Search()
+    {
+        loading = true;
+        _query = new(search);
+        var result = await Mediator.Send(_query);
+        if (result.IsSuccess)
+        {
+            data = result.Value;
+        }
+        else
+        {
+            error = result.Error;
+        }
+        loading = false;
+    }
+
+    private static string TypeLabel(string enumName) => enumName switch
+    {
+        "Local" => "محلي",
+        "Importer" => "مستورد",
+        "Manufacturer" => "مصنّع",
+        "Wholesale" => "تاجر جملة",
+        _ => "محلي",
+    };
+
+    private async Task HandleKey(Microsoft.AspNetCore.Components.Web.KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            await Search();
+        }
+    }
+}

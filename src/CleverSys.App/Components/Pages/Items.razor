@@ -1,0 +1,222 @@
+@page "/items"
+@using MediatR
+@using CleverSys.Application.Features.Items
+@using CleverSys.Application.Features.BaseData
+@inject ISender Mediator
+@inject NavigationManager Nav
+
+<div class="workspace">
+    <!-- عمود الفئات -->
+    <aside class="cat-panel">
+        <div class="cat-search">
+            <span class="icon-embed">⌕</span>
+            <input class="cat-search-input" placeholder="بحث في الفئات…"
+                   value="@_catSearch"
+                   @oninput="(e) => _catSearch = e.Value?.ToString()"
+                   @onkeyup="HandleCatKey" />
+        </div>
+
+        <div class="cat-list">
+            <button class="cat-item @(_selectedCategory is null ? "cat-active" : "")"
+                    @onclick="() => SelectCategory(null)">
+                <span class="cat-dot"></span>
+                <span class="cat-name">كل الأصناف</span>
+                <span class="cat-count">@_totalCount</span>
+            </button>
+
+            @foreach (var cat in _categories)
+            {
+                <button class="cat-item @(_selectedCategory == cat.Id ? "cat-active" : "")"
+                        @onclick="() => SelectCategory(cat.Id)">
+                    <span class="cat-dot"></span>
+                    <span class="cat-name">@cat.Name</span>
+                    <span class="cat-count">@cat.ItemCount</span>
+                </button>
+            }
+        </div>
+
+        <a class="btn btn-primary btn-block cat-add" href="categories">
+            <span class="plus-sm"></span> فئة جديدة
+        </a>
+    </aside>
+
+    <!-- منطقة الأصناف -->
+    <section class="items-work">
+        <div class="work-toolbar">
+            <a class="btn btn-primary" href="items/new">
+                <span class="plus-sm"></span> مضافة
+            </a>
+            <div class="toolbar-search">
+                <span class="icon-embed">⌕</span>
+                <input class="toolbar-search-input" placeholder="ابحث بالاسم أو الكود أو الباركود…"
+                       value="@_search"
+                       @oninput="(e) => _search = e.Value?.ToString()"
+                       @onkeyup="HandleSearchKey" />
+            </div>
+            <div class="seg-toggle">
+                <button class="seg-btn seg-active" title="عرض الشبكة">⊞</button>
+                <button class="seg-btn" title="عرض القائمة">☰</button>
+            </div>
+            <button class="icon-btn" title="تصفية" @onclick="Reload">⌄</button>
+        </div>
+
+        <div class="work-head">
+            <h2 class="work-title">الأصناف</h2>
+            <span class="work-count">@_totalCount عنصر</span>
+        </div>
+
+        @if (_error != null)
+        {
+            <div class="inline-msg error">@_error</div>
+        }
+
+        @if (_loading)
+        {
+            <div class="empty-state"><div class="empty-icon">⏳</div><h3>جارِ التحميل…</h3></div>
+        }
+        else
+        {
+            <div class="item-grid">
+                <!-- أول كرت: إضافة مستوى جديد -->
+                <a class="creator-card" href="items/new">
+                    <div class="creator-plus">+</div>
+                    <div class="bar bar-w"></div>
+                    <div class="bar bar-short"></div>
+                </a>
+
+                @foreach (var item in _items)
+                {
+                    <div class="data-card">
+                        <div class="card-top">
+                            <span class="select-dot"></span>
+                            <span class="dots">⋯</span>
+                        </div>
+                        <div class="card-media">
+                            <div class="media-ring">@AvatarGlyph(item)</div>
+                        </div>
+                        <div class="card-info">
+                            <div class="card-cat">@(item.CategoryName ?? "عام")</div>
+                            <div class="card-name">@item.Name</div>
+                            <div class="card-code">@item.Code</div>
+                        </div>
+                        <div class="card-footer">
+                            <span class="price-badge">@item.DefaultSellingPrice.ToString("N2")</span>
+                            @if (item.IsBelowDangerLevel)
+                            {
+                                <span class="stock-warn">منخفض</span>
+                            }
+                            <button class="icon-btn card-print" title="طباعة ملصق باركود" @onclick="() => OpenPrint(item)">
+                                <span class="octi octi-barcode"></span>
+                            </button>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+    </section>
+</div>
+
+<BarcodePrintModal @ref="_printModal" @bind-Visible="_printModalVisible" EntityType="Item" EntityId="_printItemId" BarcodeValue="_printBarcode" OnClosed="OnPrintClosed" />
+
+@code {
+    private BarcodePrintModal? _printModal;
+    private bool _printModalVisible;
+    private Guid _printItemId;
+    private string _printBarcode = "";
+
+    private async Task OpenPrint(ItemListItemDto item)
+    {
+        _printItemId = item.Id;
+        _printBarcode = string.IsNullOrEmpty(item.PrimaryBarcode) ? item.Code : item.PrimaryBarcode;
+        _printModalVisible = true;
+        await _printModal!.RefreshAndShowAsync();
+    }
+
+    private void OnPrintClosed()
+    {
+        _printModalVisible = false;
+    }
+
+    private bool _loading = true;
+    private string? _error;
+    private string _search = "";
+    private string _catSearch = "";
+    private Guid? _selectedCategory;
+    private IReadOnlyList<ItemListItemDto> _items = new List<ItemListItemDto>();
+    private IReadOnlyList<CategoryCoverDto> _categories = new List<CategoryCoverDto>();
+    private int _totalCount;
+    private bool _hasMore;
+
+    private async Task ReloadCats()
+    {
+        var result = await Mediator.Send(new ListCategoriesQuery(
+            string.IsNullOrWhiteSpace(_catSearch) ? null : _catSearch.Trim()));
+        if (result.IsSuccess)
+        {
+            _categories = result.Value;
+        }
+    }
+
+    private async Task Reload()
+    {
+        _loading = true;
+        _error = null;
+        try
+        {
+            var result = await Mediator.Send(new ListItemsQuery(
+                Search: string.IsNullOrWhiteSpace(_search) ? null : _search.Trim(),
+                CategoryId: _selectedCategory,
+                Page: 1,
+                PageSize: 50));
+            if (result.IsSuccess)
+            {
+                _items = result.Value.Items;
+                _totalCount = result.Value.TotalCount;
+                _hasMore = _items.Count < _totalCount;
+            }
+            else
+            {
+                _error = result.Error;
+            }
+        }
+        catch (Exception ex)
+        {
+            _error = "حدث خطأ أثناء التحميل: " + ex.Message;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task SelectCategory(Guid? categoryId)
+    {
+        _selectedCategory = categoryId;
+        await Reload();
+    }
+
+    private async Task HandleCatKey(Microsoft.AspNetCore.Components.Web.KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            await ReloadCats();
+        }
+    }
+
+    private async Task HandleSearchKey(Microsoft.AspNetCore.Components.Web.KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            await Reload();
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await ReloadCats();
+        await Reload();
+    }
+
+    private static string AvatarGlyph(ItemListItemDto item) =>
+        string.IsNullOrEmpty(item.Name) ? "؟" : item.Name[..1];
+}

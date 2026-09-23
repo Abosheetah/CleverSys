@@ -1,0 +1,236 @@
+@page "/settings/receipt-templates"
+@using CleverSys.Application.Features.ReceiptTemplates
+@using CleverSys.Domain.Enums
+@using CleverSys.Shared
+@using MediatR
+@inject ISender Sender
+
+<PageTitle>قوالب الإيصالات</PageTitle>
+
+<div class="content">
+    <div class="page-head">
+        <div>
+            <h1 class="page-title">قوالب الإيصالات</h1>
+            <p class="page-desc">المناطق الظاهرة وعدد النسخ والمستندات التي يغطيها كل قالب.</p>
+        </div>
+        <a class="btn btn-outline" href="settings/profile" style="font-size:13px; padding:8px 14px">← بيانات الشركة</a>
+    </div>
+
+    @if (loadError != null)
+    {
+        <div class="alert-error">@loadError</div>
+    }
+    else if (loading)
+    {
+        <div class="table-wrap">
+            <div class="empty-card"><span>جارِ التحميل…</span></div>
+        </div>
+    }
+    else
+    {
+        @foreach (var edit in edits)
+        {
+            <div class="form-row-card">
+                <div class="row-head">
+                    <div>
+                        <h2 class="row-title">
+                            @edit.Name
+                            <span class="badge-info">@TemplateTypeLabel(edit.TemplateType)</span>
+                            <span class="form-msg @(edit.IsActive ? "text-ok" : "text-muted")">@(edit.IsActive ? "مفعّل" : "متوقف")</span>
+                        </h2>
+                        <p class="row-desc">عرض الورق @edit.PaperWidthMm مم — بحد أقصى @edit.MaxCharsPerLine محرفاً لكل سطر — نسخة @edit.Version.</p>
+                    </div>
+                </div>
+
+                <label class="field">اسم القالب
+                    <input class="form-control" @bind="@edit.Name" @bind:event="oninput" />
+                </label>
+
+                <div class="form-section-title">المستندات التي يغطيها القالب</div>
+                <div class="perm-grid">
+                    @foreach (var doc in DocumentTypes)
+                    {
+                        <label class="form-check">
+                            <input type="checkbox" checked="@IsChecked(edit, doc)" @onchange="@(e => ToggleDocument(edit, doc, e.Value as bool? ?? false))" />
+                            @DocumentLabel(doc)
+                        </label>
+                    }
+                </div>
+
+                <div class="form-section-title">المناطق الظاهرة</div>
+                <div class="perm-grid">
+                    <label class="form-check"><input type="checkbox" @bind="@edit.ShowLogo" /> الشعار</label>
+                    <label class="form-check"><input type="checkbox" @bind="@edit.ShowQr" /> رمز QR</label>
+                    <label class="form-check"><input type="checkbox" @bind="@edit.ShowCashier" /> الكاشير</label>
+                    <label class="form-check"><input type="checkbox" @bind="@edit.ShowCustomer" /> بيانات العميل</label>
+                    <label class="form-check"><input type="checkbox" @bind="@edit.ShowTender" /> المدفوع والمتبقي</label>
+                    <label class="form-check"><input type="checkbox" @bind="@edit.ShowFooter" /> التذييل</label>
+                    <label class="form-check"><input type="checkbox" @bind="@edit.ShowExchangeRate" /> سعر الصرف</label>
+                    <label class="form-check"><input type="checkbox" @bind="@edit.IsRtl" /> نص من اليمين لليسار (RTL)</label>
+                </div>
+
+                <div class="form-grid form-grid-3" style="margin-top:10px">
+                    <label class="field">عدد النسخ
+                        <input class="form-control" type="number" min="1" max="5" @bind="@edit.Copies" />
+                    </label>
+                    <label class="field form-check" style="margin-top:auto; padding-top:0">
+                        <input type="checkbox" @bind="@edit.IsActive" />
+                        <span class="form-msg text-ok">قالب مفعّل</span>
+                    </label>
+                </div>
+
+                <div class="form-actions">
+                    <button class="btn btn-primary" disabled="@edit.Busy" @onclick="() => Save(edit)">
+                        @(edit.Busy ? "جارٍ الحفظ…" : "حفظ القالب")
+                    </button>
+                    @if (edit.Msg != null)
+                    {
+                        <span class="form-msg @(edit.MsgIsErr ? "text-danger" : "text-ok")">@edit.Msg</span>
+                    }
+                </div>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    private readonly List<TemplateEdit> edits = new();
+    private bool loading = true;
+    private string? loadError;
+
+    private static readonly ReceiptDocumentType[] DocumentTypes =
+    [
+        ReceiptDocumentType.SaleReceipt,
+        ReceiptDocumentType.SalesReturn,
+        ReceiptDocumentType.CreditNote,
+        ReceiptDocumentType.DebitNote,
+        ReceiptDocumentType.CustomerPayment,
+        ReceiptDocumentType.AdvanceReceipt,
+    ];
+
+    private sealed class TemplateEdit
+    {
+        public Guid Id { get; init; }
+        public string Name { get; set; } = string.Empty;
+        public ReceiptTemplateType TemplateType { get; init; }
+        public int PaperWidthMm { get; init; }
+        public int MaxCharsPerLine { get; init; }
+        public int Version { get; init; }
+        public long EnabledDocumentTypes { get; set; }
+        public bool ShowLogo { get; set; }
+        public bool ShowQr { get; set; }
+        public bool ShowCashier { get; set; }
+        public bool ShowCustomer { get; set; }
+        public bool ShowTender { get; set; }
+        public bool ShowFooter { get; set; }
+        public bool ShowExchangeRate { get; set; }
+        public bool IsRtl { get; set; }
+        public int Copies { get; set; }
+        public bool IsActive { get; set; }
+        public bool Busy { get; set; }
+        public string? Msg { get; set; }
+        public bool MsgIsErr { get; set; }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var result = await Sender.Send(new ListReceiptTemplatesQuery());
+        if (!result.IsSuccess)
+        {
+            loadError = result.Error;
+            loading = false;
+            return;
+        }
+
+        foreach (var t in result.Value)
+        {
+            edits.Add(new TemplateEdit
+            {
+                Id = t.Id,
+                Name = t.Name,
+                TemplateType = t.TemplateType,
+                PaperWidthMm = t.PaperWidthMm,
+                MaxCharsPerLine = t.MaxCharsPerLine,
+                Version = t.Version,
+                EnabledDocumentTypes = t.EnabledDocumentTypes,
+                ShowLogo = t.ShowLogo,
+                ShowQr = t.ShowQr,
+                ShowCashier = t.ShowCashier,
+                ShowCustomer = t.ShowCustomer,
+                ShowTender = t.ShowTender,
+                ShowFooter = t.ShowFooter,
+                ShowExchangeRate = t.ShowExchangeRate,
+                IsRtl = t.IsRtl,
+                Copies = t.Copies,
+                IsActive = t.IsActive,
+            });
+        }
+
+        loading = false;
+    }
+
+    private async Task Save(TemplateEdit edit)
+    {
+        edit.Busy = true;
+        edit.Msg = null;
+        try
+        {
+            var res = await Sender.Send(new UpdateReceiptTemplateCommand(
+                Id: edit.Id,
+                Name: edit.Name.Trim(),
+                EnabledDocumentTypes: edit.EnabledDocumentTypes,
+                ShowLogo: edit.ShowLogo,
+                ShowQr: edit.ShowQr,
+                ShowCashier: edit.ShowCashier,
+                ShowCustomer: edit.ShowCustomer,
+                ShowTender: edit.ShowTender,
+                ShowFooter: edit.ShowFooter,
+                ShowExchangeRate: edit.ShowExchangeRate,
+                IsRtl: edit.IsRtl,
+                Copies: edit.Copies,
+                IsActive: edit.IsActive));
+
+            edit.MsgIsErr = !res.IsSuccess;
+            edit.Msg = res.IsSuccess ? "تم حفظ القالب." : res.Error;
+        }
+        finally
+        {
+            edit.Busy = false;
+        }
+    }
+
+    private static bool IsChecked(TemplateEdit edit, ReceiptDocumentType doc) =>
+        ((long)doc & edit.EnabledDocumentTypes) == (long)doc;
+
+    private static void ToggleDocument(TemplateEdit edit, ReceiptDocumentType doc, bool on)
+    {
+        if (on)
+        {
+            edit.EnabledDocumentTypes |= (long)doc;
+        }
+        else
+        {
+            edit.EnabledDocumentTypes &= ~(long)doc;
+        }
+    }
+
+    private static string TemplateTypeLabel(ReceiptTemplateType type) => type switch
+    {
+        ReceiptTemplateType.Thermal58 => "حراري 58 مم",
+        ReceiptTemplateType.Thermal80 => "حراري 80 مم",
+        ReceiptTemplateType.A4TaxInvoice => "فاتورة ضريبية A4",
+        ReceiptTemplateType.A4Simplified => "فاتورة مبسطة A4",
+        _ => type.ToString(),
+    };
+
+    private static string DocumentLabel(ReceiptDocumentType doc) => doc switch
+    {
+        ReceiptDocumentType.SaleReceipt => "إيصال بيع",
+        ReceiptDocumentType.SalesReturn => "مردود بيع",
+        ReceiptDocumentType.CreditNote => "إشعار دائن",
+        ReceiptDocumentType.DebitNote => "إشعار مدين",
+        ReceiptDocumentType.CustomerPayment => "سند قبض",
+        ReceiptDocumentType.AdvanceReceipt => "دفعة مقدمة",
+        _ => doc.ToString(),
+    };
+}

@@ -1,0 +1,384 @@
+@page "/notifications"
+@using MediatR
+@using CleverSys.Application.Features.Notifications
+@using CleverSys.App.Services
+@using CleverSys.Domain.Entities
+@using CleverSys.Shared
+@inject ISender Mediator
+@inject INotificationEvents Events
+
+<PageTitle>الإشعارات</PageTitle>
+
+<div class="content">
+    <div class="page-head">
+        <div>
+            <h1 class="page-title">الإشعارات</h1>
+            <p class="page-desc">تذكيرات تلقائية قبل تاريخ سداد أقساط التقسيط — تُحفظ في النظام وتُدار (قراءة/حذف)، أو تُرسل عبر واتساب برسالة جاهزة مخصصة.</p>
+        </div>
+        <button class="btn btn-primary" disabled="@refreshing" @onclick="RefreshReminders">
+            @(refreshing ? "…" : "توليد/تحديث الإشعارات")
+        </button>
+    </div>
+
+    @if (Error != null)
+    {
+        <div class="alert-error">@Error</div>
+    }
+    else if (loading)
+    {
+        <div class="table-wrap">
+            <div class="empty-card"><span>جارِ التحميل…</span></div>
+        </div>
+    }
+    else
+    {
+        <div class="row-head" style="margin-bottom:8px">
+            <div>
+                <h2 class="row-title">الإعداد</h2>
+                <p class="row-desc">أرسل الإشعار قبل استحقاق القسط بـ … يوم (مثال: 1 = «غدًا تاريخ سداد قسطه»).</p>
+            </div>
+        </div>
+
+        <div class="form-row" style="display:flex; gap:10px; align-items:center; flex-wrap:wrap">
+            <label class="field" style="max-width:170px">الأيام قبل الاستحقاق
+                <input type="number" class="form-control" min="0" max="365" @bind="@leadDays" />
+            </label>
+            <button class="btn btn-outline" disabled="@busy" @onclick="SaveSettings">حفظ الإعداد</button>
+            @if (settingsMsg != null)
+            {
+                <span class="form-msg @(settingsError ? "text-danger" : "text-ok")">@settingsMsg</span>
+            }
+            <span class="badge-info" style="margin-inline-start:auto">@Data.UnreadCount غير مقروء · @Data.Items.Count إجمالًا</span>
+        </div>
+
+        <div class="app-card" style="margin-top:16px">
+            <table class="table table-hover">
+                <thead>
+                    <tr>
+                        <th style="width:90px">الحالة</th>
+                        <th>الإشعار</th>
+                        <th style="width:110px">تاريخ السداد</th>
+                        <th style="width:110px">الفاتورة</th>
+                        <th style="width:200px">إجراءات</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (Data.Items.Count == 0)
+                    {
+                        <tr>
+                            <td colspan="5" class="text-center" style="padding:34px">
+                                لا توجد إشعارات بعد — اضغط «توليد/تحديث الإشعارات» لإنشائها من الأقساط المستحقة.
+                            </td>
+                        </tr>
+                    }
+                    else
+                    {
+                        @foreach (var n in Data.Items)
+                        {
+                            <tr class="@(n.IsRead ? "" : "row-unread")">
+                                <td>
+                                    <span class="dot @(n.IsRead ? "dot-closed" : "dot-open")"></span>
+                                    <span style="font-size:12px">@(n.IsRead ? "مقروء" : "جديد")</span>
+                                </td>
+                                <td>@n.Message</td>
+                                <td>@n.DueDate.ToString("dd/MM/yyyy")</td>
+                                <td>
+                                    @if (n.SalesInvoiceId.HasValue)
+                                    {
+                                        <a href="sales/@n.SalesInvoiceId">@n.InvoiceNumber</a>
+                                    }
+                                </td>
+                                <td>
+                                    @if (!n.IsRead)
+                                    {
+                                        <button class="btn btn-outline" style="font-size:12px; padding:5px 10px" @onclick="() => MarkRead(n.Id)">مقروء</button>
+                                    }
+                                    <button class="btn btn-outline" style="font-size:12px; padding:5px 10px; color:#b00020" @onclick="() => Delete(n.Id)">حذف</button>
+                                </td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <div class="app-card" style="margin-top:16px">
+            <div class="row-head" style="margin-bottom:12px">
+                <div>
+                    <h2 class="row-title">رسائل واتساب</h2>
+                    <p class="row-desc">تولّد لكل قسط مستحق رسالة تذكير بالمبلغ المتبقي، وترسلها مباشرة إلى العميل عبر مزوّد واتساب (بدون فتح التطبيق)، أو تُفتح في واتساب كبديل.</p>
+                </div>
+                <div style="display:flex; gap:10px; align-items:center">
+                    @if (!waEnabled)
+                    {
+                        <span class="badge-info">واتساب متوقف — فعّله في الإعدادات</span>
+                    }
+                    else if (waDirectConfigured && waItems is { Count: > 0 })
+                    {
+                        <button class="btn btn-primary" disabled="@waSendAllBusy" @onclick="SendAllDirect">@(waSendAllBusy ? "…" : "إرسال الكل مباشرة")</button>
+                    }
+                    <button class="btn btn-outline" disabled="@waBusy" @onclick="GenerateWhatsApp">@(waBusy ? "…" : "توليد رسائل واتساب")</button>
+                </div>
+            </div>
+
+            @if (waMsg != null)
+            {
+                <div class="@(waMsgIsErr ? "alert-error" : "")" style="@(waMsgIsErr ? "" : "margin-bottom:10px")">
+                    <span class="@(waMsgIsErr ? "" : "text-ok")">@waMsg</span>
+                </div>
+            }
+
+            @if (waItems != null)
+            {
+                <table class="table table-hover">
+                    <thead>
+                        <tr>
+                            <th style="width:140px">العميل</th>
+                            <th style="width:110px">الفاتورة</th>
+                            <th style="width:80px">القسط</th>
+                            <th style="width:100px">الاستحقاق</th>
+                            <th style="width:110px">المتبقي</th>
+                            <th>معاينة الرسالة</th>
+                            <th style="width:120px">إرسال</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (waItems.Count == 0)
+                        {
+                            <tr>
+                                <td colspan="7" class="text-center" style="padding:34px">
+                                    لا توجد أقساط مستحقة في هذه الفترة.
+                                </td>
+                            </tr>
+                        }
+                        else
+                        {
+                            @foreach (var m in waItems)
+                            {
+                                <tr>
+                                    <td>@m.CustomerName</td>
+                                    <td>
+                                        <a href="sales/@m.SalesInvoiceId">@m.InvoiceNumber</a>
+                                    </td>
+                                    <td>@m.Sequence</td>
+                                    <td>@m.DueDate.ToString("dd/MM/yyyy")</td>
+                                    <td>@m.Remaining.ToString("N2") ج.م</td>
+                                    <td style="font-size:13px; color:#555">@m.Message</td>
+                                    <td>
+                                        @if (waDirectConfigured && !string.IsNullOrWhiteSpace(m.CustomerMobile))
+                                        {
+                                            <button class="btn btn-primary" style="font-size:12px; padding:5px 10px"
+                                                    disabled="@IsSending(m)" @onclick="() => SendDirect(m)">
+                                                @(IsSending(m) ? "…" : "إرسال مباشر")
+                                            </button>
+                                        }
+                                        else if (!string.IsNullOrWhiteSpace(m.WaLink))
+                                        {
+                                            <a class="btn btn-primary" style="font-size:12px; padding:5px 10px" href="@m.WaLink" target="_blank" rel="noopener">إرسال</a>
+                                        }
+                                        else
+                                        {
+                                            <span style="font-size:12px; color:#b00020">لا يوجد رقم</span>
+                                        }
+                                        @if (waRowStatus.TryGetValue(RowKey(m), out var status))
+                                        {
+                                            <div style="font-size:11px; margin-top:4px" class="@(waRowStatusError.Contains(RowKey(m)) ? "text-danger" : "text-ok")">@status</div>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private NotificationsResult? _data;
+    private NotificationsResult Data => _data!;
+    private bool loading = true;
+    private bool busy;
+    private bool refreshing;
+    private string? Error;
+    private int leadDays = NotificationSetting.DefaultLeadDays;
+    private string? settingsMsg;
+    private bool settingsError;
+    private bool waEnabled;
+    private string? waAdminNumber;
+    private string? waMessageTemplate;
+    private bool waBusy;
+    private string? waMsg;
+    private bool waMsgIsErr;
+    private List<WhatsAppMessageDto>? waItems;
+    private bool waDirectConfigured;
+    private bool waSendAllBusy;
+    private readonly Dictionary<string, string> waRowStatus = new();
+    private readonly HashSet<string> waRowStatusError = new();
+    private readonly HashSet<string> waRowBusy = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Task.WhenAll(LoadSettingsAsync(), LoadAsync());
+    }
+
+    private async Task LoadSettingsAsync()
+    {
+        var result = await Mediator.Send(new GetNotificationSettingsQuery());
+        if (result.IsSuccess)
+        {
+            leadDays = result.Value.InstallmentLeadDays;
+            waEnabled = result.Value.WhatsAppEnabled;
+            waAdminNumber = result.Value.AdminWhatsAppNumber;
+            waMessageTemplate = result.Value.WhatsAppMessageTemplate;
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        var result = await Mediator.Send(new GetNotificationsQuery());
+        if (result.IsSuccess)
+        {
+            _data = result.Value;
+            Error = null;
+        }
+        else
+        {
+            Error = result.Error;
+        }
+
+        if (loading)
+        {
+            loading = false;
+        }
+
+        Events.Notify();
+    }
+
+    private async Task RefreshReminders()
+    {
+        refreshing = true;
+        var result = await Mediator.Send(new RefreshNotificationsCommand());
+        if (!result.IsSuccess)
+        {
+            Error = result.Error;
+        }
+
+        refreshing = false;
+        await LoadAsync();
+    }
+
+    private async Task MarkRead(Guid id)
+    {
+        await Mediator.Send(new MarkNotificationReadCommand(id));
+        await LoadAsync();
+    }
+
+    private async Task Delete(Guid id)
+    {
+        await Mediator.Send(new DeleteNotificationCommand(id));
+        await LoadAsync();
+    }
+
+    private async Task SaveSettings()
+    {
+        busy = true;
+        settingsMsg = null;
+        var result = await Mediator.Send(new UpdateNotificationSettingsCommand(
+            leadDays,
+            waEnabled,
+            waAdminNumber,
+            waMessageTemplate));
+        settingsError = !result.IsSuccess;
+        settingsMsg = result.IsSuccess ? "تم حفظ الإعداد بنجاح." : result.Error;
+        busy = false;
+        await LoadAsync();
+    }
+
+    private async Task GenerateWhatsApp()
+    {
+        waBusy = true;
+        waMsg = null;
+
+        if (!waEnabled || string.IsNullOrWhiteSpace(waAdminNumber))
+        {
+            waMsg = "فعّل إرسال واتساب وحدّث رقم واتساب الأدمن من صفحة الإعدادات أولًا.";
+            waMsgIsErr = true;
+            waBusy = false;
+            return;
+        }
+
+        var result = await Mediator.Send(new GetWhatsAppMessagesQuery());
+        waMsgIsErr = !result.IsSuccess;
+        waMsg = result.IsSuccess ? null : result.Error;
+        waItems = result.IsSuccess ? result.Value.Items : null;
+        waDirectConfigured = result.IsSuccess && result.Value.DirectSendConfigured;
+        waRowStatus.Clear();
+        waRowStatusError.Clear();
+        waBusy = false;
+    }
+
+    private static string RowKey(WhatsAppMessageDto m) => $"{m.SalesInvoiceId}-{m.Sequence}";
+
+    private bool IsSending(WhatsAppMessageDto m) => waRowBusy.Contains(RowKey(m));
+
+    private async Task SendDirect(WhatsAppMessageDto m)
+    {
+        var key = RowKey(m);
+        waRowBusy.Add(key);
+        waRowStatus[key] = "جارٍ الإرسال…";
+        waRowStatusError.Remove(key);
+        StateHasChanged();
+
+        try
+        {
+            var result = await Mediator.Send(new SendWhatsAppMessageCommand(m.CustomerMobile ?? "", m.Message));
+
+            if (result.IsSuccess)
+            {
+                waRowStatus[key] = "تم الإرسال";
+            }
+            else
+            {
+                waRowStatus[key] = result.Error;
+                waRowStatusError.Add(key);
+            }
+        }
+        finally
+        {
+            waRowBusy.Remove(key);
+        }
+    }
+
+    private async Task SendAllDirect()
+    {
+        waSendAllBusy = true;
+        waMsg = null;
+        try
+        {
+            var result = await Mediator.Send(new SendAllWhatsAppMessagesCommand());
+            if (result.IsSuccess)
+            {
+                var r = result.Value;
+                waMsgIsErr = r.Failed > 0 || r.Skipped > 0;
+                waMsg = $"تم إرسال {r.Sent} رسالة مباشرة إلى العملاء." +
+                        (r.Failed > 0 ? $" فشل {r.Failed}." : "") +
+                        (r.Skipped > 0 ? $" تم تخطي {r.Skipped} بدون رقم." : "");
+                if (r.Errors.Count > 0)
+                {
+                    waMsg += " " + string.Join(" | ", r.Errors.Take(3));
+                }
+            }
+            else
+            {
+                waMsgIsErr = true;
+                waMsg = result.Error;
+            }
+        }
+        finally
+        {
+            waSendAllBusy = false;
+        }
+    }
+}

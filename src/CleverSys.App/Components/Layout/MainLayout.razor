@@ -1,0 +1,154 @@
+﻿@inherits LayoutComponentBase
+@using CleverSys.Application.Abstractions
+@using CleverSys.App.Policies
+@using CleverSys.App.Services.BarcodeScanning
+@using CleverSys.Domain.Enums
+@inject ICurrentUser CurrentUser
+@inject IBarcodeScannerService BarcodeScanner
+@inject IJSRuntime JS
+@inject NavigationManager Nav
+
+<div class="dash-shell">
+    <!-- الشريط العلوي -->
+    <header class="topbar">
+        <div class="topbar-brand">
+            <div class="brand-mark">ك</div>
+            <div class="brand-text">
+                <div class="brand-name">كليفرسيس</div>
+                <div class="brand-sub">نظام إدارة المحلات</div>
+            </div>
+        </div>
+
+        <div class="topbar-search">
+            <span class="topbar-search-icon">⌕</span>
+            <input class="topbar-search-input"
+                   placeholder="بحث عام…"
+                   value="@_globalSearch"
+                   @oninput="(e) => _globalSearch = e.Value?.ToString()"
+                   @onkeyup="(e) => RunGlobalSearch(e)" />
+        </div>
+
+        <div class="topbar-actions">
+            @if (CurrentUser.IsAuthenticated)
+            {
+                <button class="icon-btn" title="الإشعارات">
+                    <span class="icon-badge"></span>
+                    <span class="octi octi-bell"></span>
+                </button>
+                <div class="profile-block">
+                    <div class="profile-avatar">@AvatarInitial()</div>
+                    <div class="profile-collapse">
+                        <div class="profile-name">@CurrentUser.Username</div>
+                        <div class="profile-role">@RoleLabel()</div>
+                    </div>
+                    <button class="icon-btn icon-btn-sm" title="تسجيل الخروج" @onclick="Logout">
+                        <span class="octi octi-logout"></span>
+                    </button>
+                </div>
+            }
+            else
+            {
+                <button class="btn btn-primary btn-sm" @onclick="GoLogin">دخول</button>
+            }
+        </div>
+    </header>
+
+    <div class="dash-body">
+        <!-- الشريط الجانبي الأيمن -->
+        <NavMenu />
+
+        <!-- منطقة العمل -->
+        <main class="content-wrap">
+            @if (!CurrentUser.IsAuthenticated)
+            {
+                <div class="login-required-card">
+                    <div class="login-required-icon">🔐</div>
+                    <h2>تسجيل الدخول مطلوب</h2>
+                    <p class="muted-block">يجب تسجيل الدخول أولاً للعمل على النظام. أوراق اعتماد المسؤول الافتراضية: admin / admin123</p>
+                    <button class="btn btn-primary btn-lg" @onclick="GoLogin">دخول</button>
+                </div>
+            }
+            else
+            {
+                <AppErrorBoundary>
+                    <ErrorContent>
+                        <div class="alert-error" role="alert">
+                            حدث خطأ أثناء عرض الصفحة. سُجِّل السبب في ملف
+                            %TEMP%\cleverapp.err.log — أعد التحميل للمتابعة.
+                        </div>
+                    </ErrorContent>
+                    <ChildContent>@Body</ChildContent>
+                </AppErrorBoundary>
+            }
+        </main>
+    </div>
+</div>
+
+@code {
+    private string _path = string.Empty;
+    private string _globalSearch = string.Empty;
+
+    protected override void OnInitialized()
+    {
+        _path = Nav.ToBaseRelativePath(Nav.Uri);
+    }
+
+    protected override void OnParametersSet()
+    {
+        _path = Nav.ToBaseRelativePath(Nav.Uri);
+
+        if (CurrentUser.IsAuthenticated && !HasAccessToRoute())
+        {
+            Nav.NavigateTo("", forceLoad: false);
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // The scanner listener is app-wide: start it once the authenticated shell
+        // is on screen. InitializeAsync is idempotent, so re-renders are cheap.
+        if (CurrentUser.IsAuthenticated)
+        {
+            await BarcodeScanner.InitializeAsync(JS);
+        }
+    }
+
+    private void GoLogin() => Nav.NavigateTo("login");
+
+    private void RunGlobalSearch(Microsoft.AspNetCore.Components.Web.KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && !string.IsNullOrWhiteSpace(_globalSearch))
+        {
+            Nav.NavigateTo($"items?q={Uri.EscapeDataString(_globalSearch.Trim())}");
+        }
+    }
+
+    private async Task Logout()
+    {
+        CurrentUser.Clear();
+        Nav.NavigateTo("login", forceLoad: false);
+    }
+
+    private bool HasAccessToRoute()
+    {
+        if (_path is "" or "login")
+        {
+            return true;
+        }
+
+        var role = CurrentUser.Role ?? UserRole.Viewer;
+        return AccessRules.RouteAllowed(_path, role, CurrentUser.PermissionFlags);
+    }
+
+    private string RoleLabel() => CurrentUser.Role switch
+    {
+        UserRole.Admin => "أدمن",
+        UserRole.Manager => "مدير",
+        UserRole.Cashier => "كاشير",
+        UserRole.Viewer => "مشاهد",
+        _ => "—",
+    };
+
+    private string AvatarInitial() =>
+        string.IsNullOrEmpty(CurrentUser.Username) ? "ك" : CurrentUser.Username[..1].ToUpperInvariant();
+}

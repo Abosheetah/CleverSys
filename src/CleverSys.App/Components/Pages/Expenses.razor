@@ -1,0 +1,108 @@
+@page "/expenses"
+@using MediatR
+@using CleverSys.Application.Features.Expenses
+@using CleverSys.Shared
+@inject ISender Mediator
+
+<PageTitle>المصاريف</PageTitle>
+
+<div class="content">
+    <div class="page-head">
+        <div>
+            <h1 class="page-title">المصاريف</h1>
+            <p class="page-desc">تسجيل مصروفات التشغيل وتصنيفها حسب نوع المصروف.</p>
+        </div>
+        <a class="btn btn-primary" href="expenses/new" style="font-size:13px; padding:9px 16px">+ مصروف جديد</a>
+    </div>
+
+    <div class="toolbar" style="display:flex; align-items:center; gap:10px; margin-bottom:14px">
+        <label class="field" style="margin:0">
+            <input class="form-control" type="date" value="@from" @onchange="(e) => { from = e.Value?.ToString(); _ = Load(); }" />
+        </label>
+        <span style="color:var(--text-muted)">إلى</span>
+        <label class="field" style="margin:0">
+            <input class="form-control" type="date" value="@to" @onchange="(e) => { to = e.Value?.ToString(); _ = Load(); }" />
+        </label>
+        <a class="btn btn-outline" href="settings" style="font-size:13px; padding:8px 14px">أنواع المصروفات</a>
+    </div>
+
+    @if (error != null)
+    {
+        <div class="alert-error">@error</div>
+    }
+    else if (loading)
+    {
+        <div class="table-wrap">
+            <div class="empty-card"><span>جارِ التحميل…</span></div>
+        </div>
+    }
+    else
+    {
+        <div class="app-card">
+            <table class="table table-hover">
+                <thead>
+                    <tr>
+                        <th>البيان</th>
+                        <th>النوع</th>
+                        <th>المبلغ</th>
+                        <th>التاريخ</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (!data.Items.Any())
+                    {
+                        <tr>
+                            <td colspan="4" class="text-center" style="padding:34px">
+                                لا توجد مصاريف في هذه الفترة.
+                            </td>
+                        </tr>
+                    }
+                    else
+                    {
+                        @foreach (var e in data.Items)
+                        {
+                            <tr>
+                                <td>@e.Description</td>
+                                <td>@e.ExpenseTypeName</td>
+                                <td>@e.Amount.ToString("N2") ج.م.</td>
+                                <td>@e.ExpenseDate.ToString("yyyy-MM-dd")</td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@code {
+    private PagedResult<ExpenseListItemDto>? data;
+    private string? from;
+    private string? to;
+    private bool loading = true;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        loading = true;
+        error = null;
+        DateTime? fromDate = DateTime.TryParse(from, out var f) ? f : null;
+        DateTime? toDate = DateTime.TryParse(to, out var t) ? t : null;
+
+        var result = await Mediator.Send(new ListExpensesQuery(fromDate, toDate));
+        if (result.IsSuccess)
+        {
+            data = result.Value;
+        }
+        else
+        {
+            error = result.Error;
+        }
+        loading = false;
+    }
+}

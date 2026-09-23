@@ -1,0 +1,300 @@
+@page "/permissions"
+@using MediatR
+@using CleverSys.Application.Features.Users
+@using CleverSys.Application.Abstractions
+@using CleverSys.App.Policies
+@using CleverSys.Domain.Enums
+@inject ISender Mediator
+@inject ICurrentUser CurrentUser
+@inject NavigationManager Nav
+
+<PageTitle>إدارة الصلاحيات</PageTitle>
+
+<div class="content">
+    <div class="page-head">
+        <div>
+            <h1 class="page-title">إدارة الصلاحيات</h1>
+            <p class="page-desc">تحكم مباشرة في كل شاشة/فيتشر يصل إليه كل موظف في النظام. دور الأدمن يملك كل الصلاحيات دائماً.</p>
+        </div>
+    </div>
+
+    <div class="toolbar" style="display:flex; align-items:center; gap:10px; margin-bottom:14px">
+        <div class="toolbar-search" style="position:relative; max-width:320px">
+            <span class="icon-embed">⌕</span>
+            <input class="toolbar-search-input" placeholder="بحث بالاسم أو اسم المستخدم…" value="@search"
+                   @oninput="(e) => { search = e.Value?.ToString(); _ = Search(string.IsNullOrWhiteSpace(search) ? null : search.Trim()); }"
+                   @onkeyup="HandleKey" />
+        </div>
+    </div>
+
+    <div class="app-card">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>اسم المستخدم</th>
+                    <th>الاسم</th>
+                    <th>الدور</th>
+                    <th>الحالة</th>
+                    <th>الصلاحيات الممنوحة</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (users.Count == 0)
+                {
+                    <tr>
+                        <td colspan="6" class="empty-cell">لا يوجد موظفون بعد. أضِف موظفاً أولاً.</td>
+                    </tr>
+                }
+                else
+                {
+                    @foreach (var user in users)
+                    {
+                        var isSelected = selected?.Id == user.Id;
+                        <tr class="@(isSelected ? "perm-row-active" : null)">
+                            <td>@user.Username</td>
+                            <td>@user.DisplayName</td>
+                            <td><span class="badge @BadgeClass(user.Role)">@RoleLabel(user.Role)</span></td>
+                            <td>@if (user.IsActive) { <span class="badge-ok">نشط</span> } else { <span class="badge-off">موقوف</span> }</td>
+                            <td>@GrantedSummary(user)</td>
+                            <td class="text-left">
+                                <button class="btn btn-outline btn-xs" @onclick="() => Select(user)">
+                                    @(isSelected ? "تحرير…" : "إدارة الصلاحيات")
+                                </button>
+                            </td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+
+    @if (selected is not null)
+    {
+        <div class="perm-card">
+            <div class="perm-card-head">
+                <div>
+                    <h3>@selected.DisplayName <span class="text-muted">(@selected.Username)</span></h3>
+                    <p class="page-desc" style="margin:4px 0 0">@RoleLabel(selected.Role)</p>
+                </div>
+                <div class="form-actions" style="margin:0">
+                    @if (selected.Role != UserRole.Admin)
+                    {
+                        <button class="btn btn-outline" disabled="@busy" @onclick="ResetToRoleDefaults">استعادة افتراضي الدور</button>
+                    }
+                    <button class="btn btn-primary" disabled="@busy || selected.Role == UserRole.Admin" @onclick="Save">@(busy ? "جارٍ الحفظ…" : "حفظ الصلاحيات")</button>
+                </div>
+            </div>
+
+            @if (selected.Role == UserRole.Admin)
+            {
+                <p class="muted-block">دور الأدمن: كامل الصلاحيات في كل الشاشات والإعدادات — لا يمكن تقييده.</p>
+            }
+            else
+            {
+                <p class="muted-block">حدّد شاشات النظام المتاحة لهذا الموظف. اترك كل شيء كما هو بلا تعديل، أو اضغط «استعادة افتراضي الدور» ليتَّبع صلاحيات دوره.</p>
+
+                @foreach (var section in PermissionsList.Sections)
+                {
+                    <div class="perm-section">
+                        <div class="perm-section-title">@PermissionsList.GroupLabel(section.Group)</div>
+                        <div class="perm-grid">
+                            @foreach (var feature in section.Features)
+                            {
+                                var i = featureIndex[feature.Flag];
+                                <label class="perm-item">
+                                    <input type="checkbox" checked="checks[i]" @onchange="e => OnToggle(i, e.Value is bool v && v)" />
+                                    <span>@feature.Label</span>
+                                </label>
+                            }
+                        </div>
+                    </div>
+                }
+            }
+
+            @if (error != null)
+            {
+                <span class="form-msg text-danger">@error</span>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private readonly List<UserDto> users = new();
+    private readonly Dictionary<SystemPermission, int> featureIndex =
+        PermissionsList.Options.Select((o, i) => (o.Flag, i))
+            .ToDictionary(x => x.Flag, x => x.i);
+
+    private string search = string.Empty;
+    private UserDto? selected;
+    private bool[] checks = null!;
+    private bool touched;
+    private bool busy;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Search(null);
+    }
+
+    private async Task Search(string? term)
+    {
+        var result = await Mediator.Send(new ListUsersQuery(term));
+        if (result.IsSuccess)
+        {
+            users.Clear();
+            users.AddRange(result.Value);
+
+            if (selected is not null)
+            {
+                selected = users.FirstOrDefault(u => u.Id == selected.Id) ?? selected;
+                if (selected.Role != UserRole.Admin)
+                {
+                    ApplyPermissions(selected, resetTouched: true);
+                }
+            }
+        }
+        StateHasChanged();
+    }
+
+    private async Task HandleKey(Microsoft.AspNetCore.Components.Web.KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            await Search(string.IsNullOrWhiteSpace(search) ? null : search.Trim());
+        }
+    }
+
+    private void Select(UserDto user)
+    {
+        selected = user;
+        touched = false;
+        error = null;
+        ApplyPermissions(user, resetTouched: true);
+        StateHasChanged();
+    }
+
+    private void ResetToRoleDefaults()
+    {
+        touched = false;
+        ApplyRoleDefaults();
+        StateHasChanged();
+    }
+
+    private void OnToggle(int index, bool value)
+    {
+        touched = true;
+        checks[index] = value;
+        StateHasChanged();
+    }
+
+    private void ApplyPermissions(UserDto user, bool resetTouched)
+    {
+        var explicitFlags = (SystemPermission)(long)user.PermissionFlags;
+        var effective = NavPolicy.EffectivePermissions(user.Role, (long)user.PermissionFlags);
+        checks = PermissionsList.Options
+            .Select(o => explicitFlags == SystemPermission.None
+                ? NavPolicy.BasePermissions(user.Role).HasFlag(o.Flag)
+                : effective.HasFlag(o.Flag))
+            .ToArray();
+        if (resetTouched)
+        {
+            touched = false;
+        }
+    }
+
+    private void ApplyRoleDefaults()
+    {
+        checks = PermissionsList.Options
+            .Select(o => NavPolicy.BasePermissions(selected!.Role).HasFlag(o.Flag))
+            .ToArray();
+    }
+
+    private SystemPermission CollectFlags()
+    {
+        var flags = SystemPermission.None;
+        for (var i = 0; i < PermissionsList.Options.Length; i++)
+        {
+            if (checks[i])
+            {
+                flags |= PermissionsList.Options[i].Flag;
+            }
+        }
+        return flags;
+    }
+
+    private async Task Save()
+    {
+        if (selected is null || selected.Role == UserRole.Admin)
+        {
+            return;
+        }
+
+        error = null;
+        var flags = touched ? CollectFlags() : SystemPermission.None;
+        busy = true;
+        try
+        {
+            var result = await Mediator.Send(new UpdateUserPermissionsCommand(selected.Id, flags));
+            if (result.IsSuccess)
+            {
+                await Search(string.IsNullOrWhiteSpace(search) ? null : search.Trim());
+            }
+            else
+            {
+                error = result.Error;
+            }
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private string GrantedSummary(UserDto user)
+    {
+        if (user.Role == UserRole.Admin)
+        {
+            return "كل الصلاحيات";
+        }
+
+        var effective = NavPolicy.EffectivePermissions(user.Role, (long)user.PermissionFlags);
+        if (effective == SystemPermission.None)
+        {
+            return "بدون صلاحيات";
+        }
+
+        var labels = PermissionsList.Options
+            .Where(o => effective.HasFlag(o.Flag))
+            .Select(o => o.Label)
+            .ToArray();
+
+        if (labels.Length == 0)
+        {
+            return "بدون صلاحيات";
+        }
+
+        return labels.Length == PermissionsList.Options.Length
+            ? "كل الصلاحيات"
+            : $"{labels.Length} صلاحية: {string.Join("، ", labels)}";
+    }
+
+    internal static string RoleLabel(UserRole role) => role switch
+    {
+        UserRole.Admin => "أدمن (كامل الصلاحيات)",
+        UserRole.Manager => "مدير",
+        UserRole.Cashier => "كاشير",
+        UserRole.Viewer => "مشاهد (قراءة)",
+        _ => role.ToString(),
+    };
+
+    private static string BadgeClass(UserRole role) => role switch
+    {
+        UserRole.Admin => "badge-admin",
+        UserRole.Manager => "badge-manager",
+        UserRole.Cashier => "badge-cashier",
+        UserRole.Viewer => "badge-viewer",
+        _ => string.Empty,
+    };
+}

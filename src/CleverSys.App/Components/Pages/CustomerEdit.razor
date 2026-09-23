@@ -1,0 +1,205 @@
+@page "/customers/{Id:guid}/edit"
+@using MediatR
+@using CleverSys.Application.Features.Lookups
+@using CleverSys.Application.Features.Customers
+@using CleverSys.Domain.Enums
+@inject ISender Mediator
+@inject NavigationManager Nav
+
+<PageTitle>تعديل العميل</PageTitle>
+
+<div class="content">
+    <div class="page-head">
+        <h1 class="page-title">تعديل العميل</h1>
+        <p class="page-desc">تحديث بيانات العميل — الاسم والنوع والتواصل وحد الائتمان والعملة والمنطقة.</p>
+    </div>
+
+    @if (Error != null)
+    {
+        <div class="alert-error">@Error</div>
+    }
+    else if (loading)
+    {
+        <div class="table-wrap">
+            <div class="empty-card"><span>جارِ التحميل…</span></div>
+        </div>
+    }
+    else
+    {
+        <div class="form-row-card">
+            <div class="form-grid form-grid-3">
+                <label class="field">النوع
+                    <select class="form-control" @bind="type">
+                        @foreach (var t in Enum.GetValues<CustomerType>())
+                        {
+                            <option value="@t">@TypeLabel(t)</option>
+                        }
+                    </select>
+                </label>
+                <label class="field">الكود
+                    <input class="form-control" placeholder="مثال: C001" @bind="code" @bind:event="oninput" />
+                </label>
+                <label class="field">اسم الشركة
+                    <input class="form-control" placeholder="مثال: شركة النور" @bind="company" @bind:event="oninput" />
+                </label>
+                <label class="field">الاسم
+                    <input class="form-control" placeholder="مثال: أحمد" @bind="name" @bind:event="oninput" />
+                </label>
+                <label class="field">رقم الكارت
+                    <input class="form-control" placeholder="اختياري" @bind="cardNumber" @bind:event="oninput" />
+                </label>
+                <label class="field">رقم الهاتف
+                    <input class="form-control" placeholder="مثال: 02" @bind="phone" @bind:event="oninput" />
+                </label>
+                <label class="field">رقم الموبايل
+                    <input class="form-control" placeholder="مثال: 01000000000" @bind="mobile" @bind:event="oninput" />
+                </label>
+                <label class="field">العنوان
+                    <input class="form-control" placeholder="اختياري" @bind="address" @bind:event="oninput" />
+                </label>
+                <label class="field">المدينة
+                    <input class="form-control" placeholder="اختياري" @bind="city" @bind:event="oninput" />
+                </label>
+                <label class="field">حد الائتمان
+                    <input class="form-control" type="number" step="0.01" @bind="creditLimit" @bind:event="oninput" />
+                </label>
+                <label class="field">العملة
+                    <select class="form-control" @bind="currencyId">
+                        <option value="">—</option>
+                        @foreach (var c in currencies)
+                        {
+                            <option value="@c.Id">@c.Name</option>
+                        }
+                    </select>
+                </label>
+                <label class="field">المنطقة
+                    <select class="form-control" @bind="areaId">
+                        <option value="">—</option>
+                        @foreach (var a in areas)
+                        {
+                            <option value="@a.Id">@a.Name</option>
+                        }
+                    </select>
+                </label>
+            </div>
+
+            <div class="form-actions">
+                <button class="btn btn-primary" disabled="@busy" @onclick="Save">@(busy ? "جارٍ الحفظ…" : "حفظ التعديلات")</button>
+                <a class="btn btn-outline" href="customers">إلغاء</a>
+                @if (saveError != null)
+                {
+                    <span class="form-msg text-danger">@saveError</span>
+                }
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private readonly List<LookupOptionDto> currencies = new();
+    private readonly List<LookupOptionDto> areas = new();
+
+    private CustomerType type = CustomerType.Retail;
+    private string code = string.Empty;
+    private string company = string.Empty;
+    private string name = string.Empty;
+    private string cardNumber = string.Empty;
+    private string phone = string.Empty;
+    private string mobile = string.Empty;
+    private string address = string.Empty;
+    private string city = string.Empty;
+    private decimal creditLimit;
+    private string currencyId = string.Empty;
+    private string areaId = string.Empty;
+    private bool loading = true;
+    private string? Error;
+    private bool busy;
+    private string? saveError;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var lookups = await Mediator.Send(new GetLookupsQuery());
+        if (lookups.IsSuccess)
+        {
+            currencies.AddRange(lookups.Value.Currencies);
+            areas.AddRange(lookups.Value.Areas);
+        }
+
+        var result = await Mediator.Send(new GetCustomerByGuidQuery(Id));
+        if (result.IsSuccess)
+        {
+            var c = result.Value!;
+            type = c.CustomerType;
+            code = c.Code;
+            company = c.CompanyName;
+            name = c.Name;
+            cardNumber = c.CardNumber ?? "";
+            phone = c.Contact.Phone ?? "";
+            mobile = c.Contact.Mobile ?? "";
+            address = c.Contact.Address ?? "";
+            city = c.Contact.City ?? "";
+            creditLimit = c.CreditLimit;
+            currencyId = c.CurrencyId?.ToString() ?? "";
+            areaId = c.AreaId?.ToString() ?? "";
+        }
+        else
+        {
+            Error = result.Error;
+        }
+
+        loading = false;
+    }
+
+    private async Task Save()
+    {
+        saveError = null;
+        if (string.IsNullOrWhiteSpace(code) || string.IsNullOrWhiteSpace(company) || string.IsNullOrWhiteSpace(name))
+        {
+            saveError = "الكود واسم الشركة والاسم مطلوبون.";
+            return;
+        }
+
+        busy = true;
+        try
+        {
+            var result = await Mediator.Send(new UpdateCustomerCommand(
+                Id,
+                type,
+                code.Trim(),
+                company.Trim(),
+                name.Trim(),
+                string.IsNullOrWhiteSpace(cardNumber) ? null : cardNumber.Trim(),
+                new ContactDto(string.IsNullOrWhiteSpace(address) ? null : address.Trim(),
+                               string.IsNullOrWhiteSpace(city) ? null : city.Trim(),
+                               string.IsNullOrWhiteSpace(phone) ? null : phone.Trim(),
+                               string.IsNullOrWhiteSpace(mobile) ? null : mobile.Trim()),
+                creditLimit,
+                string.IsNullOrWhiteSpace(currencyId) ? null : Guid.Parse(currencyId),
+                string.IsNullOrWhiteSpace(areaId) ? null : Guid.Parse(areaId)));
+
+            if (result.IsSuccess)
+            {
+                Nav.NavigateTo("customers");
+            }
+            else
+            {
+                saveError = result.Error;
+            }
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private static string TypeLabel(CustomerType t) => t switch
+    {
+        CustomerType.Retail => "تجزئة",
+        CustomerType.Wholesale => "جملة",
+        CustomerType.Distributor => "موزّع",
+        CustomerType.Company => "شركة",
+        _ => "أخرى",
+    };
+}

@@ -1,0 +1,399 @@
+@page "/reports"
+@using MediatR
+@using CleverSys.Application.Features.Reports
+@using CleverSys.Application.Features.Installments
+@using CleverSys.App.Services
+@using CleverSys.Shared
+@inject ISender Mediator
+@inject IInventoryPdfExporter PdfExporter
+@inject IPdfFileSaver PdfFileSaver
+
+<PageTitle>لوحة التقارير</PageTitle>
+
+<div class="content">
+    <div class="page-head">
+        <div>
+            <h1 class="page-title">لوحة التقارير</h1>
+            <p class="page-desc">لمحة تحليلية لصحة تجارتك — اليوم والشهر.</p>
+        </div>
+        <a class="btn btn-outline" href="reports/trial-balance" style="font-size:13px; padding:9px 16px">ميزان المراجعة ←</a>
+        <a class="btn btn-outline" href="reports/general-ledger" style="font-size:13px; padding:9px 16px">دفتر الأستاذ العام ←</a>
+        <a class="btn btn-outline" href="reports/stock-movements" style="font-size:13px; padding:9px 16px">سجل حركات المخزون ←</a>
+    </div>
+
+    @if (error != null)
+    {
+        <div class="alert-error">@error</div>
+    }
+    else if (loading)
+    {
+        <div class="table-wrap">
+            <div class="empty-card"><span>جارِ التحميل…</span></div>
+        </div>
+    }
+    else
+    {
+        <div class="kpi-strip">
+            <div class="kpi">
+                <span class="kpi-icon bg-abs"><span class="octi octi-sale"></span></span>
+                <div>
+                    <div class="kpi-val num">@data!.SalesTotalToday.ToString("N2") ج.م.</div>
+                    <div class="kpi-label">مبيعات اليوم · @data.SalesCountToday فاتورة</div>
+                </div>
+            </div>
+            <div class="kpi">
+                <span class="kpi-icon bg-gold"><span class="octi octi-bar"></span></span>
+                <div>
+                    <div class="kpi-val num">@data.SalesTotalMonth.ToString("N2") ج.م.</div>
+                    <div class="kpi-label">مبيعات الشهر · @data.SalesCountMonth فاتورة</div>
+                </div>
+            </div>
+            <div class="kpi">
+                <span class="kpi-icon bg-danger"><span class="octi octi-wallet"></span></span>
+                <div>
+                    <div class="kpi-val num">@data.ExpensesToday.ToString("N2") ج.م.</div>
+                    <div class="kpi-label">مصاريف اليوم · @data.ExpensesMonth.ToString("N2") للشهر</div>
+                </div>
+            </div>
+            <div class="kpi">
+                <span class="kpi-icon bg-danger"><span class="octi octi-box"></span></span>
+                <div>
+                    <div class="kpi-val num">@data.ReturnsTotalMonth.ToString("N2") ج.م.</div>
+                    <div class="kpi-label">مردودات الشهر</div>
+                </div>
+            </div>
+            <div class="kpi">
+                <span class="kpi-icon bg-ink"><span class="octi octi-truck"></span></span>
+                <div>
+                    <div class="kpi-val num">@data.PurchasesMonth.ToString("N2") ج.م.</div>
+                    <div class="kpi-label">مشتريات الشهر</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="kpi-strip">
+            <div class="kpi">
+                <span class="kpi-icon bg-lav"><span class="octi octi-users"></span></span>
+                <div>
+                    <div class="kpi-val num">@data.OutstandingReceivables.ToString("N2") ج.م.</div>
+                    <div class="kpi-label">مستحقات العملاء (آجل)</div>
+                </div>
+            </div>
+            <div class="kpi">
+                <span class="kpi-icon bg-gold"><span class="octi octi-bell"></span></span>
+                <div>
+                    <div class="kpi-val num">@data.OutstandingPayables.ToString("N2") ج.م.</div>
+                    <div class="kpi-label">مستحقات الموردين (آجل)</div>
+                </div>
+            </div>
+            <div class="kpi">
+                <span class="kpi-icon bg-danger"><span class="octi octi-box"></span></span>
+                <div>
+                    <div class="kpi-val num">@data.LowStockItemCount</div>
+                    <div class="kpi-label">أصناف تحت حد الأمان — جدّد</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="app-card" style="margin-top:8px">
+            <div class="section-title">الأعلى مبيعاً هذا الشهر</div>
+            <table class="table table-hover">
+                <thead>
+                    <tr>
+                        <th>الصنف</th>
+                        <th>الكمية</th>
+                        <th>الإيراد</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (!data.TopSellers.Any())
+                    {
+                        <tr>
+                            <td colspan="3" class="text-center" style="padding:34px">
+                                لا توجد مبيعات هذا الشهر بعد.
+                            </td>
+                        </tr>
+                    }
+                    else
+                    {
+                        @foreach (var top in data.TopSellers)
+                        {
+                            <tr>
+                                <td>@top.ItemName</td>
+                                <td>@top.Quantity.ToString("N0")</td>
+                                <td>@top.Revenue.ToString("N2") ج.م.</td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <div class="app-card" style="margin-top:8px">
+            <div class="section-title">العملاء المطلوب منهم سداد الأقساط</div>
+            <p style="font-size:12px; color:var(--text-muted); margin:4px 0 10px">
+                حدد الفترة (من تاريخ إلى تاريخ) لعرض الأقساط غير المسدَّدة المستحقة فيها مع تاريخ السداد لكل قسط.
+            </p>
+
+            <div class="form-row" style="display:flex; gap:10px; align-items:end; flex-wrap:wrap">
+                <label class="field">من تاريخ
+                    <input type="date" class="form-control" @bind="@dueFrom" />
+                </label>
+                <label class="field">إلى تاريخ
+                    <input type="date" class="form-control" @bind="@dueTo" />
+                </label>
+                <button class="btn btn-primary" disabled="@dueBusy" @onclick="LoadDueReport">عرض</button>
+                @if (dueMsg != null)
+                {
+                    <span class="form-msg @(dueError ? "text-danger" : "text-ok")">@dueMsg</span>
+                }
+            </div>
+
+            @if (dueReport != null)
+            {
+                <table class="table table-hover" style="margin-top:12px">
+                    <thead>
+                        <tr>
+                            <th>العميل</th>
+                            <th>الجوال</th>
+                            <th>الفاتورة</th>
+                            <th>قسط رقم</th>
+                            <th>تاريخ السداد</th>
+                            <th>المبلغ</th>
+                            <th>متبقي</th>
+                            <th>الحالة</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (dueReport.Count == 0)
+                        {
+                            <tr>
+                                <td colspan="8" class="text-center" style="padding:28px">
+                                    لا توجد أقساط غير مسدَّدة مستحقة في هذه الفترة.
+                                </td>
+                            </tr>
+                        }
+                        else
+                        {
+                            @foreach (var row in dueReport.Items)
+                            {
+                                <tr>
+                                    <td>@(row.CustomerName ?? "—")</td>
+                                    <td>@(row.CustomerMobile ?? "—")</td>
+                                    <td><a href="sales/@row.SalesInvoiceId">@row.InvoiceNumber</a></td>
+                                    <td>@row.Sequence</td>
+                                    <td>@row.DueDate.ToString("dd/MM/yyyy")</td>
+                                    <td>@row.Amount.ToString("N2") ج.م.</td>
+                                    <td class="fw-700 text-danger">@row.Remaining.ToString("N2") ج.م.</td>
+                                    <td>
+                                        <span class="badge @(row.Status == "متأخر" ? "danger" : "ok")">@row.Status</span>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                    <tfoot>
+                        <tr>
+                            <td colspan="7"><strong>إجمالي المستحق</strong></td>
+                            <td><strong>@dueReport.TotalDue.ToString("N2") ج.م.</strong></td>
+                        </tr>
+                    </tfoot>
+                </table>
+            }
+        </div>
+
+        <div class="app-card" style="margin-top:8px">
+            <div class="section-title">جرد الأصناف على مستوى المخازن</div>
+            <p style="font-size:12px; color:var(--text-muted); margin:4px 0 10px">
+                اعرض الكميات الفعلية لكل صنف في كل مخزن ثم صدّر التقرير كملف PDF.
+            </p>
+
+            <div class="form-row" style="display:flex; gap:10px; align-items:end; flex-wrap:wrap">
+                <button class="btn btn-primary" disabled="@inventoryBusy" @onclick="LoadInventory">عرض الجرد</button>
+                <button class="btn btn-outline" disabled="@(inventory == null || pdfBusy)" @onclick="ExportInventoryPdf">تصدير PDF</button>
+                @if (inventoryMsg != null)
+                {
+                    <span class="form-msg @(inventoryError ? "text-danger" : "text-ok")">@inventoryMsg</span>
+                }
+            </div>
+
+            @if (inventory != null)
+            {
+                <div style="overflow-x:auto; margin-top:12px">
+                    <table class="table table-hover">
+                        <thead>
+                            <tr>
+                                <th>كود</th>
+                                <th>الصنف</th>
+                                <th>الوحدة</th>
+                                @foreach (var warehouse in inventory.Warehouses)
+                                {
+                                    <th>@warehouse.Name</th>
+                                }
+                                <th>إجمالي الكمية</th>
+                                <th>إجمالي المتاح</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @if (inventory.Items.Count == 0)
+                            {
+                                <tr>
+                                    <td colspan="@(inventory.Warehouses.Count + 5)" class="text-center" style="padding:28px">
+                                        لا توجد أصناف مسجّلة.
+                                    </td>
+                                </tr>
+                            }
+                            else
+                            {
+                                @foreach (var item in inventory.Items)
+                                {
+                                    <tr>
+                                        <td>@item.Code</td>
+                                        <td>@item.Name</td>
+                                        <td>@item.UnitName</td>
+                                        @foreach (var warehouse in inventory.Warehouses)
+                                        {
+                                            <td class="num">@Qty(item, warehouse.WarehouseId)</td>
+                                        }
+                                        <td class="num fw-700">@item.TotalQuantity.ToString("N0")</td>
+                                        <td class="num">@item.TotalAvailable.ToString("N0")</td>
+                                    </tr>
+                                }
+                            }
+                        </tbody>
+                        <tfoot>
+                            <tr>
+                                <td colspan="3"><strong>إجمالي المخازن</strong></td>
+                                @foreach (var warehouse in inventory.Warehouses)
+                                {
+                                    <td class="num fw-700">@warehouse.TotalQuantity.ToString("N0")</td>
+                                }
+                                <td class="num fw-700">@inventory.Items.Sum(i => i.TotalQuantity).ToString("N0")</td>
+                                <td class="num fw-700">@inventory.Items.Sum(i => i.TotalAvailable).ToString("N0")</td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private DashboardDto? data;
+    private bool loading = true;
+    private string? error;
+
+    private DateTime? dueFrom = DateTime.Today;
+    private DateTime? dueTo = DateTime.Today.AddDays(30);
+    private InstallmentDueReportDto? dueReport;
+    private bool dueBusy;
+    private string? dueMsg;
+    private bool dueError;
+
+    private InventoryByWarehouseDto? inventory;
+    private bool inventoryBusy;
+    private string? inventoryMsg;
+    private bool inventoryError;
+    private bool pdfBusy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var result = await Mediator.Send(new GetDashboardQuery());
+        if (result.IsSuccess)
+        {
+            data = result.Value;
+        }
+        else
+        {
+            error = result.Error;
+        }
+        loading = false;
+    }
+
+    private async Task LoadDueReport()
+    {
+        dueBusy = true;
+        dueMsg = null;
+        dueReport = null;
+
+        if (!dueFrom.HasValue || !dueTo.HasValue)
+        {
+            dueError = true;
+            dueMsg = "حدد تاريخين صحيحين (من وإلى).";
+            dueBusy = false;
+            return;
+        }
+
+        var result = await Mediator.Send(new GetInstallmentDueReportQuery(dueFrom.Value, dueTo.Value));
+        if (result.IsSuccess)
+        {
+            dueReport = result.Value;
+            dueError = false;
+            dueMsg = $"النتيجة: {dueReport.Count} قسط مستحق بإجمالي {dueReport.TotalDue.ToString("N2")} ج.م.";
+        }
+        else
+        {
+            dueError = true;
+            dueMsg = result.Error;
+        }
+
+        dueBusy = false;
+    }
+
+    private async Task LoadInventory()
+    {
+        inventoryBusy = true;
+        inventoryMsg = null;
+        inventory = null;
+
+        var result = await Mediator.Send(new GetInventoryByWarehouseQuery());
+        if (result.IsSuccess)
+        {
+            inventory = result.Value;
+            inventoryError = false;
+            inventoryMsg = $"تم تحميل الجرد — {inventory.Items.Count} صنف في {inventory.Warehouses.Count} مخزن.";
+        }
+        else
+        {
+            inventoryError = true;
+            inventoryMsg = result.Error;
+        }
+
+        inventoryBusy = false;
+    }
+
+    private async Task ExportInventoryPdf()
+    {
+        if (inventory == null || pdfBusy)
+        {
+            return;
+        }
+
+        pdfBusy = true;
+        inventoryMsg = null;
+
+        try
+        {
+            var bytes = PdfExporter.BuildPdf(inventory);
+            var fileName = $"جرد-الأصناف-{DateTime.Now:yyyyMMdd-HHmm}.pdf";
+            var path = await PdfFileSaver.SaveAsync(fileName, bytes);
+            await PdfFileSaver.OpenAsync(path);
+            inventoryError = false;
+            inventoryMsg = $"تم إنشاء التقرير: {path}";
+        }
+        catch (Exception ex)
+        {
+            inventoryError = true;
+            inventoryMsg = $"تعذّر إنشاء ملف PDF: {ex.Message}";
+        }
+
+        pdfBusy = false;
+    }
+
+    private static string Qty(InventoryItemRowDto item, Guid warehouseId)
+    {
+        var stock = item.Stocks.FirstOrDefault(s => s.WarehouseId == warehouseId);
+        return (stock?.Quantity ?? 0m).ToString("N0");
+    }
+}

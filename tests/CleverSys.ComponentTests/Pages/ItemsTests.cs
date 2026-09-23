@@ -1,0 +1,149 @@
+using Bunit;
+using CleverSys.Application.Features.BaseData;
+using CleverSys.Application.Features.Items;
+using CleverSys.ComponentTests.Support;
+using CleverSys.Shared;
+using MediatR;
+using Moq;
+
+namespace CleverSys.ComponentTests.Pages;
+
+public class ItemsTests
+{
+    private static Mock<ISender> WithData(
+        Mock<ISender> sender,
+        IReadOnlyList<ItemListItemDto> items,
+        IReadOnlyList<CategoryCoverDto>? categories = null)
+    {
+        sender.Returns<ListCategoriesQuery, IReadOnlyList<CategoryCoverDto>>(
+            categories ?? new List<CategoryCoverDto>
+            {
+                TestData.CategoryCover("مواد غذائية", 2),
+                TestData.CategoryCover("منظفات", 1),
+            });
+        sender.Returns<ListItemsQuery, PagedResult<ItemListItemDto>>(TestData.PageOf(items));
+        return sender;
+    }
+
+    [Fact]
+    public void Items_InitialLoading_ShowsLoadingState()
+    {
+        var gate = new TaskCompletionSource<Result<PagedResult<ItemListItemDto>>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var (ctx, sender, _) = ComponentTestFactory.Create(
+            sender: s =>
+            {
+                s.Returns<ListCategoriesQuery, IReadOnlyList<CategoryCoverDto>>(new List<CategoryCoverDto>());
+                s.Setup(m => m.Send(It.IsAny<ListItemsQuery>(), It.IsAny<CancellationToken>())).Returns(gate.Task);
+            });
+        using var cut = ctx.Render<CleverSys.App.Components.Pages.Items>();
+
+        Assert.Contains("جارِ التحميل…", cut.Find(".empty-state").TextContent);
+
+        gate.SetResult(Result<PagedResult<ItemListItemDto>>.Success(TestData.PageOf(new List<ItemListItemDto>())));
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find(".item-grid")));
+    }
+
+    [Fact]
+    public void Items_LoadSuccess_RendersCategoryPanelAndItemCards()
+    {
+        var items = new List<ItemListItemDto>
+        {
+            TestData.ItemListItem(name: "شامبو", code: "1001"),
+            TestData.ItemListItem(name: "صابون", code: "1002", belowDangerLevel: true),
+        };
+        var (ctx, sender, _) = ComponentTestFactory.Create(sender: s => WithData(s, items));
+        using var cut = ctx.Render<CleverSys.App.Components.Pages.Items>();
+
+        Assert.Equal(2, cut.FindAll(".data-card").Count);
+        Assert.NotNull(cut.Find(".creator-card"));
+
+        var names = cut.FindAll(".card-name").Select(e => e.TextContent).ToList();
+        Assert.Equal(new[] { "شامبو", "صابون" }, names);
+        Assert.Equal(new[] { "1001", "1002" }, cut.FindAll(".card-code").Select(e => e.TextContent).ToArray());
+        Assert.Equal("20.00", cut.Find(".card-footer .price-badge").TextContent);
+
+        var warns = cut.FindAll(".stock-warn");
+        Assert.Single(warns);
+        Assert.Equal("منخفض", warns[0].TextContent);
+
+        Assert.Contains("2 عنصر", cut.Find(".work-count").TextContent);
+
+        var catButtons = cut.FindAll("button.cat-item");
+        Assert.Equal(3, catButtons.Count);
+        Assert.Contains("كل الأصناف", catButtons[0].TextContent);
+        Assert.Contains("مواد غذائية", catButtons[1].TextContent);
+        Assert.Contains("منظفات", catButtons[2].TextContent);
+    }
+
+    [Fact]
+    public void Items_EmptyItems_ShowsOnlyCreatorCard()
+    {
+        var (ctx, sender, _) = ComponentTestFactory.Create(sender: s => WithData(s, new List<ItemListItemDto>()));
+        using var cut = ctx.Render<CleverSys.App.Components.Pages.Items>();
+
+        Assert.Equal(0, cut.FindAll(".data-card").Count);
+        Assert.NotNull(cut.Find(".creator-card"));
+        Assert.Contains("0 عنصر", cut.Find(".work-count").TextContent);
+    }
+
+    [Fact]
+    public void Items_SelectCategory_SendsCategoryIdAndMarksActive()
+    {
+        var cat = TestData.CategoryCover("مواد غذائية", 3);
+        var (ctx, sender, _) = ComponentTestFactory.Create(
+            sender: s => WithData(s, new List<ItemListItemDto> { TestData.ItemListItem() }, new List<CategoryCoverDto> { cat }));
+        using var cut = ctx.Render<CleverSys.App.Components.Pages.Items>();
+
+        cut.FindAll("button.cat-item")[1].Click();
+
+        sender.Verify(
+            m => m.Send(It.Is<ListItemsQuery>(q => q.CategoryId == cat.Id), It.IsAny<CancellationToken>()),
+            Times.Once);
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("button.cat-item.cat-active")));
+        Assert.Contains("مواد غذائية", cut.Find("button.cat-item.cat-active").TextContent);
+    }
+
+    [Fact]
+    public void Items_SearchEnter_SendsSearchTerm()
+    {
+        var (ctx, sender, _) = ComponentTestFactory.Create(sender: s => WithData(s, new List<ItemListItemDto> { TestData.ItemListItem() }));
+        using var cut = ctx.Render<CleverSys.App.Components.Pages.Items>();
+
+        cut.Find("input.toolbar-search-input").Input("شامبو");
+        cut.Find("input.toolbar-search-input")
+           .KeyUp(new Microsoft.AspNetCore.Components.Web.KeyboardEventArgs { Key = "Enter" });
+
+        sender.Verify(
+            m => m.Send(It.Is<ListItemsQuery>(q => q.Search == "شامبو"), It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public void Items_LoadFailure_ShowsErrorMessage()
+    {
+        var (ctx, sender, _) = ComponentTestFactory.Create(
+            sender: s =>
+            {
+                s.Returns<ListCategoriesQuery, IReadOnlyList<CategoryCoverDto>>(new List<CategoryCoverDto>());
+                s.Fails<ListItemsQuery, PagedResult<ItemListItemDto>>("فشل التحميل");
+            });
+        using var cut = ctx.Render<CleverSys.App.Components.Pages.Items>();
+
+        Assert.Contains("فشل التحميل", cut.Find(".inline-msg.error").TextContent);
+    }
+
+    [Fact]
+    public void Items_QueryThrows_ShowsGenericErrorMessage()
+    {
+        var (ctx, sender, _) = ComponentTestFactory.Create(
+            sender: s =>
+            {
+                s.Returns<ListCategoriesQuery, IReadOnlyList<CategoryCoverDto>>(new List<CategoryCoverDto>());
+                s.Setup(m => m.Send(It.IsAny<ListItemsQuery>(), It.IsAny<CancellationToken>()))
+                 .ThrowsAsync(new InvalidOperationException("db down"));
+            });
+        using var cut = ctx.Render<CleverSys.App.Components.Pages.Items>();
+
+        Assert.Contains("حدث خطأ أثناء التحميل: db down", cut.Find(".inline-msg.error").TextContent);
+    }
+}

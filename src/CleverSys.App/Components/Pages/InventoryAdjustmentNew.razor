@@ -1,0 +1,397 @@
+@page "/inventory/adjustments/new"
+@using MediatR
+@using CleverSys.Application.Abstractions
+@using CleverSys.Application.Features.InventoryAdjustments
+@using CleverSys.Application.Features.Lookups
+@using CleverSys.Application.Features.StockMovements
+@using CleverSys.Domain.Enums
+@using CleverSys.Shared
+@inject ISender Mediator
+@inject ICurrentUser CurrentUser
+@inject NavigationManager Nav
+
+<PageTitle>تسوية الجرد</PageTitle>
+
+<div class="content">
+    <div class="page-head">
+        <div>
+            <h1 class="page-title">تسوية الجرد</h1>
+            <p class="page-desc">صحّح رصيد المخزون عند الجرد الفعلي — فائض، نقص، أو شطب تالف — مع قيد محاسبي تلقائي.</p>
+        </div>
+        <a class="btn btn-outline" href="reports/stock-movements" style="font-size:13px; padding:8px 14px">سجل حركات المخزون ←</a>
+    </div>
+
+    @if (loading)
+    {
+        <div class="table-wrap">
+            <div class="empty-card"><span>جارِ التحميل…</span></div>
+        </div>
+    }
+    else
+    {
+        <div class="pos-shell">
+            <section class="pos-products">
+                <div class="pos-bar">
+                    <div class="toolbar-search" style="position:relative; flex:1; min-width:260px">
+                        <span class="icon-embed">⌕</span>
+                        <input class="toolbar-search-input" placeholder="ابحث بالاسم أو الكود…" value="@search"
+                               @oninput="(e) => search = e.Value?.ToString()"
+                               @onkeyup="SearchKey" />
+                    </div>
+                    <span class="badge-info">@FilteredProducts.Count صنف</span>
+                </div>
+
+                @if (catalogError != null)
+                {
+                    <div class="alert-error">@catalogError</div>
+                }
+                else if (!FilteredProducts.Any())
+                {
+                    <div class="empty-card"><span>اختر المخزن لعرض أصنافه المسجّلة فيه.</span></div>
+                }
+                else
+                {
+                    <div class="pos-grid">
+                        @foreach (var item in FilteredProducts)
+                        {
+                            <button class="pos-card" @onclick="() => AddToTicket(item)">
+                                <span class="pos-card-name">@item.Name</span>
+                                <span class="pos-card-code">@item.Code</span>
+                                <span class="pos-card-price" style="font-size:11px; color:var(--text-muted)">متاح @item.AvailableQuantity.ToString("N0")</span>
+                                <span class="pos-card-price">تكلفة @item.PurchaseCost.ToString("N2") ج.م.</span>
+                                @if (item.IsLow)
+                                {
+                                    <span class="badge danger">منخفض</span>
+                                }
+                            </button>
+                        }
+                    </div>
+                }
+            </section>
+
+            <aside class="pos-ticket">
+                <div class="ticket-head">تسوية الجرد</div>
+
+                <div class="ticket-settings">
+                    <label class="field">نوع التسوية
+                        <select class="form-control" @bind="adjustmentType">
+                            <option value="@StockMovementType.PositiveAdjustment">زيادة (فائض جرد)</option>
+                            <option value="@StockMovementType.NegativeAdjustment">نقص (خسارة جرد)</option>
+                            <option value="@StockMovementType.Wastage">بضاعة تالفة / هدر</option>
+                        </select>
+                    </label>
+                    <label class="field">المخزن
+                        <select class="form-control" value="@warehouseId" @onchange="OnWarehouseChanged">
+                            <option value="">— اختر —</option>
+                            @foreach (var w in warehouses)
+                            {
+                                <option value="@w.Id">@w.Name</option>
+                            }
+                        </select>
+                    </label>
+                    <label class="field">تاريخ التسوية
+                        <input class="form-control" type="date" @bind="adjustmentDate" />
+                    </label>
+                    <label class="field">ملاحظات
+                        <input class="form-control" placeholder="اختياري (سبب التسوية…)" @bind="notes" @bind:event="oninput" />
+                    </label>
+                </div>
+
+                @if (IsNegativeType)
+                {
+                    <p style="font-size:12px; color:var(--text-muted); margin:4px 0 8px; padding:0 14px">
+                        لن يُرحَّل إنقاص يتجاوز الكمية المتاحة لأي صنف.
+                    </p>
+                }
+
+                <div class="ticket-lines">
+                    @foreach (var line in lines)
+                    {
+                        <div class="ticket-line">
+                            <div class="tl-top">
+                                <span class="tl-name">@line.ItemName</span>
+                                <button class="tl-remove" @onclick="() => RemoveLine(line)">×</button>
+                            </div>
+                            <div class="tl-body">
+                                <span class="tl-unit" style="font-size:11px; color:var(--text-muted); min-width:52px">متاح: @line.Available.ToString("N0")</span>
+                                <div class="tl-qty">
+                                    <button class="qty-btn" @onclick="() => StepQty(line, -1)">−</button>
+                                    <input class="form-control qty-input" type="number" step="any" min="0" @bind="line.Qty" @bind:event="oninput" />
+                                    <button class="qty-btn" @onclick="() => StepQty(line, 1)">+</button>
+                                </div>
+                                <span class="tl-price" style="font-size:12px">@line.UnitCost.ToString("N2") ج.م.</span>
+                            </div>
+                            <div class="tl-total">@((line.Qty * line.UnitCost).ToString("N2")) ج.م.</div>
+                        </div>
+                    }
+                    @if (!lines.Any())
+                    {
+                        <div class="ticket-empty">لا توجد أصناف بعد — اضغط صنفًا من اليسار.</div>
+                    }
+                </div>
+
+                <div class="ticket-totals">
+                    <div class="tt-row"><span>قيمة التسوية</span><span class="num">@LineTotal.ToString("N2") ج.م.</span></div>
+                </div>
+
+                <button class="btn btn-sale btn-block" disabled="@(busy || !lines.Any())" @onclick="SaveAdjustment">
+                    @(busy ? "جارٍ الحفظ…" : "ترحيل التسوية ✓")
+                </button>
+                @if (saveError != null)
+                {
+                    <div class="alert-error" style="margin-top:10px">@saveError</div>
+                }
+                @if (successMsg != null)
+                {
+                    <div class="form-msg text-ok" style="margin-top:10px">@successMsg</div>
+                }
+            </aside>
+        </div>
+
+        <div class="app-card" style="margin-top:14px">
+            <div class="section-title">آخر تسويات الجرد</div>
+            <table class="table table-hover">
+                <thead>
+                    <tr>
+                        <th>الرقم</th>
+                        <th>التاريخ</th>
+                        <th>النوع</th>
+                        <th>المخزن</th>
+                        <th>الأصناف</th>
+                        <th>القيمة</th>
+                        <th>الملاحظات</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (!adjustmentLog.Any())
+                    {
+                        <tr>
+                            <td colspan="7" class="text-center" style="padding:28px">لا توجد تسويات بعد.</td>
+                        </tr>
+                    }
+                    else
+                    {
+                        @foreach (var a in adjustmentLog)
+                        {
+                            <tr>
+                                <td class="fw-700">@a.Number</td>
+                                <td>@a.AdjustmentDate.ToString("dd/MM/yyyy")</td>
+                                <td><span class="badge @TypeBadge(a.AdjustmentType)">@a.TypeName</span></td>
+                                <td>@a.WarehouseName</td>
+                                <td>@a.ItemCount</td>
+                                <td class="num fw-700">@a.TotalValue.ToString("N2") ج.م.</td>
+                                <td>@(a.Notes ?? "—")</td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@code {
+    private class AdjustmentLine
+    {
+        public Guid ItemId;
+        public string ItemName = string.Empty;
+        public decimal Qty = 1m;
+        public decimal UnitCost;
+        public decimal Available;
+    }
+
+    private bool loading = true;
+    private string search = string.Empty;
+    private string catalogError;
+    private List<AdjustmentCatalogItemDto> catalog = new();
+    private List<AdjustmentLine> lines = new();
+    private List<InventoryAdjustmentListItemDto> adjustmentLog = new();
+
+    private readonly List<LookupOptionDto> warehouses = new();
+
+    private string warehouseId = string.Empty;
+    private StockMovementType adjustmentType = StockMovementType.PositiveAdjustment;
+    private DateTime adjustmentDate = DateTime.Today;
+    private string notes = string.Empty;
+    private bool busy;
+    private string? saveError;
+    private string? successMsg;
+
+    private bool IsNegativeType =>
+        adjustmentType is StockMovementType.NegativeAdjustment or StockMovementType.Wastage;
+
+    private List<AdjustmentCatalogItemDto> FilteredProducts =>
+        string.IsNullOrWhiteSpace(search)
+            ? catalog
+            : catalog.Where(c => c.Name.Contains(search.Trim(), StringComparison.OrdinalIgnoreCase)
+                              || c.Code.Contains(search.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+
+    private decimal LineTotal => lines.Where(l => l.Qty > 0).Sum(l => l.Qty * l.UnitCost);
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var lookups = await Mediator.Send(new GetLookupsQuery());
+            if (lookups.IsSuccess)
+            {
+                warehouses.AddRange(lookups.Value.Warehouses);
+                if (warehouses.Count == 1)
+                {
+                    warehouseId = warehouses[0].Id.ToString();
+                }
+            }
+
+            await LoadLog();
+            if (!string.IsNullOrWhiteSpace(warehouseId))
+            {
+                await LoadCatalog();
+            }
+
+            loading = false;
+        }
+catch (Exception ex)
+        {
+            catalogError = ex.Message;
+            loading = false;
+        }
+    }
+
+    private async Task SearchKey(Microsoft.AspNetCore.Components.Web.KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && string.IsNullOrWhiteSpace(warehouseId) == false)
+        {
+            await LoadCatalog();
+        }
+    }
+
+    private async Task OnWarehouseChanged(Microsoft.AspNetCore.Components.ChangeEventArgs e)
+    {
+        warehouseId = e.Value?.ToString() ?? string.Empty;
+        lines.Clear();
+        successMsg = null;
+        saveError = null;
+        await LoadCatalog();
+    }
+
+    private async Task LoadCatalog()
+    {
+        catalogError = null;
+        if (string.IsNullOrWhiteSpace(warehouseId))
+        {
+            catalog = new();
+            return;
+        }
+
+        var res = await Mediator.Send(new GetAdjustmentCatalogQuery(Guid.Parse(warehouseId)));
+        if (res.IsSuccess)
+        {
+            catalog = res.Value;
+        }
+        else
+        {
+            catalog = new();
+            catalogError = res.Error;
+        }
+    }
+
+    private async Task LoadLog()
+    {
+        var res = await Mediator.Send(new ListInventoryAdjustmentsQuery());
+        adjustmentLog = res.IsSuccess ? res.Value : new();
+    }
+
+    private void AddToTicket(AdjustmentCatalogItemDto item)
+    {
+        saveError = null;
+        successMsg = null;
+        var existing = lines.FirstOrDefault(l => l.ItemId == item.ItemId);
+        if (existing != null)
+        {
+            existing.Qty += 1;
+            return;
+        }
+
+        lines.Add(new AdjustmentLine
+        {
+            ItemId = item.ItemId,
+            ItemName = item.Name,
+            UnitCost = item.PurchaseCost,
+            Available = item.AvailableQuantity,
+        });
+    }
+
+    private void StepQty(AdjustmentLine line, int delta)
+    {
+        var next = line.Qty + delta;
+        if (next >= 0)
+        {
+            line.Qty = next;
+        }
+    }
+
+    private void RemoveLine(AdjustmentLine line) => lines.Remove(line);
+
+    private async Task SaveAdjustment()
+    {
+        saveError = null;
+        successMsg = null;
+
+        if (string.IsNullOrWhiteSpace(warehouseId))
+        {
+            saveError = "اختر المخزن أولاً.";
+            return;
+        }
+
+        var requestedLines = lines.Where(l => l.Qty > 0).ToList();
+        if (requestedLines.Count == 0)
+        {
+            saveError = "حدد كمية أكبر من صفر لصنف واحد على الأقل.";
+            return;
+        }
+
+        if (IsNegativeType && requestedLines.Any(l => l.Qty > l.Available))
+        {
+            saveError = "إحدى الكميات تتجاوز المتاح في المخزن لعنصر منها — راجع الأسطر.";
+            return;
+        }
+
+        busy = true;
+        try
+        {
+            var request = new CreateInventoryAdjustmentCommand(
+                Guid.Parse(warehouseId),
+                adjustmentDate,
+                adjustmentType,
+                string.IsNullOrWhiteSpace(notes) ? null : notes.Trim(),
+                requestedLines
+                    .Select(l => new InventoryAdjustmentLineRequest(l.ItemId, l.Qty))
+                    .ToList());
+
+            var result = await Mediator.Send(request);
+            if (result.IsSuccess)
+            {
+                successMsg = $"تم ترحيل التسوية {result.Value.Number} — قيد محاسبي مرتبط (JE).";
+                lines.Clear();
+                catalogError = null;
+                await LoadCatalog();
+                await LoadLog();
+            }
+            else
+            {
+                saveError = result.Error;
+            }
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private static string TypeBadge(StockMovementType type) => type switch
+    {
+        StockMovementType.PositiveAdjustment => "ok",
+        StockMovementType.Wastage => "danger",
+        _ => "warn",
+    };
+}

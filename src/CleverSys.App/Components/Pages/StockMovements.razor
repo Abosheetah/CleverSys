@@ -1,0 +1,199 @@
+@page "/reports/stock-movements"
+@using MediatR
+@using CleverSys.Application.Features.InventoryAdjustments
+@using CleverSys.Application.Features.Lookups
+@using CleverSys.Application.Features.StockMovements
+@using CleverSys.Domain.Enums
+@using CleverSys.Shared
+@inject ISender Mediator
+
+<PageTitle>سجل حركات المخزون</PageTitle>
+
+<div class="content">
+    <div class="page-head">
+        <div>
+            <h1 class="page-title">سجل حركات المخزون</h1>
+            <p class="page-desc">سجل زمني لكل دخول وخروج للأصناف عبر المخازن — مرجع تدقيق كامل.</p>
+        </div>
+        <a class="btn btn-outline" href="inventory/adjustments/new" style="font-size:13px; padding:8px 14px">تسوية الجرد ←</a>
+        <a class="btn btn-outline" href="reports" style="font-size:13px; padding:8px 14px">التقارير ←</a>
+    </div>
+
+    @if (loading)
+    {
+        <div class="table-wrap">
+            <div class="empty-card"><span>جارِ التحميل…</span></div>
+        </div>
+    }
+    else
+    {
+        <div class="app-card">
+            <div class="section-title">التصفية</div>
+            <div class="form-row" style="display:flex; gap:10px; align-items:end; flex-wrap:wrap">
+                <label class="field">المخزن
+                    <select class="form-control" @bind="warehouseId">
+                        <option value="">كل المخازن</option>
+                        @foreach (var w in warehouses)
+                        {
+                            <option value="@w.Id">@w.Name</option>
+                        }
+                    </select>
+                </label>
+                <label class="field">نوع الحركة
+                    <select class="form-control" @bind="movementTypeValue">
+                        <option value="">كل الأنواع</option>
+                        @foreach (var t in Enum.GetValues<StockMovementType>())
+                        {
+                            <option value="@t">@StockMovementTypeNames.Name(t)</option>
+                        }
+                    </select>
+                </label>
+                <label class="field">الصنف (اسم/كود)
+                    <input class="form-control" placeholder="اختياري" @bind="itemKeyword" @bind:event="oninput" />
+                </label>
+                <label class="field">رقم المستند
+                    <input class="form-control" placeholder="S-00001, P-00003…" @bind="reference" @bind:event="oninput" />
+                </label>
+                <label class="field">من تاريخ
+                    <input class="form-control" type="date" @bind="dateFrom" />
+                </label>
+                <label class="field">إلى تاريخ
+                    <input class="form-control" type="date" @bind="dateTo" />
+                </label>
+                <button class="btn btn-primary" disabled="@busy" @onclick="LoadMovements">عرض</button>
+                @if (errorMsg != null)
+                {
+                    <span class="form-msg text-danger">@errorMsg</span>
+                }
+            </div>
+        </div>
+
+        <div class="app-card" style="margin-top:8px">
+            <div class="section-title">الحركات</div>
+            <div style="overflow-x:auto">
+                <table class="table table-hover">
+                    <thead>
+                        <tr>
+                            <th>التاريخ</th>
+                            <th>الصنف</th>
+                            <th>المخزن</th>
+                            <th>النوع</th>
+                            <th>دخول</th>
+                            <th>خروج</th>
+                            <th>رقم المستند</th>
+                            <th>ملاحظات</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (!result.Rows.Any())
+                        {
+                            <tr>
+                                <td colspan="8" class="text-center" style="padding:28px">
+                                    لا توجد حركات مطابقة لهذه التصفية.
+                                </td>
+                            </tr>
+                        }
+                        else
+                        {
+                            @foreach (var m in result.Rows)
+                            {
+                                <tr>
+                                    <td>@m.OccurredAt.ToString("dd/MM/yyyy HH:mm")</td>
+                                    <td>
+                                        <span class="fw-700">@m.ItemName</span>
+                                        <span class="badge-muted">@m.ItemCode</span>
+                                    </td>
+                                    <td>@m.WarehouseName</td>
+                                    <td><span class="badge @BadgeClass(m)">@m.TypeName</span></td>
+                                    <td class="num" style="color:var(--ok)">@(m.QuantityDelta > 0 ? m.QuantityDelta.ToString("N0") : "—")</td>
+                                    <td class="num text-danger">@(m.QuantityDelta < 0 ? (-m.QuantityDelta).ToString("N0") : "—")</td>
+                                    <td>@(m.Reference ?? "—")</td>
+                                    <td>@(m.Notes ?? "—")</td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                    <tfoot>
+                        <tr>
+                            <td colspan="4"><strong>الإجمالي (لكل النتائج، آخر 500)</strong></td>
+                            <td class="num fw-700" style="color:var(--ok)">@result.InTotal.ToString("N0")</td>
+                            <td class="num fw-700 text-danger">@result.OutTotal.ToString("N0")</td>
+                            <td class="num fw-700">الصافي @result.NetDelta.ToString("N0")</td>
+                            <td></td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private bool loading = true;
+    private bool busy;
+    private string? errorMsg;
+
+    private readonly List<LookupOptionDto> warehouses = new();
+
+    private string warehouseId = string.Empty;
+    private string movementTypeValue = string.Empty;
+    private string itemKeyword = string.Empty;
+    private string reference = string.Empty;
+    private DateOnly? dateFrom;
+    private DateOnly? dateTo;
+
+    private StockMovementsResult result = new(new(), 0m, 0m, 0m);
+
+    protected override async Task OnInitializedAsync()
+    {
+        var lookups = await Mediator.Send(new GetLookupsQuery());
+        if (lookups.IsSuccess)
+        {
+            warehouses.AddRange(lookups.Value.Warehouses);
+        }
+
+        await LoadMovements();
+        loading = false;
+    }
+
+    private async Task LoadMovements()
+    {
+        busy = true;
+        errorMsg = null;
+        try
+        {
+            var query = new ListStockMovementsQuery(
+                Guid.TryParse(warehouseId, out var wid) ? wid : null,
+                null,
+                string.IsNullOrWhiteSpace(itemKeyword) ? null : itemKeyword.Trim(),
+                Enum.TryParse<StockMovementType>(movementTypeValue, out var type) ? type : null,
+                ParseDate(dateFrom),
+                ParseDate(dateTo),
+                string.IsNullOrWhiteSpace(reference) ? null : reference.Trim());
+
+            var res = await Mediator.Send(query);
+            if (res.IsSuccess)
+            {
+                result = res.Value;
+            }
+            else
+            {
+                errorMsg = res.Error;
+            }
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private static DateTime? ParseDate(DateOnly? value)
+        => value.HasValue ? value.Value.ToDateTime(TimeOnly.MinValue) : null;
+
+    private static string BadgeClass(StockMovementRowDto m) => m.QuantityDelta switch
+    {
+        > 0 => "ok",
+        < 0 => "danger",
+        _ => "warn",
+    };
+}

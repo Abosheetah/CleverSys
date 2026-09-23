@@ -1,0 +1,681 @@
+@page "/settings/profile"
+@using CleverSys.Application.Features.CompanyProfile
+@using CleverSys.Domain.Enums
+@using CleverSys.Shared
+@using MediatR
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.JSInterop
+@inject ISender Sender
+@inject IJSRuntime Js
+
+<PageTitle>بيانات الشركة</PageTitle>
+
+<div class="content">
+    <div class="page-head">
+        <div>
+            <h1 class="page-title">بيانات الشركة</h1>
+            <p class="page-desc">البيانات والترويسات والشعارات وإعدادات طباعة الإيصالات وفروع المنشأة.</p>
+        </div>
+        <a class="btn btn-outline" href="settings" style="font-size:13px; padding:8px 14px">← بيانات أساسية</a>
+    </div>
+
+    @if (loadError != null)
+    {
+        <div class="alert-error">@loadError</div>
+    }
+    else if (loading)
+    {
+        <div class="table-wrap">
+            <div class="empty-card"><span>جارِ التحميل…</span></div>
+        </div>
+    }
+    else
+    {
+        <div class="form-row-card">
+            <div class="row-head">
+                <div>
+                    <h2 class="row-title">البيانات الأساسية</h2>
+                    <p class="row-desc">أسماء الشركة باللغات + بيانات التسجيل الضريبي والفواتير الإلكترونية.</p>
+                </div>
+            </div>
+
+            <div class="form-grid form-grid-3">
+                <label class="field">اللغة الأساسية
+                    <select class="form-control" @bind="@primaryLanguage">
+                        <option value="ar">العربية</option>
+                        <option value="en">English</option>
+                        <option value="fr">Français</option>
+                        <option value="tr">Türkçe</option>
+                    </select>
+                </label>
+                <label class="field">الرقم الضريبي
+                    <input class="form-control" @bind="@taxReg" @bind:event="oninput" />
+                </label>
+                <label class="field">السجل التجاري (اختياري)
+                    <input class="form-control" @bind="@comReg" @bind:event="oninput" />
+                </label>
+            </div>
+
+            <div class="form-grid form-grid-3">
+                <label class="field">تاريخ اعتماد مصلحة الضرائب (اختياري)
+                    <input class="form-control" type="date" @bind="@taxIssueDate" />
+                </label>
+                <label class="field form-check" style="margin-top:auto">
+                    <input type="checkbox" @bind="@eInvoicing" /> تفعيل الفواتير الإلكترونية
+                </label>
+                <label class="field">كود الفاتورة الإلكترونية الداخلي (اختياري)
+                    <input class="form-control" @bind="@internalCode" @bind:event="oninput" />
+                </label>
+            </div>
+
+            <div class="form-section-title">أسماء الشركة</div>
+            @foreach (var row in names)
+            {
+                <div class="form-grid form-grid-3" style="margin-top:8px">
+                    <select class="form-control" @bind="@row.Language">
+                        @foreach (var lang in Languages)
+                        {
+                            <option value="@lang">@LanguageLabel(lang)</option>
+                        }
+                    </select>
+                    <input class="form-control" placeholder="اسم الشركة" @bind="@row.Text" @bind:event="oninput" />
+                    <button class="btn btn-ghost" @onclick="() => RemoveRow(names, row)">حذف</button>
+                </div>
+            }
+            <div class="form-actions">
+                <button class="btn btn-outline" @onclick="() => AddRow(names)">+ إضافة لغة</button>
+            </div>
+
+            <div class="form-section-title">التذييلات القانونية</div>
+            @foreach (var row in footers)
+            {
+                <div class="form-grid form-grid-3" style="margin-top:8px">
+                    <select class="form-control" @bind="@row.Language">
+                        @foreach (var lang in Languages)
+                        {
+                            <option value="@lang">@LanguageLabel(lang)</option>
+                        }
+                    </select>
+                    <input class="form-control" placeholder="التذييل القانوني" @bind="@row.Text" @bind:event="oninput" />
+                    <button class="btn btn-ghost" @onclick="() => RemoveRow(footers, row)">حذف</button>
+                </div>
+            }
+            <div class="form-actions">
+                <button class="btn btn-outline" @onclick="() => AddRow(footers)">+ إضافة تذييل</button>
+            </div>
+
+            <div class="form-section-title">سياسة الاستبدال والاسترجاع</div>
+            @foreach (var row in returns)
+            {
+                <div class="form-grid form-grid-3" style="margin-top:8px">
+                    <select class="form-control" @bind="@row.Language">
+                        @foreach (var lang in Languages)
+                        {
+                            <option value="@lang">@LanguageLabel(lang)</option>
+                        }
+                    </select>
+                    <input class="form-control" placeholder="سياسة الاستبدال" @bind="@row.Text" @bind:event="oninput" />
+                    <button class="btn btn-ghost" @onclick="() => RemoveRow(returns, row)">حذف</button>
+                </div>
+            }
+            <div class="form-actions">
+                <button class="btn btn-outline" @onclick="() => AddRow(returns)">+ إضافة سياسة</button>
+            </div>
+        </div>
+
+        <div class="form-row-card">
+            <div class="row-head">
+                <div>
+                    <h2 class="row-title">التواصل والعنوان</h2>
+                    <p class="row-desc">بيانات تظهر على الفاتورة الضريبية — العنوان والهاتف.</p>
+                </div>
+            </div>
+
+            <div class="form-grid form-grid-3">
+                <label class="field">العنوان
+                    <input class="form-control" @bind="@contactAddress" @bind:event="oninput" />
+                </label>
+                <label class="field">المدينة
+                    <input class="form-control" @bind="@contactCity" @bind:event="oninput" />
+                </label>
+                <label class="field">الهاتف
+                    <input class="form-control" dir="ltr" @bind="@contactPhone" @bind:event="oninput" />
+                </label>
+            </div>
+            <div class="form-grid form-grid-3">
+                <label class="field">المحمول
+                    <input class="form-control" dir="ltr" @bind="@contactMobile" @bind:event="oninput" />
+                </label>
+            </div>
+
+            <div class="form-section-title">العنوان الكامل (الفاتورة الضريبية)</div>
+            <div class="form-grid form-grid-3">
+                <label class="field">الشارع
+                    <input class="form-control" @bind="@addrLine1" @bind:event="oninput" />
+                </label>
+                <label class="field">مبنى/حي (اختياري)
+                    <input class="form-control" @bind="@addrLine2" @bind:event="oninput" />
+                </label>
+                <label class="field">المدينة
+                    <input class="form-control" @bind="@addrCity" @bind:event="oninput" />
+                </label>
+            </div>
+            <div class="form-grid form-grid-3">
+                <label class="field">المحافظة (اختياري)
+                    <input class="form-control" @bind="@addrGovernorate" @bind:event="oninput" />
+                </label>
+                <label class="field">الرمز البريدي (اختياري)
+                    <input class="form-control" dir="ltr" @bind="@addrPostal" @bind:event="oninput" />
+                </label>
+                <label class="field">الدولة
+                    <input class="form-control" @bind="@addrCountry" @bind:event="oninput" />
+                </label>
+            </div>
+        </div>
+
+        <div class="form-row-card">
+            <div class="row-head">
+                <div>
+                    <h2 class="row-title">الشعارات</h2>
+                    <p class="row-desc">شعار قياسي للتقارير وA4 + شعار حراري عالي التباين للإيصالات. بحد أقصى 1 ميجابايت.</p>
+                </div>
+            </div>
+
+            <div class="form-grid form-grid-2">
+                <div>
+                    <div class="form-section-title">الشعار القياسي</div>
+                    <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap">
+                        <InputFile OnChange="@(e => OnLogoAsync(e, isThermal: false))" />
+                        @if (standardLogoPreview != null)
+                        {
+                            <img src="@standardLogoPreview" style="max-height:64px; max-width:140px" alt="الشعار القياسي" />
+                        }
+                    </div>
+                </div>
+                <div>
+                    <div class="form-section-title">الشعار الحراري (الأبيض والأسود)</div>
+                    <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap">
+                        <InputFile OnChange="@(e => OnLogoAsync(e, isThermal: true))" />
+                        @if (thermalLogoPreview != null)
+                        {
+                            <img src="@thermalLogoPreview" style="max-height:64px; max-width:140px" alt="الشعار الحراري" />
+                        }
+                    </div>
+                </div>
+            </div>
+            @if (logoError != null)
+            {
+                <div class="form-msg text-danger" style="margin-top:8px">@logoError</div>
+            }
+        </div>
+
+        <div class="form-row-card">
+            <div class="row-head">
+                <div>
+                    <h2 class="row-title">افتراضيات الطباعة</h2>
+                    <p class="row-desc">السلوك الافتراضي لطباعة الإيصالات عند إتمام عملية بيع.</p>
+                </div>
+            </div>
+
+            <div class="form-grid form-grid-3">
+                <label class="field">سلوك الطباعة
+                    <select class="form-control" @bind="@printTrigger">
+                        <option value="@PrintTrigger.PromptBeforePrint">اسألني قبل الطباعة</option>
+                        <option value="@PrintTrigger.AutoPrint">اطبع تلقائياً</option>
+                        <option value="@PrintTrigger.ManualOnly">طباعة يدوية فقط</option>
+                    </select>
+                </label>
+                <label class="field">نوع القالب الافتراضي
+                    <select class="form-control" @bind="@templateType">
+                        <option value="@ReceiptTemplateType.Thermal58">حراري 58 مم</option>
+                        <option value="@ReceiptTemplateType.Thermal80">حراري 80 مم</option>
+                        <option value="@ReceiptTemplateType.A4TaxInvoice">فاتورة ضريبية A4</option>
+                        <option value="@ReceiptTemplateType.A4Simplified">فاتورة مبسطة A4</option>
+                    </select>
+                </label>
+                <label class="field">عدد النسخ الافتراضي
+                    <input class="form-control" type="number" min="1" max="5" @bind="@copies" />
+                </label>
+            </div>
+
+            <div class="form-actions">
+                <button class="btn btn-primary" disabled="@busy" @onclick="SaveProfile">
+                    @(busy ? "جارٍ الحفظ…" : "حفظ بيانات الشركة")
+                </button>
+                @if (msg != null)
+                {
+                    <span class="form-msg @(msgIsErr ? "text-danger" : "text-ok")">@msg</span>
+                }
+            </div>
+        </div>
+
+        <div class="form-row-card">
+            <div class="row-head">
+                <div>
+                    <h2 class="row-title">الفروع</h2>
+                    <p class="row-desc">فروع المنشأة وترويساتها المخصصة التي تظهر على الإيصال الحراري.</p>
+                </div>
+                <span class="badge-info">@branchEdits.Count فرع</span>
+            </div>
+
+            <div class="form-section-title">إضافة فرع جديد</div>
+            <div class="form-grid form-grid-3">
+                <label class="field">كود الفرع
+                    <input class="form-control" @bind="@newBranchCode" @bind:event="oninput" />
+                </label>
+                <label class="field">اسم الفرع
+                    <input class="form-control" @bind="@newBranchName" @bind:event="oninput" />
+                </label>
+                <label class="field">الرقم الضريبي (اختياري)
+                    <input class="form-control" @bind="@newBranchTax" @bind:event="oninput" />
+                </label>
+            </div>
+            <div class="form-actions">
+                <button class="btn btn-primary" disabled="@newBranchBusy" @onclick="AddBranch">
+                    @(newBranchBusy ? "…" : "+ إضافة الفرع")
+                </button>
+                @if (newBranchMsg != null)
+                {
+                    <span class="form-msg @(newBranchMsgIsErr ? "text-danger" : "text-ok")">@newBranchMsg</span>
+                }
+            </div>
+
+            @foreach (var edit in branchEdits)
+            {
+                <div class="ticket-line" style="border:1px solid #eee; border-radius:10px; padding:14px; margin-top:14px">
+                    <div class="tl-top">
+                        <span class="tl-name">@edit.Code — @edit.Name</span>
+                        <span class="badge-@(edit.IsActive ? "ok" : "muted")">@(edit.IsActive ? "نشط" : "غير نشط")</span>
+                    </div>
+                    <div class="form-grid form-grid-3" style="margin-top:10px">
+                        <label class="field">الاسم
+                            <input class="form-control" @bind="@edit.Name" @bind:event="oninput" />
+                        </label>
+                        <label class="field">الرقم الضريبي
+                            <input class="form-control" @bind="@edit.Tax" @bind:event="oninput" />
+                        </label>
+                        <label class="field">السجل التجاري
+                            <input class="form-control" @bind="@edit.Commercial" @bind:event="oninput" />
+                        </label>
+                    </div>
+                    <div class="form-grid form-grid-3">
+                        <label class="field">عنوان الفرع
+                            <input class="form-control" @bind="@edit.ContactAddress" @bind:event="oninput" />
+                        </label>
+                        <label class="field">التليفون
+                            <input class="form-control" dir="ltr" @bind="@edit.ContactPhone" @bind:event="oninput" />
+                        </label>
+                        <label class="field form-check" style="margin-top:auto">
+                            <input type="checkbox" @bind="@edit.IsActive" /> فرع نشط
+                        </label>
+                    </div>
+                    <div class="form-section-title">ترويسة مخصصة</div>
+                    @foreach (var row in edit.Headers)
+                    {
+                        <div class="form-grid form-grid-3" style="margin-top:8px">
+                            <select class="form-control" @bind="@row.Language">
+                                @foreach (var lang in Languages)
+                                {
+                                    <option value="@lang">@LanguageLabel(lang)</option>
+                                }
+                            </select>
+                            <input class="form-control" placeholder="ترويسة الفرع (أعلى الإيصال)" @bind="@row.Text" @bind:event="oninput" />
+                            <button class="btn btn-ghost" @onclick="() => RemoveRow(edit.Headers, row)">حذف</button>
+                        </div>
+                    }
+                    <div class="form-actions">
+                        <button class="btn btn-outline" @onclick="() => AddRow(edit.Headers)">+ ترويسة</button>
+                    </div>
+                    <div class="form-section-title">تذييل مخصص</div>
+                    @foreach (var row in edit.Footers)
+                    {
+                        <div class="form-grid form-grid-3" style="margin-top:8px">
+                            <select class="form-control" @bind="@row.Language">
+                                @foreach (var lang in Languages)
+                                {
+                                    <option value="@lang">@LanguageLabel(lang)</option>
+                                }
+                            </select>
+                            <input class="form-control" placeholder="تذييل الفرع (أسفل الإيصال)" @bind="@row.Text" @bind:event="oninput" />
+                            <button class="btn btn-ghost" @onclick="() => RemoveRow(edit.Footers, row)">حذف</button>
+                        </div>
+                    }
+                    <div class="form-actions">
+                        <button class="btn btn-outline" @onclick="() => AddRow(edit.Footers)">+ تذييل</button>
+                        <button class="btn btn-primary" disabled="@edit.Busy" @onclick="() => SaveBranch(edit)">
+                            @(edit.Busy ? "جارٍ الحفظ…" : "حفظ الفرع")
+                        </button>
+                        @if (edit.Msg != null)
+                        {
+                            <span class="form-msg @(edit.MsgIsErr ? "text-danger" : "text-ok")">@edit.Msg</span>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private CompanyProfileDto? profile;
+    private List<BranchDto> branches = new();
+    private readonly List<BranchEdit> branchEdits = new();
+    private bool loading = true;
+    private string? loadError;
+
+    private readonly List<TextRow> names = new();
+    private readonly List<TextRow> footers = new();
+    private readonly List<TextRow> returns = new();
+
+    private string primaryLanguage = "ar";
+    private string taxReg = string.Empty;
+    private string comReg = string.Empty;
+    private DateOnly? taxIssueDate;
+    private bool eInvoicing;
+    private string? internalCode;
+
+    private string contactAddress = string.Empty;
+    private string contactCity = string.Empty;
+    private string contactPhone = string.Empty;
+    private string contactMobile = string.Empty;
+
+    private string addrLine1 = string.Empty;
+    private string addrLine2 = string.Empty;
+    private string addrCity = string.Empty;
+    private string addrGovernorate = string.Empty;
+    private string addrPostal = string.Empty;
+    private string addrCountry = "مصر";
+
+    private PrintTrigger printTrigger = PrintTrigger.PromptBeforePrint;
+    private ReceiptTemplateType templateType = ReceiptTemplateType.Thermal58;
+    private int copies = 1;
+
+    private ImageAssetDto? standardLogo;
+    private string? standardLogoPreview;
+    private ImageAssetDto? thermalLogo;
+    private string? thermalLogoPreview;
+    private string? logoError;
+
+    private string newBranchCode = string.Empty;
+    private string newBranchName = string.Empty;
+    private string newBranchTax = string.Empty;
+    private bool newBranchBusy;
+    private string? newBranchMsg;
+    private bool newBranchMsgIsErr;
+
+    private bool busy;
+    private string? msg;
+    private bool msgIsErr;
+
+    private static readonly string[] Languages = ["ar", "en", "fr", "tr"];
+
+    private sealed class TextRow
+    {
+        public string Language { get; set; } = "ar";
+        public string Text { get; set; } = string.Empty;
+    }
+
+    private sealed class BranchEdit
+    {
+        public Guid Id { get; init; }
+        public string Code { get; init; } = string.Empty;
+        public string Name { get; set; } = string.Empty;
+        public string Tax { get; set; } = string.Empty;
+        public string Commercial { get; set; } = string.Empty;
+        public string ContactAddress { get; set; } = string.Empty;
+        public string ContactPhone { get; set; } = string.Empty;
+        public bool IsActive { get; set; } = true;
+        public List<TextRow> Headers { get; } = new();
+        public List<TextRow> Footers { get; } = new();
+        public bool Busy { get; set; }
+        public string? Msg { get; set; }
+        public bool MsgIsErr { get; set; }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var result = await Sender.Send(new GetCompanyProfileQuery());
+        if (!result.IsSuccess)
+        {
+            loadError = result.Error;
+            loading = false;
+            return;
+        }
+
+        profile = result.Value.Profile;
+        branches = result.Value.Branches.ToList();
+        ApplyProfile(profile);
+        branchEdits.AddRange(branches.Select(ToBranchEdit));
+        loading = false;
+    }
+
+    private void ApplyProfile(CompanyProfileDto p)
+    {
+        primaryLanguage = p.PrimaryLanguage;
+        taxReg = p.TaxRegistrationNumber;
+        comReg = p.CommercialRegistrationNo ?? string.Empty;
+        taxIssueDate = p.TaxAuthorityIssueDate;
+        eInvoicing = p.EInvoiceEnabled;
+        internalCode = p.EInvoiceInternalCode;
+
+        names.Clear();
+        footers.Clear();
+        returns.Clear();
+        names.AddRange(p.Names.Select(n => new TextRow { Language = n.Language, Text = n.Text }));
+        footers.AddRange(p.LegalFooters.Select(n => new TextRow { Language = n.Language, Text = n.Text }));
+        returns.AddRange(p.ReturnPolicies.Select(n => new TextRow { Language = n.Language, Text = n.Text }));
+        if (names.Count == 0)
+        {
+            names.Add(new TextRow());
+        }
+
+        contactAddress = p.Contact?.Address ?? string.Empty;
+        contactCity = p.Contact?.City ?? string.Empty;
+        contactPhone = p.Contact?.Phone ?? string.Empty;
+        contactMobile = p.Contact?.Mobile ?? string.Empty;
+
+        addrLine1 = p.Address?.Line1 ?? string.Empty;
+        addrLine2 = p.Address?.Line2 ?? string.Empty;
+        addrCity = p.Address?.City ?? string.Empty;
+        addrGovernorate = p.Address?.Governorate ?? string.Empty;
+        addrPostal = p.Address?.PostalCode ?? string.Empty;
+        addrCountry = p.Address?.Country ?? "مصر";
+
+        printTrigger = p.PrintDefaults.DefaultPrintTrigger;
+        templateType = p.PrintDefaults.DefaultTemplateType;
+        copies = p.PrintDefaults.DefaultCopies;
+
+        standardLogo = p.StandardLogo;
+        standardLogoPreview = DataUrl(p.StandardLogo);
+        thermalLogo = p.ThermalLogo;
+        thermalLogoPreview = DataUrl(p.ThermalLogo);
+    }
+
+    private static BranchEdit ToBranchEdit(BranchDto b)
+    {
+        var edit = new BranchEdit
+        {
+            Id = b.Id,
+            Code = b.Code,
+            Name = b.Name,
+            Tax = b.TaxRegistrationNumber ?? string.Empty,
+            Commercial = b.CommercialRegistrationNo ?? string.Empty,
+            ContactAddress = b.Contact?.Address ?? string.Empty,
+            ContactPhone = b.Contact?.Phone ?? string.Empty,
+            IsActive = b.IsActive,
+        };
+        edit.Headers.AddRange(b.HeaderOverrides.Select(h => new TextRow { Language = h.Language, Text = h.Text }));
+        edit.Footers.AddRange(b.FooterOverrides.Select(h => new TextRow { Language = h.Language, Text = h.Text }));
+        return edit;
+    }
+
+    private async Task SaveProfile()
+    {
+        busy = true;
+        msg = null;
+        try
+        {
+            var res = await Sender.Send(new UpdateCompanyProfileCommand(
+                PrimaryLanguage: primaryLanguage,
+                Names: names.Select(n => new LocalizedTextDto(n.Language, n.Text)).ToList(),
+                LegalFooters: footers.Select(n => new LocalizedTextDto(n.Language, n.Text)).ToList(),
+                ReturnPolicies: returns.Select(n => new LocalizedTextDto(n.Language, n.Text)).ToList(),
+                TaxRegistrationNumber: taxReg.Trim(),
+                CommercialRegistrationNo: string.IsNullOrWhiteSpace(comReg) ? null : comReg.Trim(),
+                TaxAuthorityIssueDate: taxIssueDate,
+                EInvoiceEnabled: eInvoicing,
+                EInvoiceInternalCode: string.IsNullOrWhiteSpace(internalCode) ? null : internalCode.Trim(),
+                Contact: new ContactInfoDto(Str(contactAddress), Str(contactCity), Str(contactPhone), Str(contactMobile)),
+                Address: new AddressDto(Str(addrLine1), Str(addrLine2), Str(addrCity), Str(addrGovernorate), Str(addrPostal), string.IsNullOrWhiteSpace(addrCountry) ? "مصر" : addrCountry.Trim()),
+                StandardLogo: standardLogo,
+                ThermalLogo: thermalLogo,
+                PrintDefaults: new PrintConfigurationDto(printTrigger, templateType, copies)));
+
+            msgIsErr = !res.IsSuccess;
+            msg = res.IsSuccess ? "تم حفظ بيانات الشركة." : res.Error;
+            if (res.IsSuccess)
+            {
+                var reload = await Sender.Send(new GetCompanyProfileQuery());
+                if (reload.IsSuccess)
+                {
+                    profile = reload.Value.Profile;
+                    branches = reload.Value.Branches.ToList();
+                }
+            }
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task AddBranch()
+    {
+        newBranchBusy = true;
+        newBranchMsg = null;
+        try
+        {
+            var res = await Sender.Send(new CreateBranchCommand(
+                Code: newBranchCode.Trim(),
+                Name: newBranchName.Trim(),
+                TaxRegistrationNumber: string.IsNullOrWhiteSpace(newBranchTax) ? null : newBranchTax.Trim(),
+                CommercialRegistrationNo: null,
+                Contact: null,
+                Address: null));
+
+            newBranchMsgIsErr = !res.IsSuccess;
+            newBranchMsg = res.IsSuccess ? "تم إضافة الفرع." : res.Error;
+            if (res.IsSuccess)
+            {
+                branchEdits.Add(ToBranchEdit(res.Value));
+                newBranchCode = string.Empty;
+                newBranchName = string.Empty;
+                newBranchTax = string.Empty;
+            }
+        }
+        finally
+        {
+            newBranchBusy = false;
+        }
+    }
+
+    private async Task SaveBranch(BranchEdit edit)
+    {
+        edit.Busy = true;
+        edit.Msg = null;
+        try
+        {
+            var res = await Sender.Send(new UpdateBranchCommand(
+                Id: edit.Id,
+                Name: edit.Name.Trim(),
+                TaxRegistrationNumber: string.IsNullOrWhiteSpace(edit.Tax) ? null : edit.Tax.Trim(),
+                CommercialRegistrationNo: string.IsNullOrWhiteSpace(edit.Commercial) ? null : edit.Commercial.Trim(),
+                Contact: new ContactInfoDto(Str(edit.ContactAddress), null, Str(edit.ContactPhone), null),
+                Address: null,
+                HeaderOverrides: edit.Headers.Select(h => new LocalizedTextDto(h.Language, h.Text)).ToList(),
+                FooterOverrides: edit.Footers.Select(h => new LocalizedTextDto(h.Language, h.Text)).ToList(),
+                IsActive: edit.IsActive));
+
+            edit.MsgIsErr = !res.IsSuccess;
+            edit.Msg = res.IsSuccess ? "تم حفظ الفرع." : res.Error;
+        }
+        finally
+        {
+            edit.Busy = false;
+        }
+    }
+
+    private async Task OnLogoAsync(InputFileChangeEventArgs e, bool isThermal)
+    {
+        logoError = null;
+        var file = e.File;
+        if (file is null)
+        {
+            return;
+        }
+
+        if (file.Size > 1_048_576)
+        {
+            logoError = "حجم الصورة يتجاوز الحد الأقصى (1 ميجابايت).";
+            return;
+        }
+
+        byte[] content;
+        await using (var stream = file.OpenReadStream(maxAllowedSize: 1_048_576))
+        {
+            using var ms = new MemoryStream();
+            await stream.CopyToAsync(ms);
+            content = ms.ToArray();
+        }
+
+        var dataUrl = $"data:{file.ContentType};base64,{Convert.ToBase64String(content)}";
+        var module = await Js.InvokeAsync<IJSObjectReference>("import", "./scripts/logo-upload.js");
+        var dimensions = await module.InvokeAsync<LogoDimensions>("cleverImageTools.measure", dataUrl);
+        await module.DisposeAsync();
+
+        if (dimensions.Width <= 0 || dimensions.Height <= 0)
+        {
+            logoError = "لم نتمكن من قراءة الصورة — اختر PNG أو JPEG صالحاً.";
+            return;
+        }
+
+        var dto = new ImageAssetDto(content, file.Name, file.ContentType, dimensions.Width, dimensions.Height, dimensions.HasAlpha);
+        if (isThermal)
+        {
+            thermalLogo = dto;
+            thermalLogoPreview = dataUrl;
+        }
+        else
+        {
+            standardLogo = dto;
+            standardLogoPreview = dataUrl;
+        }
+    }
+
+    private static string? DataUrl(ImageAssetDto? image) =>
+        image?.Content is { Length: > 0 }
+            ? $"data:{image.ContentType};base64,{Convert.ToBase64String(image.Content)}"
+            : null;
+
+    private static string? Str(string value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private static string LanguageLabel(string lang) => lang switch
+    {
+        "ar" => "العربية",
+        "en" => "English",
+        "fr" => "Français",
+        "tr" => "Türkçe",
+        _ => lang,
+    };
+
+    private static void AddRow(List<TextRow> rows) => rows.Add(new TextRow());
+
+    private static void RemoveRow(List<TextRow> rows, TextRow row) => rows.Remove(row);
+
+    private sealed class LogoDimensions
+    {
+        public int Width { get; set; }
+        public int Height { get; set; }
+        public bool HasAlpha { get; set; }
+    }
+}

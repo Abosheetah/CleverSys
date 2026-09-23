@@ -1,0 +1,338 @@
+@page "/"
+@implements IDisposable
+@using MediatR
+@using CleverSys.Application.Abstractions
+@using CleverSys.Application.Features.Lookups
+@using CleverSys.Application.Features.Reports
+@using CleverSys.Application.Features.Shifts
+@inject ISender Mediator
+@inject ICurrentUser CurrentUser
+
+<div class="content">
+    <div class="page-head">
+        <div>
+            <h1 class="page-title">مرحباً بك</h1>
+            <p class="page-desc">
+                اليوم @ArabicDayNames[(int)DateTime.Now.DayOfWeek] — @DateTime.Now.ToString("dd/MM/yyyy")
+                · اختر أي جزء من أجزاء البرنامج للبدء
+            </p>
+        </div>
+        <a class="btn btn-primary" href="quick-sale" style="font-size:13px; padding:9px 16px">نقطة البيع</a>
+    </div>
+
+    @if (_loading)
+    {
+        <div class="inline-msg ok">جارِ تحميل البيانات…</div>
+    }
+    else if (_gateOk)
+    {
+        <div class="sale-hero">
+            <div class="hero-body">
+                <div class="hero-title">نقطة بيع</div>
+                <p class="hero-sub">ابدأ فاتورة بيع جديدة — أسرع طريق للمحاسب اليومي.</p>
+                <div class="shift-pill @(_openShifts > 0 ? "open" : "closed")">
+                    <span class="dot"></span>
+                    @(_openShifts > 0 ? $"وردية مفتوحة ({_openShifts}) — تعمل الآن" : "لا توجد وردية مفتوحة - تعمل الآن")
+                </div>
+            </div>
+            <div class="hero-actions">
+                <a class="btn btn-sale" href="quick-sale">+ فتح نقطة البيع</a>
+                <a class="btn btn-ghost" href="sales">كل الفواتير</a>
+            </div>
+        </div>
+
+        <div class="live-panel">
+            <div class="live-head">
+                <span class="pulse-dot" title="بيانات مباشرة"></span>
+                <span class="live-title">بيانات مباشرة</span>
+                <span class="live-sync">تحديث تلقائي كل @((LiveRefreshIntervalMs / 1000m).ToString("0.#")) ثانية</span>
+                <span class="live-stamp">آخر تحديث @_lastSync</span>
+            </div>
+
+            @if (_liveReady)
+            {
+                <div class="live-grid">
+                    <div class="live-card main">
+                        <span class="live-label">مبيعات اليوم</span>
+                        <span class="live-val">@_dailySales.ToString("N2") ج.م.</span>
+                        <span class="live-sub">@_dailyCount فاتورة</span>
+                    </div>
+                    <div class="live-card">
+                        <span class="live-label">مبيعات الشهر</span>
+                        <span class="live-val">@_monthSales.ToString("N2") ج.م.</span>
+                        <span class="live-sub">@_monthCount فاتورة</span>
+                    </div>
+                    <div class="live-card">
+                        <span class="live-label">مردودات الشهر</span>
+                        <span class="live-val">@_monthReturns.ToString("N2") ج.م.</span>
+                    </div>
+                    <div class="live-card">
+                        <span class="live-label">مصاريف اليوم</span>
+                        <span class="live-val">@_expensesToday.ToString("N2") ج.م.</span>
+                    </div>
+                    <div class="live-card">
+                        <span class="live-label">مستحقات العملاء الآجلة</span>
+                        <span class="live-val">@_receivables.ToString("N2") ج.م.</span>
+                    </div>
+                    <div class="live-card @(_lowStock > 0 ? "danger" : "")">
+                        <span class="live-label">أصناف المخزون المنخفض</span>
+                        <span class="live-val">@_lowStock</span>
+                        <span class="live-sub">تحت حد الأمان</span>
+                    </div>
+                </div>
+
+                @if (_top.Count > 0)
+                {
+                    <div class="live-sellers">
+                        <div class="live-sellers-title">الأعلى مبيعاً هذا الشهر</div>
+                        <div class="live-sellers-row head">
+                            <span>الصنف</span><span>الكمية</span><span>الإيراد</span>
+                        </div>
+                        @foreach (var t in _top.Take(5))
+                        {
+                            <div class="live-sellers-row">
+                                <span class="seller-name">@t.ItemName</span>
+                                <span>@t.Quantity.ToString("N0")</span>
+                                <span>@t.Revenue.ToString("N2") ج.م.</span>
+                            </div>
+                        }
+                    </div>
+                }
+            }
+            else
+            {
+                <div class="inline-msg ok">جارِ تحميل البيانات الحية…</div>
+            }
+        </div>
+
+        <div class="kpi-strip">
+            <div class="kpi">
+                <div class="kpi-icon bg-gold"><span class="octi octi-box"></span></div>
+                <div>
+                    <div class="kpi-val num">@_categories.ToString("N0")</div>
+                    <div class="kpi-label">تصنيف أصناف</div>
+                </div>
+            </div>
+            <div class="kpi">
+                <div class="kpi-icon bg-ink"><span class="seg-grid-sm">⊞</span></div>
+                <div>
+                    <div class="kpi-val num">@_warehouses.ToString("N0")</div>
+                    <div class="kpi-label">مخازن نشطة</div>
+                </div>
+            </div>
+            <div class="kpi">
+                <div class="kpi-icon bg-abs"><span style="font-weight:800">⚖</span></div>
+                <div>
+                    <div class="kpi-val num">@_units.ToString("N0")</div>
+                    <div class="kpi-label">وحدة قياس</div>
+                </div>
+            </div>
+            <div class="kpi">
+                <div class="kpi-icon bg-danger"><span class="octi octi-truck"></span></div>
+                <div>
+                    <div class="kpi-val num">@_suppliers.ToString("N0")</div>
+                    <div class="kpi-label">مورد مسجّل</div>
+                </div>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="inline-msg error">تعذّر الاتصال بقاعدة البيانات. تأكد أن الخادم يعمل ثم أعد المحاولة.</div>
+    }
+
+    <div class="section-title">أجزاء البرنامج</div>
+    <div class="module-grid">
+        <NavLink class="module-card" href="items">
+            <div class="mod-icon bg-abs"><span class="octi octi-box"></span></div>
+            <div class="mod-title">الأصناف والمخزون</div>
+            <p class="mod-desc">أصناف متجرك ووحداتها وأسعارها ورصيد كل مخزن</p>
+            <span class="mod-meta">الأصناف · الأسعار · المخازن ←</span>
+        </NavLink>
+        <NavLink class="module-card" href="customers">
+            <div class="mod-icon bg-gold"><span class="octi octi-users"></span></div>
+            <div class="mod-title">العملاء</div>
+            <p class="mod-desc">عملاؤك وذممهم وسجل تعاملاتهم</p>
+            <span class="mod-meta">البحث · إدارة الذمم ←</span>
+        </NavLink>
+        <NavLink class="module-card" href="suppliers">
+            <div class="mod-icon bg-danger"><span class="octi octi-truck"></span></div>
+            <div class="mod-title">الموردون</div>
+            <p class="mod-desc">موردوك وفواتير المشتريات ومدفوعاتهم</p>
+            <span class="mod-meta">المشتريات · المدفوعات ←</span>
+        </NavLink>
+        <NavLink class="module-card" href="shifts">
+            <div class="mod-icon bg-ink"><span class="octi octi-clock"></span></div>
+            <div class="mod-title">الورديات</div>
+            <p class="mod-desc">فتح وإغلاق ورديات العمل وتسليم الصندوق</p>
+            <span class="mod-meta">الصندوق · الإقفال ←</span>
+        </NavLink>
+        <NavLink class="module-card" href="expenses">
+            <div class="mod-icon bg-gold"><span style="font-weight:800">৳</span></div>
+            <div class="mod-title">المصاريف</div>
+            <p class="mod-desc">مصروفات التشغيل بأنواعها وقيمها</p>
+            <span class="mod-meta">الأنواع · مصادر المال ←</span>
+        </NavLink>
+        <NavLink class="module-card" href="accounts">
+            <div class="mod-icon bg-lav"><span class="octi octi-chart"></span></div>
+            <div class="mod-title">الحسابات والقيود</div>
+            <p class="mod-desc">قيود اليومية والحسابات والأرصدة</p>
+            <span class="mod-meta">قيد اليومية · الأرصدة ←</span>
+        </NavLink>
+        <NavLink class="module-card" href="reports">
+            <div class="mod-icon bg-abs"><span class="octi octi-bar"></span></div>
+            <div class="mod-title">لوحة التقارير</div>
+            <p class="mod-desc">مبيعات وأرباح وأعلى الأصناف مبيعاً</p>
+            <span class="mod-meta">المبيعات · الأرباح ←</span>
+        </NavLink>
+        <NavLink class="module-card" href="settings">
+            <div class="mod-icon bg-ink"><span class="octi octi-gear"></span></div>
+            <div class="mod-title">الإعدادات</div>
+            <p class="mod-desc">بيانات المتجر والطباعة والتهيئة العامة</p>
+            <span class="mod-meta">الإعدادات العامة ←</span>
+        </NavLink>
+    </div>
+</div>
+
+@code {
+    private bool _loading = true;
+    private bool _gateOk;
+    private int _categories;
+    private int _warehouses;
+    private int _units;
+    private int _suppliers;
+    private int _openShifts;
+
+    private bool _liveReady;
+    private string _lastSync = "—";
+    private decimal _dailySales;
+    private int _dailyCount;
+    private decimal _monthSales;
+    private int _monthCount;
+    private decimal _monthReturns;
+    private decimal _expensesToday;
+    private decimal _receivables;
+    private int _lowStock;
+    private List<TopSellerDto> _top = new();
+    private PeriodicTimer? _timer;
+    private bool _disposed;
+
+    private static readonly string[] ArabicDayNames =
+        { "الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت" };
+
+    [Parameter]
+    public int LiveRefreshIntervalMs { get; set; } = 15000;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var lookups = await Mediator.Send(new GetLookupsQuery());
+            if (lookups.IsSuccess)
+            {
+                _categories = lookups.Value.Categories?.Count ?? 0;
+                _warehouses = lookups.Value.Warehouses?.Count ?? 0;
+                _units = lookups.Value.Units?.Count ?? 0;
+                _suppliers = lookups.Value.Suppliers?.Count ?? 0;
+                _gateOk = true;
+            }
+            else
+            {
+                _gateOk = false;
+                return;
+            }
+        }
+        catch
+        {
+            _gateOk = false;
+            return;
+        }
+        finally
+        {
+            _loading = false;
+        }
+
+        await RefreshLiveAsync();
+
+        _timer = new PeriodicTimer(TimeSpan.FromMilliseconds(LiveRefreshIntervalMs));
+        _ = PollAsync();
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        _timer?.Dispose();
+    }
+
+    private async Task PollAsync()
+    {
+        try
+        {
+            while (await _timer!.WaitForNextTickAsync())
+            {
+                if (_disposed)
+                {
+                    break;
+                }
+                await InvokeAsync(async () =>
+                {
+                    if (_disposed)
+                    {
+                        return;
+                    }
+                    await RefreshLiveAsync();
+                    StateHasChanged();
+                });
+            }
+        }
+        catch
+        {
+            // خرجنا من الحلقة عند إتلاف المكوّن أو إيقاف التحديث.
+        }
+    }
+
+    private async Task RefreshLiveAsync()
+    {
+        try
+        {
+            await SyncDashboardAsync();
+            await SyncOpenShiftAsync();
+        }
+        catch
+        {
+            // البيانات الحية غير متاحة مؤقتاً — تبقى الصفحة تعمل بأرقام آخر تحديث ناجح.
+        }
+    }
+
+    private async Task SyncDashboardAsync()
+    {
+        var res = await Mediator.Send(new GetDashboardQuery());
+        if (res is { IsSuccess: true, Value: not null })
+        {
+            _dailySales = res.Value.SalesTotalToday;
+            _dailyCount = res.Value.SalesCountToday;
+            _monthSales = res.Value.SalesTotalMonth;
+            _monthCount = res.Value.SalesCountMonth;
+            _monthReturns = res.Value.ReturnsTotalMonth;
+            _expensesToday = res.Value.ExpensesToday;
+            _receivables = res.Value.OutstandingReceivables;
+            _lowStock = res.Value.LowStockItemCount;
+            _top = res.Value.TopSellers ?? new List<TopSellerDto>();
+            _liveReady = true;
+            _lastSync = DateTime.Now.ToString("HH:mm:ss");
+        }
+    }
+
+    private async Task SyncOpenShiftAsync()
+    {
+        _openShifts = 0;
+        if (CurrentUser.IsAuthenticated && CurrentUser.UserId.HasValue)
+        {
+            var res = await Mediator.Send(new GetOpenShiftQuery(CurrentUser.UserId.Value));
+            if (res.IsSuccess && res.Value is not null)
+            {
+                _openShifts++;
+            }
+        }
+    }
+}

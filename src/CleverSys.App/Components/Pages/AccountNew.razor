@@ -1,0 +1,158 @@
+@page "/accounts/new"
+@using MediatR
+@using CleverSys.Application.Features.Accounts
+@inject ISender Mediator
+@inject NavigationManager Nav
+
+<PageTitle>قيد جديد</PageTitle>
+
+<div class="content">
+    <div class="page-head">
+        <h1 class="page-title">قيد جديد</h1>
+        <p class="page-desc">قيد يومية متزن — مجموع المدين يساوي مجموع الدائن قبل الترحيل.</p>
+    </div>
+
+    <div class="form-row-card">
+        <div class="form-grid form-grid-3">
+            <label class="field">تاريخ القيد
+                <input class="form-control" type="date" @bind="postingDate" />
+            </label>
+            <label class="field">البيان
+                <input class="form-control" placeholder="مثال: تسوية نقدية" @bind="description" @bind:event="oninput" />
+            </label>
+        </div>
+
+        <div class="entry-lines-head">
+            <span>الحساب</span>
+            <span>مدين</span>
+            <span>دائن</span>
+            <span></span>
+        </div>
+        @foreach (var line in lines)
+        {
+            <div class="entry-line">
+                <select class="form-control" value="@line.AccountId"
+                        @onchange="e => line.AccountId = e.Value?.ToString() ?? string.Empty">
+                    <option value="">— اختر الحساب —</option>
+                    @foreach (var a in accounts)
+                    {
+                        <option value="@a.Id">@a.Code — @a.Name</option>
+                    }
+                </select>
+                <input class="form-control" type="number" step="0.01" min="0" placeholder="0" @bind="line.Debit" @bind:event="oninput" />
+                <input class="form-control" type="number" step="0.01" min="0" placeholder="0" @bind="line.Credit" @bind:event="oninput" />
+                <button class="btn btn-icon-remove" @onclick="() => RemoveLine(line)">×</button>
+            </div>
+        }
+        <button class="btn btn-outline" style="margin-top:8px" @onclick="AddLine">+ إضافة طرف</button>
+
+        <div class="entry-summary">
+            <div class="entry-summary-row">
+                <span>إجمالي المدين</span>
+                <span class="num">@DebitTotal.ToString("N2")</span>
+            </div>
+            <div class="entry-summary-row">
+                <span>إجمالي الدائن</span>
+                <span class="num">@CreditTotal.ToString("N2")</span>
+            </div>
+            <div class="entry-summary-row">
+                <span>الفرق</span>
+                <span class="num @(DebitTotal == CreditTotal ? "text-ok" : "text-danger")">@((DebitTotal - CreditTotal).ToString("N2"))</span>
+            </div>
+        </div>
+
+        <div class="form-actions">
+            <button class="btn btn-primary" disabled="@(busy || DebitTotal != CreditTotal)" @onclick="Save">
+                @(busy ? "جارٍ الترحيل…" : "ترحيل القيد")
+            </button>
+            <a class="btn btn-outline" href="accounts">إلغاء</a>
+            @if (error != null)
+            {
+                <span class="form-msg text-danger">@error</span>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    private class EntryLine
+    {
+        public string AccountId = string.Empty;
+        public decimal Debit;
+        public decimal Credit;
+    }
+
+    private readonly List<AccountListItemDto> accounts = new();
+    private readonly List<EntryLine> lines = new();
+
+    private DateTime postingDate = DateTime.Today;
+    private string description = string.Empty;
+    private bool busy;
+    private string? error;
+
+    private decimal DebitTotal => lines.Sum(l => l.Debit);
+    private decimal CreditTotal => lines.Sum(l => l.Credit);
+
+    protected override async Task OnInitializedAsync()
+    {
+        var result = await Mediator.Send(new ListAccountsQuery());
+        if (result.IsSuccess)
+        {
+            accounts.AddRange(result.Value);
+        }
+        else
+        {
+            error = result.Error;
+        }
+
+        AddLine();
+        AddLine();
+    }
+
+    private void AddLine() => lines.Add(new EntryLine());
+
+    private void RemoveLine(EntryLine line) => lines.Remove(line);
+
+    private async Task Save()
+    {
+        error = null;
+
+        var validLines = lines
+            .Where(l => !string.IsNullOrWhiteSpace(l.AccountId) && (l.Debit > 0 || l.Credit > 0))
+            .Select(l => new JournalEntryLineRequest(
+                Guid.Parse(l.AccountId),
+                l.Debit,
+                l.Credit,
+                null))
+            .ToList();
+
+        if (validLines.Count < 2)
+        {
+            error = "القيد يجب أن يحتوي على طرفين على الأقل.";
+            return;
+        }
+
+        busy = true;
+        try
+        {
+            var result = await Mediator.Send(new CreateJournalEntryCommand(
+                postingDate,
+                string.IsNullOrWhiteSpace(description) ? null : description.Trim(),
+                null,
+                validLines));
+
+            if (result.IsSuccess)
+            {
+                Nav.NavigateTo("accounts");
+            }
+            else
+            {
+                error = result.Error;
+            }
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+}

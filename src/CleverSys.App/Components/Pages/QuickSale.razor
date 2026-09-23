@@ -1,0 +1,649 @@
+@page "/quick-sale"
+@using MediatR
+@using CleverSys.Application.Features.CompanyProfile
+@using CleverSys.Application.Features.Items
+@using CleverSys.Application.Features.Lookups
+@using CleverSys.Application.Features.Printing
+@using CleverSys.Application.Features.Sales
+@using CleverSys.Application.Features.Customers
+@using CleverSys.App.Services.BarcodeScanning
+@using CleverSys.Domain.Enums
+@using CleverSys.Shared
+@implements IDisposable
+@inject ISender Mediator
+@inject IBarcodeScannerService BarcodeScanner
+
+<PageTitle>نقطة البيع السريعة</PageTitle>
+
+<div class="content">
+    <div class="page-head">
+        <div>
+            <h1 class="page-title">نقطة البيع</h1>
+            <p class="page-desc">اضغط الصنف ثم حدد الكمية — كاش أو آجل أو تقسيط.</p>
+        </div>
+        <a class="btn btn-outline" href="sales" style="font-size:13px; padding:8px 14px">الفواتير ←</a>
+    </div>
+
+    @if (loading)
+    {
+        <div class="table-wrap">
+            <div class="empty-card"><span>جارِ التحميل…</span></div>
+        </div>
+    }
+    else
+    {
+        <div class="pos-shell">
+            <section class="pos-products">
+                <div class="pos-scan">
+                    <div class="toolbar-search">
+                        <span class="icon-embed">▤</span>
+                        <input class="pos-scan-input" @ref="barcodeInput" data-barcode-target
+                               placeholder="امسح الباركود — يعمل من أي مكان في الشاشة…"
+                               @bind="barcode" @bind:event="oninput"
+                               @onkeydown="OnBarcodeKeyDown" />
+                    </div>
+                    <button class="btn btn-outline" type="button" disabled="@barcodeBusy" @onclick="SubmitBarcodeAsync">إضافة</button>
+                    @if (!string.IsNullOrWhiteSpace(barcodeNotice))
+                    {
+                        <span class="pos-scan-badge">@barcodeNotice</span>
+                    }
+                </div>
+
+                <div class="pos-bar">
+                    <div class="toolbar-search" style="position:relative; flex:1; min-width:260px">
+                        <span class="icon-embed">⌕</span>
+                        <input class="toolbar-search-input" @ref="searchInput" placeholder="ابحث بالاسم أو الكود أو الباركود…" value="@search"
+                               @oninput="(e) => _ = FilterItems(e.Value?.ToString())" />
+                    </div>
+                    <span class="badge-info">@products.Count صنف</span>
+                </div>
+
+                <div class="pos-grid">
+                    @foreach (var item in products)
+                    {
+                        <button class="pos-card" @onclick="() => AddToTicket(item.Id)">
+                            <span class="pos-card-name">@item.Name</span>
+                            <span class="pos-card-code">@item.Code</span>
+                            <span class="pos-card-price">@((item.FinalSellingPrice ?? item.DefaultSellingPrice).ToString("N2")) ج.م.</span>
+                            <span class="pos-card-stock">متاح: @item.TotalAvailable.ToString("N0")</span>
+                        </button>
+                    }
+                    @if (!products.Any() && !string.IsNullOrWhiteSpace(search))
+                    {
+                        <div class="empty-card"><span>لا توجد نتائج لـ «@search»</span></div>
+                    }
+                </div>
+            </section>
+
+            <aside class="pos-ticket">
+                <div class="ticket-head">تذكرة الفاتورة</div>
+
+                <div class="ticket-settings">
+                    <label class="field">المخزن
+                        <select class="form-control" @bind="warehouseId">
+                            <option value="">— اختر —</option>
+                            @foreach (var w in warehouses)
+                            {
+                                <option value="@w.Id">@w.Name</option>
+                            }
+                        </select>
+                    </label>
+                    <label class="field">نوع الدفع
+                        <select class="form-control" @bind="paymentType">
+                            <option value="@PaymentType.Cash">كاش</option>
+                            <option value="@PaymentType.Credit">آجل</option>
+                            <option value="@PaymentType.Installment">تقسيط</option>
+                        </select>
+                    </label>
+                    @if (paymentType == PaymentType.Credit || paymentType == PaymentType.Installment)
+                    {
+                        <label class="field">العميل
+                            <select class="form-control" @bind="customerId">
+                                <option value="">— اختر —</option>
+                                @foreach (var c in customers)
+                                {
+                                    <option value="@c.Id">@c.Name · @c.CompanyName</option>
+                                }
+                            </select>
+                        </label>
+                    }
+                    @if (paymentType == PaymentType.Installment)
+                    {
+                        <label class="field">عدد الأقساط
+                            <input class="form-control" type="number" min="2" @bind="installmentCount" @bind:event="oninput" />
+                        </label>
+                    }
+                    <label class="field">ملاحظات
+                        <input class="form-control" placeholder="اختياري" @bind="notes" @bind:event="oninput" />
+                    </label>
+                </div>
+
+                <div class="ticket-lines">
+                    @foreach (var line in lines)
+                    {
+                        <div class="ticket-line">
+                            <div class="tl-top">
+                                <div>
+                                    <span class="tl-name">@line.ItemName</span>
+                                    @if (!string.IsNullOrWhiteSpace(line.VariantDescription))
+                                    {
+                                        <span class="tl-variant">@line.VariantDescription</span>
+                                    }
+                                </div>
+                                <button class="tl-remove" @onclick="() => RemoveLine(line)">×</button>
+                            </div>
+                            <div class="tl-body">
+                                <select class="form-control tl-unit" @onchange="(e) => ChangeUnit(line, e.Value?.ToString() ?? string.Empty)">
+                                    @foreach (var u in line.Units)
+                                    {
+                                        <option value="@u.Id" selected="@(u.Id == line.ItemUnitId)">@u.UnitName</option>
+                                    }
+                                </select>
+                                <div class="tl-qty">
+                                    <button class="qty-btn" @onclick="() => StepQty(line, -1)">−</button>
+                                    <input class="form-control qty-input" type="number" step="any" min="0" @bind="line.Qty" @bind:event="oninput" />
+                                    <button class="qty-btn" @onclick="() => StepQty(line, 1)">+</button>
+                                </div>
+                                <input class="form-control tl-price" type="number" step="any" @bind="line.UnitPrice" @bind:event="oninput" />
+                            </div>
+                            <div class="tl-total">@((line.Qty * line.UnitPrice).ToString("N2")) ج.م.</div>
+                        </div>
+                    }
+                    @if (!lines.Any())
+                    {
+                        <div class="ticket-empty">لا توجد أصناف بعد — اضغط صنفًا من اليسار.</div>
+                    }
+                </div>
+
+                <div class="ticket-totals">
+                    <div class="tt-row"><span>الإجمالي</span><span class="num">@SubTotal.ToString("N2") ج.م.</span></div>
+                    @if (paymentType == PaymentType.Cash)
+                    {
+                        <div class="tt-row tt-pay"><span>المدفوع</span><span class="num">@SubTotal.ToString("N2") ج.م.</span></div>
+                    }
+                    else
+                    {
+                        <div class="tt-row tt-pay"><span>المقدَّم الآن</span><input class="form-control tt-paid" type="number" step="any" @bind="paidAmount" @bind:event="oninput" /></div>
+                        <div class="tt-row tt-due"><span>@(paymentType == PaymentType.Installment ? "المتبقي (مموَّل)" : "المتبقي (آجل)")</span><span class="num">@((SubTotal - paidAmount).ToString("N2")) ج.م.</span></div>
+                    }
+                </div>
+
+                <button class="btn btn-sale btn-block" disabled="@(busy || !lines.Any())" @onclick="SaveInvoice">
+                    @(busy ? "جارٍ الحفظ…" : (paymentType == PaymentType.Cash ? "إتمام البيع كاش ✓" : paymentType == PaymentType.Installment ? "إتمام البيع بالتقسيط ✓" : "إتمام البيع آجل ✓"))
+                </button>
+                @if (saveError != null)
+                {
+                    <div class="alert-error" style="margin-top:10px">@saveError</div>
+                }
+                else if (saveSuccess != null)
+                {
+                    <div class="alert-success" style="margin-top:10px">@saveSuccess</div>
+                    @if (showPrintPrompt && lastInvoice != null)
+                    {
+                        <button class="btn btn-sale btn-block" style="margin-top:10px" disabled="@(printing)" @onclick="PrintReceipt">
+                            @(printing ? "جارٍ الطباعة…" : "طباعة الإيصال")
+                        </button>
+                    }
+                }
+            </aside>
+        </div>
+    }
+</div>
+
+@code {
+    private class PosLine
+    {
+        public Guid ItemId;
+        public string ItemName = string.Empty;
+        public string? VariantDescription;
+        public string? ScannedBarcode;
+        public List<ItemUnitDto> Units = new();
+        public Guid ItemUnitId;
+        public decimal Qty = 1m;
+        public decimal UnitPrice;
+    }
+
+    private bool loading = true;
+    private ElementReference searchInput;
+    private string search = string.Empty;
+    private List<ItemListItemDto> products = new();
+
+    private ElementReference barcodeInput;
+    private string barcode = string.Empty;
+    private bool barcodeBusy;
+    private string? barcodeNotice;
+    private readonly Queue<string> _pendingScans = new();
+
+    private List<LookupOptionDto> warehouses = new();
+    private List<CustomerListItemDto> customers = new();
+    private List<PosLine> lines = new();
+
+    private string warehouseId = string.Empty;
+    private PaymentType paymentType = PaymentType.Cash;
+    private string customerId = string.Empty;
+    private int installmentCount = 2;
+    private string notes = string.Empty;
+    private decimal paidAmount;
+    private bool busy;
+    private string? saveError;
+    private string? saveSuccess;
+    private SalesInvoiceDto? lastInvoice;
+    private bool showPrintPrompt;
+    private bool printing;
+
+    private decimal SubTotal => lines.Sum(l => l.Qty * l.UnitPrice);
+
+    protected override async Task OnInitializedAsync()
+    {
+        var lookups = await Mediator.Send(new GetLookupsQuery());
+        if (lookups.IsSuccess)
+        {
+            warehouses.AddRange(lookups.Value.Warehouses);
+            if (warehouses.Count == 1)
+            {
+                warehouseId = warehouses[0].Id.ToString();
+            }
+        }
+
+        var custRes = await Mediator.Send(new ListCustomersQuery());
+        if (custRes.IsSuccess)
+        {
+            customers.AddRange(custRes.Value.Items);
+        }
+
+        await LoadItems();
+        loading = false;
+
+        BarcodeScanner.Scanned += OnBarcodeScannedAsync;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await FocusBarcodeBox();
+        }
+    }
+
+    public void Dispose()
+    {
+        BarcodeScanner.Scanned -= OnBarcodeScannedAsync;
+    }
+
+    /// <summary>
+    /// Fired by the global interceptor from anywhere on the screen. The scan is
+    /// raised by a singleton service — i.e. outside this component's render
+    /// context — so it must be marshalled back before touching state.
+    /// Scans are queued: a code arriving while the previous one is still being
+    /// looked up (fast cashier use) is processed next instead of being dropped.
+    /// </summary>
+    private Task OnBarcodeScannedAsync(BarcodeScanResult scan) =>
+        InvokeAsync(async () =>
+        {
+            if (string.IsNullOrWhiteSpace(scan.Code))
+            {
+                return;
+            }
+
+            _pendingScans.Enqueue(scan.Code.Trim());
+            await DrainPendingScansAsync();
+            StateHasChanged();
+        });
+
+    /// <summary>
+    /// Drains the pending-scan queue. Only one drain owns the queue at a time:
+    /// while <see cref="barcodeBusy"/> is true, the owning drain keeps looping
+    /// over whatever new items arrive, so nothing is ever skipped. When the
+    /// queue empties, the flag is released and a later scan starts the next drain.
+    /// </summary>
+    private async Task DrainPendingScansAsync()
+    {
+        if (barcodeBusy)
+        {
+            return; // The in-flight drain will pick up the freshly queued code.
+        }
+
+        barcodeBusy = true;
+        try
+        {
+            while (_pendingScans.Count > 0)
+            {
+                var code = _pendingScans.Dequeue();
+                try
+                {
+                    await SubmitScanCoreAsync(code);
+                }
+                catch (Exception ex)
+                {
+                    // A scan must never tear down the POS. Log the actual cause and
+                    // keep the drain going so fast consecutive scans are not lost.
+                    LogScanError(code, ex);
+                    if (string.IsNullOrWhiteSpace(saveError))
+                    {
+                        saveError = $"تعذّر معالجة الباركود «{code}»: {ex.Message}";
+                    }
+                }
+            }
+        }
+        finally
+        {
+            barcodeBusy = false;
+        }
+    }
+
+    private static void LogScanError(string code, Exception ex)
+    {
+        try
+        {
+            var log = Path.Combine(Path.GetTempPath(), "cleverapp.scan.log");
+            File.AppendAllText(log, $"[{DateTime.Now:O}] BARCODE=\"{code}\"\r\n{ex}\r\n\r\n");
+        }
+        catch
+        {
+            // Logging must never break the scan flow.
+        }
+    }
+
+    private async Task OnBarcodeKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" || e.Key == "Tab")
+        {
+            await SubmitBarcodeAsync();
+        }
+    }
+
+    /// <summary>Manual path (the visible field): queue the typed value, then drain.</summary>
+    private async Task SubmitBarcodeAsync()
+    {
+        var code = (barcode ?? string.Empty).Trim();
+        if (code.Length == 0)
+        {
+            return;
+        }
+
+        barcode = string.Empty;
+        _pendingScans.Enqueue(code);
+        await DrainPendingScansAsync();
+    }
+
+    private async Task SubmitScanCoreAsync(string code)
+    {
+        saveError = null;
+        saveSuccess = null;
+        barcodeNotice = null;
+
+        var res = await Mediator.Send(new FindItemByBarcodeQuery(code));
+        if (!res.IsSuccess)
+        {
+            // Keep the code visible so the cashier can correct or re-scan.
+            barcode = code;
+            saveError = res.Error;
+            return;
+        }
+
+        var error = UpsertLine(res.Value.Item, res.Value.ItemUnitId, code, res.Value.VariantDescription);
+        if (error is not null)
+        {
+            barcode = code;
+            saveError = error;
+            return;
+        }
+
+        barcodeNotice = $"أُضيف: {res.Value.Item.Name}";
+        barcode = string.Empty;
+    }
+
+    private async Task FocusBarcodeBox()
+    {
+        try
+        {
+            await barcodeInput.FocusAsync();
+        }
+        catch (Exception)
+        {
+            // Element not yet attached — nothing to focus.
+        }
+    }
+
+    private async Task LoadItems()
+    {
+        saveError = null;
+        var res = await Mediator.Send(new ListItemsQuery(string.IsNullOrWhiteSpace(search) ? null : search.Trim()));
+        products = res.IsSuccess ? res.Value.Items.ToList() : new();
+    }
+
+    private async Task FilterItems(string? term)
+    {
+        search = term ?? string.Empty;
+        await LoadItems();
+    }
+
+    private async Task AddToTicket(Guid itemId)
+    {
+        saveError = null;
+        var existing = lines.FirstOrDefault(l => l.ItemId == itemId);
+        if (existing != null)
+        {
+            existing.Qty += 1;
+            await FocusSearchBox();
+            return;
+        }
+
+        var res = await Mediator.Send(new GetItemQuery(itemId));
+        if (!res.IsSuccess)
+        {
+            saveError = res.Error;
+            await FocusSearchBox();
+            return;
+        }
+
+        saveError = UpsertLine(res.Value, null);
+        await FocusSearchBox();
+    }
+
+    /// <summary>
+    /// Adds the item to the ticket, or bumps its quantity if the same item +
+    /// variant is already there. Returns an error message when the item cannot
+    /// be sold, otherwise null.
+    /// </summary>
+    private string? UpsertLine(ItemDto item, Guid? preferredUnitId, string? scannedBarcode = null, string? variantDescription = null)
+    {
+        // Distinct variants of one item (e.g. two flavours that share stock and
+        // price) stay on separate ticket lines; re-scanning the same variant
+        // just bumps the quantity.
+        var existing = lines.FirstOrDefault(l =>
+            l.ItemId == item.Id
+            && string.Equals(l.VariantDescription, variantDescription, StringComparison.OrdinalIgnoreCase));
+        if (existing is not null)
+        {
+            existing.Qty += 1m;
+            return null;
+        }
+
+        // A scanned barcode may identify a pack rather than the base unit.
+        var unit = (preferredUnitId is { } id ? item.Units.FirstOrDefault(u => u.Id == id) : null)
+            ?? item.Units.FirstOrDefault(u => u.ConversionFactor == 1m)
+            ?? item.Units.FirstOrDefault();
+
+        if (unit is null)
+        {
+            return $"الصنف «{item.Name}» بلا وحدات.";
+        }
+
+        lines.Add(new PosLine
+        {
+            ItemId = item.Id,
+            ItemName = item.Name,
+            VariantDescription = string.IsNullOrWhiteSpace(variantDescription) ? null : variantDescription.Trim(),
+            ScannedBarcode = string.IsNullOrWhiteSpace(scannedBarcode) ? null : scannedBarcode.Trim(),
+            Units = item.Units,
+            ItemUnitId = unit.Id,
+            UnitPrice = unit.FinalSellingPrice ?? unit.DefaultSellingPrice,
+        });
+
+        return null;
+    }
+
+    private async Task FocusSearchBox()
+    {
+        await searchInput.FocusAsync();
+    }
+
+    private void ChangeUnit(PosLine line, string unitIdValue)
+    {
+        if (Guid.TryParse(unitIdValue, out var unitId))
+        {
+            var unit = line.Units.FirstOrDefault(u => u.Id == unitId);
+            if (unit != null)
+            {
+                line.ItemUnitId = unit.Id;
+                line.UnitPrice = unit.FinalSellingPrice ?? unit.DefaultSellingPrice;
+            }
+        }
+    }
+
+    private void StepQty(PosLine line, int delta)
+    {
+        var next = line.Qty + delta;
+        if (next >= 0)
+        {
+            line.Qty = next;
+        }
+    }
+
+    private void RemoveLine(PosLine line) => lines.Remove(line);
+
+    private async Task SaveInvoice()
+    {
+        saveError = null;
+        if (string.IsNullOrWhiteSpace(warehouseId))
+        {
+            saveError = "اختر المخزن أولاً.";
+            return;
+        }
+        if (paymentType == PaymentType.Credit && string.IsNullOrWhiteSpace(customerId))
+        {
+            saveError = "البيع الآجل يتطلب اختيار عميل.";
+            return;
+        }
+        if (paymentType == PaymentType.Installment && string.IsNullOrWhiteSpace(customerId))
+        {
+            saveError = "البيع بالتقسيط يتطلب اختيار عميل.";
+            return;
+        }
+        if (paymentType == PaymentType.Installment && installmentCount < 2)
+        {
+            saveError = "عدد الأقساط يجب أن يكون اثنين على الأقل.";
+            return;
+        }
+        if ((paymentType == PaymentType.Credit || paymentType == PaymentType.Installment) && paidAmount < 0)
+        {
+            paidAmount = 0;
+        }
+        if ((paymentType == PaymentType.Credit || paymentType == PaymentType.Installment) && paidAmount > SubTotal)
+        {
+            saveError = "المقدَّم لا يمكن أن يتجاوز الإجمالي.";
+            return;
+        }
+
+        busy = true;
+        try
+        {
+            var request = new CreateSalesInvoiceCommand(
+                InvoiceDate: DateTime.Now,
+                CustomerId: paymentType == PaymentType.Cash ? null : Guid.Parse(customerId),
+                WarehouseId: Guid.Parse(warehouseId),
+                PaymentType: paymentType,
+                CashierShiftId: null,
+                CreatedByUserId: null,
+                PaidAmount: paymentType == PaymentType.Cash ? SubTotal : paidAmount,
+                InstallmentCount: paymentType == PaymentType.Installment ? installmentCount : null,
+                DownPayment: paymentType == PaymentType.Installment ? paidAmount : null,
+                Notes: string.IsNullOrWhiteSpace(notes) ? null : notes.Trim(),
+                Items: lines
+                    .Where(l => l.Qty > 0)
+                    .Select(l => new SalesLineRequest(
+                        l.ItemId,
+                        l.ItemUnitId,
+                        l.Qty,
+                        l.UnitPrice,
+                        l.UnitPrice,
+                        0m,
+                        l.ScannedBarcode,
+                        l.VariantDescription))
+                    .ToList());
+
+            var result = await Mediator.Send(request);
+            if (result.IsSuccess)
+            {
+                saveError = null;
+                saveSuccess = $"تم حفظ الفاتورة #{result.Value.Number} — يمكنك متابعة البيع الآن.";
+                lastInvoice = result.Value;
+                showPrintPrompt = false;
+                lines.Clear();
+                notes = string.Empty;
+                paidAmount = 0m;
+                search = string.Empty;
+                await LoadItems();
+                await FocusSearchBox();
+                await ResolvePrintFlowAsync();
+            }
+            else
+            {
+                saveError = result.Error;
+            }
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task ResolvePrintFlowAsync()
+    {
+        var result = await Mediator.Send(new GetCompanyProfileQuery());
+        if (!result.IsSuccess || lastInvoice is null)
+        {
+            return;
+        }
+
+        var trigger = result.Value.Profile.PrintDefaults.DefaultPrintTrigger;
+        if (trigger == PrintTrigger.AutoPrint)
+        {
+            await PrintReceipt();
+        }
+        else if (trigger == PrintTrigger.PromptBeforePrint)
+        {
+            showPrintPrompt = true;
+        }
+    }
+
+    private async Task PrintReceipt()
+    {
+        if (lastInvoice is null)
+        {
+            return;
+        }
+
+        printing = true;
+        try
+        {
+            var result = await Mediator.Send(new EnqueuePrintJobCommand(
+                ReceiptDocumentType.SaleReceipt,
+                lastInvoice.Id));
+            if (result.IsSuccess)
+            {
+                showPrintPrompt = false;
+                saveSuccess = $"تم حفظ الفاتورة #{lastInvoice.Number} — أُضيفت مهمة الطباعة إلى قائمة الانتظار.";
+            }
+            else
+            {
+                saveError = result.Error;
+            }
+        }
+        finally
+        {
+            printing = false;
+        }
+    }
+}

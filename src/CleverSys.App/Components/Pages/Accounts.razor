@@ -1,0 +1,169 @@
+@page "/accounts"
+@using MediatR
+@using CleverSys.Application.Features.Accounts
+@using CleverSys.Domain.Enums
+@using CleverSys.Shared
+@inject ISender Mediator
+@inject IJSRuntime JS
+
+<PageTitle>الحسابات والقيود</PageTitle>
+
+<div class="content">
+    <div class="page-head">
+        <div>
+            <h1 class="page-title">الحسابات والقيود</h1>
+            <p class="page-desc">دليل الحسابات، قيود اليومية، الأرصدة والميزان.</p>
+        </div>
+        <a class="btn btn-primary" href="accounts/new" style="font-size:13px; padding:9px 16px">+ قيد جديد</a>
+        <a class="btn btn-outline" href="accounts/opening-balance" style="font-size:13px; padding:9px 16px">رصيد افتتاحي</a>
+        <a class="btn btn-outline" href="accounts/chart" style="font-size:13px; padding:9px 16px">دليل الحسابات</a>
+        <a class="btn btn-outline" href="reports/trial-balance" style="font-size:13px; padding:9px 16px">ميزان المراجعة</a>
+    </div>
+
+    @if (error != null)
+    {
+        <div class="alert-error">@error</div>
+    }
+    else if (loading)
+    {
+        <div class="table-wrap">
+            <div class="empty-card"><span>جارِ التحميل…</span></div>
+        </div>
+    }
+    else
+    {
+        <div class="app-card">
+            <table class="table table-hover">
+                <thead>
+                    <tr>
+                        <th>رقم القيد</th>
+                        <th>المصدر</th>
+                        <th>على (مدين)</th>
+                        <th>له (دائن)</th>
+                        <th>البيان</th>
+                        <th>التاريخ</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (!data.Items.Any())
+                    {
+                        <tr>
+                            <td colspan="6" class="text-center" style="padding:34px">
+                                لا توجد قيود بعد — القيود تتولّد تلقائياً من عمليات الفواتير والسداد والمصروفات، أو من «قيد جديد» للمعالجات اليدوية.
+                            </td>
+                        </tr>
+                    }
+                    else
+                    {
+                        @foreach (var e in data.Items)
+                        {
+                            <tr>
+                                <td>@e.Number</td>
+                                <td>
+                                    @if (e.SourceType is not null)
+                                    {
+                                        <span>@SourceLabel(e.SourceType.Value)</span>
+                                        if (e.SourceNumber is not null)
+                                        {
+                                            <span class="muted-block">@e.SourceNumber</span>
+                                        }
+                                    }
+                                    else
+                                    {
+                                        <span class="muted-block">قيد يدوي</span>
+                                    }
+                                </td>
+                                <td>@e.DebitTotal.ToString("N2")</td>
+                                <td>@e.CreditTotal.ToString("N2")</td>
+                                <td>@e.Description <span class="muted-block">@e.LinesCount خطوط</span></td>
+                                <td>@e.PostingDate.ToString("yyyy-MM-dd")</td>
+                                <td style="white-space:nowrap">
+                                    @if (e.IsReversed)
+                                    {
+                                        <span class="badge badge-danger">معكوس</span>
+                                    }
+                                    else if (e.IsPosted)
+                                    {
+                                        <button class="btn btn-sm btn-outline-danger"
+                                                @onclick="() => ReverseEntry(e)"
+                                                disabled="@reversing">
+                                            عكس
+                                        </button>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@code {
+    private PagedResult<JournalEntryListItemDto>? data;
+    private bool loading = true;
+    private string? error;
+
+    private static string SourceLabel(PostingSourceType type) => type switch
+    {
+        PostingSourceType.SalesInvoice => "فاتورة بيع",
+        PostingSourceType.PurchaseInvoice => "فاتورة شراء",
+        PostingSourceType.CustomerPayment => "سند قبض",
+        PostingSourceType.SupplierPayment => "سند صرف",
+        PostingSourceType.Expense => "مصروف",
+        PostingSourceType.SalesReturn => "مردود بيع",
+        PostingSourceType.PurchaseReturn => "مردود شراء",
+        PostingSourceType.StockAdjustment => "جرد مخزون",
+        PostingSourceType.OpeningBalance => "رصيد افتتاحي",
+        PostingSourceType.Reversal => "قيد عكسي",
+        _ => "مصدر",
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadEntries();
+    }
+
+    private async Task LoadEntries()
+    {
+        loading = true;
+        StateHasChanged();
+        var result = await Mediator.Send(new ListJournalEntriesQuery());
+        if (result.IsSuccess)
+        {
+            data = result.Value;
+        }
+        else
+        {
+            error = result.Error;
+        }
+        loading = false;
+        StateHasChanged();
+    }
+
+    private bool reversing;
+
+    private async Task ReverseEntry(JournalEntryListItemDto e)
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", $"هل تريد عكس القيد {e.Number}؟"))
+        {
+            return;
+        }
+
+        reversing = true;
+        var result = await Mediator.Send(new ReverseJournalEntryCommand(e.Id, null));
+        reversing = false;
+
+        if (result.IsSuccess)
+        {
+            await LoadEntries();
+        }
+        else
+        {
+            error = result.Error;
+            StateHasChanged();
+        }
+    }
+}
