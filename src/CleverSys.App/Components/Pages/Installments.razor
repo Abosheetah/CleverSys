@@ -33,7 +33,7 @@
                            @oninput="(e) => _ = Filter(e.Value?.ToString())" />
                 </div>
                 <label class="check-inline" style="display:flex; gap:6px; align-items:center; font-size:13px">
-                    <input type="checkbox" checked="@includeCompleted" @onchange="OnIncludeCompletedChanged" style="accent-color:#0f766e" />
+                    <input type="checkbox" checked="@includeCompleted" @onchange="OnIncludeCompletedChanged" style="accent-color:var(--brand-green)" />
                     إظهار المكتملة
                 </label>
             </div>
