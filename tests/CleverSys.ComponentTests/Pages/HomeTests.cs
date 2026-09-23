@@ -103,6 +103,20 @@ public class HomeTests
     }
 
     [Fact]
+    public void Home_ShowsDeveloperSignoffAndContactLinks()
+    {
+        var (ctx, sender, _) = ComponentTestFactory.Create(
+            sender: s => s.Returns<GetLookupsQuery, LookupsDto>(TestData.Lookups()));
+        using var cut = ctx.Render<CleverSys.App.Components.Pages.Home>();
+
+        var signoff = cut.Find(".developer-signoff");
+        Assert.Contains("تمت البرمجة والتطوير عن طريق", signoff.TextContent);
+        Assert.Contains("م. محمد أحمد ماهر", signoff.TextContent);
+        Assert.Equal("tel:01060322378", signoff.QuerySelector("a[href^='tel:']")!.GetAttribute("href"));
+        Assert.Equal("mailto:abosheetah@gmail.com", signoff.QuerySelector("a[href^='mailto:']")!.GetAttribute("href"));
+    }
+
+    [Fact]
     public void Home_Authenticated_ShowsOpenShiftPill()
     {
         var uid = Guid.NewGuid();

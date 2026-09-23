@@ -606,6 +606,79 @@ a {
     padding-top: 10px;
 }
 
+.developer-signoff {
+    margin-top: 28px;
+    padding: 18px 22px;
+    border: 1px solid var(--line);
+    border-top: 3px solid var(--brand-orange);
+    border-radius: var(--radius);
+    background: var(--card);
+    box-shadow: var(--shadow-sm);
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: 16px;
+    align-items: center;
+}
+.developer-signoff-mark {
+    width: 48px;
+    height: 48px;
+    border-radius: 14px;
+    background: var(--brand-green-deep);
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+}
+.developer-signoff-mark img {
+    width: 34px;
+    height: 40px;
+    object-fit: contain;
+}
+.developer-signoff-copy { min-width: 0; }
+.developer-signoff-kicker {
+    color: var(--brand-green-hover);
+    font-size: 11px;
+    font-weight: 800;
+}
+.developer-signoff h2 {
+    margin: 3px 0 4px;
+    color: var(--ink);
+    font-size: 15px;
+    font-weight: 800;
+}
+.developer-signoff-name {
+    color: var(--brand-green);
+    font-size: 16px;
+    font-weight: 800;
+}
+.developer-signoff-contact {
+    display: flex;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.developer-signoff-contact a {
+    padding: 7px 11px;
+    border-radius: 9px;
+    background: var(--primary-soft);
+    color: var(--brand-green-hover);
+    font-size: 12px;
+    font-weight: 700;
+    direction: ltr;
+    transition: background .14s ease, color .14s ease;
+}
+.developer-signoff-contact a:hover {
+    background: var(--brand-orange);
+    color: var(--brand-green-deep);
+}
+.developer-signoff-contact a:focus-visible {
+    outline: 2px solid var(--brand-orange);
+    outline-offset: 2px;
+}
+@media (max-width: 700px) {
+    .developer-signoff { grid-template-columns: auto 1fr; }
+    .developer-signoff-contact { grid-column: 1 / -1; justify-content: flex-start; }
+}
+
 /* أيقونات الوحدات (لون فاتح مميز لكل وحدة) */
 .bg-abs { background: var(--primary-soft); color: var(--primary-strong); }
 .bg-gold { background: var(--gold-soft); color: var(--brand-green-deep); }
