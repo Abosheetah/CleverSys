@@ -18,6 +18,7 @@ using CleverSys.Application.Features.Reports;
 using CleverSys.Application.Features.Sales;
 using CleverSys.Application.Features.SalesNotes;
 using CleverSys.Application.Features.Shifts;
+using CleverSys.Application.Features.SupplierLedgerModule;
 using CleverSys.Application.Features.Suppliers;
 using CleverSys.Application.Features.Users;
 using CleverSys.Domain.Enums;
@@ -184,6 +185,19 @@ public static class TestData
 
     public static PagedResult<T> PageOf<T>(IEnumerable<T> items, int total = 0) =>
         new(items.ToList(), 1, 50, total == 0 ? items.Count() : total);
+
+    public static SupplierSummaryDto SupplierSummary(
+        decimal totalPurchases = 0m,
+        decimal totalPayments = 0m,
+        decimal netBalance = 0m) =>
+        new(totalPurchases, totalPayments, netBalance);
+
+    public static SupplierLedgerDto SupplierLedger(
+        string name = "مؤسسة الهدى",
+        decimal openingBalance = 0m,
+        IEnumerable<LedgerEntryDto>? entries = null,
+        decimal finalBalance = 0m) =>
+        new(Guid.NewGuid(), name, openingBalance, (entries ?? []).ToList(), finalBalance);
 
     public static SupplierListItemDto Supplier(
         string name = "مؤسسة الهدى",

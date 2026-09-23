@@ -44,10 +44,26 @@ public class SuppliersTests
         Assert.Contains("0201234567", rows[0].TextContent);
         Assert.Contains(wholesale.CreditLimit.ToString("N2"), rows[0].TextContent);
         Assert.Equal("نشط", rows[0].QuerySelector(".badge-ok")!.TextContent);
+        var link = rows[0].QuerySelector("a[href=\"supplier-ledger/" + wholesale.Id + "\"]");
+        Assert.NotNull(link);
+        Assert.Contains("كشف حساب", link!.TextContent);
 
         Assert.Equal("محلي", rows[1].QuerySelectorAll("td")[1].TextContent);
         Assert.NotNull(rows[1].QuerySelector(".badge-muted"));
         Assert.Equal("غير نشط", rows[1].QuerySelector(".badge-muted")!.TextContent);
+    }
+
+    [Fact]
+    public void Suppliers_Row_HasStatementLinkToLedgerPage()
+    {
+        var wholesale = TestData.Supplier(name: "مؤسسة الهدى", code: "SUP01", active: true);
+        var (ctx, sender, _) = ComponentTestFactory.Create(
+            sender: s => s.Returns<ListSuppliersQuery, PagedResult<SupplierListItemDto>>(
+                TestData.PageOf(new List<SupplierListItemDto> { wholesale })));
+        using var cut = ctx.Render<CleverSys.App.Components.Pages.Suppliers>();
+
+        var link = cut.Find("tbody tr a[href=\"supplier-ledger/" + wholesale.Id + "\"]");
+        Assert.Equal("كشف حساب", link.TextContent);
     }
 
     [Fact]

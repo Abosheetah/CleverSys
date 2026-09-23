@@ -12,6 +12,7 @@ using CleverSys.Application.Features.Notifications;
 using CleverSys.Application.Features.Periods;
 using CleverSys.Application.Features.Reports;
 using CleverSys.Application.Features.Shifts;
+using CleverSys.Application.Features.SupplierLedgerModule;
 using CleverSys.Domain.Enums;
 using CleverSys.Shared;
 using MediatR;
@@ -90,6 +91,7 @@ public static class ComponentTestFactory
         ctx.Services.AddSingleton<INotificationEvents>(new NotificationEvents());
         ctx.Services.AddSingleton<IInventoryPdfExporter, FakeInventoryPdfExporter>();
         ctx.Services.AddSingleton<ICustomerStatementPdfExporter, FakeCustomerStatementPdfExporter>();
+        ctx.Services.AddSingleton<ISupplierStatementPdfExporter, FakeSupplierStatementPdfExporter>();
         ctx.Services.AddSingleton<IPdfFileSaver, FakePdfFileSaver>();
         ctx.Services.AddSingleton<IBarcodeScannerService>(new FakeBarcodeScannerService());
         ctx.Services.AddSingleton<IReceiptPreviewService>(new FakeReceiptPreviewService());
@@ -128,6 +130,11 @@ public static class ComponentTestFactory
     private sealed class FakeCustomerStatementPdfExporter : ICustomerStatementPdfExporter
     {
         public byte[] BuildPdf(CustomerLedgerDto ledger, CompanyProfileDto profile, DateTime fromDate, DateTime toDate) => [];
+    }
+
+    private sealed class FakeSupplierStatementPdfExporter : ISupplierStatementPdfExporter
+    {
+        public byte[] BuildPdf(SupplierLedgerDto ledger, CompanyProfileDto profile, DateTime fromDate, DateTime toDate) => [];
     }
 
     private sealed class FakePdfFileSaver : IPdfFileSaver

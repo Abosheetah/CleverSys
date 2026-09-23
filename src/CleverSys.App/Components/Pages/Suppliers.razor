@@ -45,13 +45,14 @@
                         <th>رقم الهاتف</th>
                         <th>حد الائتمان</th>
                         <th>الحالة</th>
+                        <th></th>
                     </tr>
                 </thead>
                 <tbody>
                     @if (!data.Items.Any())
                     {
                         <tr>
-                            <td colspan="5" class="text-center" style="padding:34px">
+                            <td colspan="6" class="text-center" style="padding:34px">
                                 لا يوجد موردون بعد. أضِف أول مورد لبدء إدارة المشتريات.
                             </td>
                         </tr>
@@ -74,6 +75,9 @@
                                     {
                                         <span class="badge-muted">غير نشط</span>
                                     }
+                                </td>
+                                <td>
+                                    <a class="btn btn-link" href="supplier-ledger/@s.Id" style="font-size:13px">كشف حساب</a>
                                 </td>
                             </tr>
                         }

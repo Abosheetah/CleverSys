@@ -33,6 +33,7 @@ public static class MauiProgram
         builder.Services.AddSingleton<IBarcodeScannerService, BarcodeScannerService>();
         builder.Services.AddSingleton<Services.IInventoryPdfExporter, Services.InventoryPdfExporter>();
         builder.Services.AddSingleton<Services.ICustomerStatementPdfExporter, Services.CustomerStatementPdfExporter>();
+        builder.Services.AddSingleton<Services.ISupplierStatementPdfExporter, Services.SupplierStatementPdfExporter>();
         builder.Services.AddSingleton<Services.IPdfFileSaver, Services.PdfFileSaver>();
         builder.Services.AddSingleton<Services.Printing.IReceiptRenderer, Services.Printing.ReceiptRenderer>();
         builder.Services.AddSingleton<Services.Printing.ILabelZplBuilder, Services.Printing.LabelZplBuilder>();
