@@ -9,6 +9,7 @@ public interface IUnitOfWork
 {
     IRepository<T> Repository<T>() where T : Entity;
     Task<int> SaveChangesAsync(CancellationToken ct = default);
+    void ClearChanges();
 
     Task<ITransaction> BeginTransactionAsync(CancellationToken ct = default);
 }

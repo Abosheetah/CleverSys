@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <Configurations>Debug;Release</Configurations>
+    <Platforms>AnyCPU</Platforms>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BenchmarkDotNet" Version="0.14.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\CleverSys.Domain\CleverSys.Domain.csproj" />
+    <ProjectReference Include="..\..\src\CleverSys.Shared\CleverSys.Shared.csproj" />
+    <ProjectReference Include="..\..\src\CleverSys.Application\CleverSys.Application.csproj" />
+    <ProjectReference Include="..\..\src\CleverSys.Infrastructure\CleverSys.Infrastructure.csproj" />
+  </ItemGroup>
+
+</Project>

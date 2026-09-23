@@ -18,6 +18,7 @@ using CleverSys.Application.Features.Reports;
 using CleverSys.Application.Features.Sales;
 using CleverSys.Application.Features.SalesNotes;
 using CleverSys.Application.Features.Shifts;
+using CleverSys.Application.Features.StockTransfers;
 using CleverSys.Application.Features.SupplierLedgerModule;
 using CleverSys.Application.Features.Suppliers;
 using CleverSys.Application.Features.Users;
@@ -581,6 +582,39 @@ public static class TestData
         new(id ?? Guid.NewGuid(), number, new DateTime(2026, 9, 14), warehouseId ?? Guid.NewGuid(), "المخزن الرئيسي",
             type, null, total, null,
             items.Length > 0 ? items.ToList() : new List<InventoryAdjustmentItemDto>());
+
+    public static StockTransferListItemDto StockTransferLogItem(
+        Guid? id = null,
+        string number = "ST-001",
+        string? fromWarehouse = "المخزن الرئيسي",
+        string? toWarehouse = "مخزن الفرع",
+        StockTransferStatus status = StockTransferStatus.Draft,
+        int itemCount = 2,
+        string? notes = null,
+        DateTime? date = null) =>
+        new(id ?? Guid.NewGuid(), number, date ?? new DateTime(2026, 9, 20), fromWarehouse, toWarehouse, status, StockTransferStatusNames.Name(status), itemCount, notes, "admin");
+
+    public static StockTransferDto StockTransferResult(
+        Guid? id = null,
+        string number = "ST-100",
+        Guid? fromWarehouseId = null,
+        Guid? toWarehouseId = null,
+        StockTransferStatus status = StockTransferStatus.Draft,
+        string? fromWarehouse = "المخزن الرئيسي",
+        string? toWarehouse = "مخزن الفرع",
+        params StockTransferItemDto[] items) =>
+        new(id ?? Guid.NewGuid(), number, new DateTime(2026, 9, 20),
+            fromWarehouseId ?? Guid.NewGuid(), fromWarehouse,
+            toWarehouseId ?? Guid.NewGuid(), toWarehouse,
+            status, null, null, null, null,
+            items.Length > 0 ? items.ToList() : new List<StockTransferItemDto>());
+
+    public static StockTransferItemDto StockTransferLineItem(
+        Guid? id = null,
+        Guid? itemId = null,
+        string? itemName = "شامبو",
+        decimal quantity = 5m) =>
+        new(id ?? Guid.NewGuid(), itemId ?? Guid.NewGuid(), itemName, quantity);
 
     public static SalesDebitNoteListItemDto DebitNoteListItem(
         string number = "DN-001",

@@ -64,7 +64,7 @@
             }
         }
 
-        @if (Can(SystemPermission.Items) || Can(SystemPermission.Categories) || Can(SystemPermission.InventoryAdjustments))
+        @if (Can(SystemPermission.Items) || Can(SystemPermission.Categories) || Can(SystemPermission.InventoryAdjustments) || Can(SystemPermission.StockTransfers))
         {
             <div class="slim-group-label">المنتجات</div>
             @if (Can(SystemPermission.Items))
@@ -86,6 +86,13 @@
                 <NavLink class="slim-item" href="inventory/adjustments/new">
                     <span class="octi octi-adjust"></span>
                     <span class="slim-label">تسوية الجرد</span>
+                </NavLink>
+            }
+            @if (Can(SystemPermission.StockTransfers))
+            {
+                <NavLink class="slim-item" href="inventory/transfers">
+                    <span class="octi octi-history"></span>
+                    <span class="slim-label">تحويل المخزون</span>
                 </NavLink>
             }
         }

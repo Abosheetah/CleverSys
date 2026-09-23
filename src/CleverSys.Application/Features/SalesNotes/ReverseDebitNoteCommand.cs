@@ -98,14 +98,16 @@ IRepository<SalesDebitNote> debitNotes,
             var posting = await postingService.PostCreditNoteGlAsync(counter, defaults, currentUser.UserId.Value, ct);
             if (!posting.IsSuccess)
             {
+                await transaction.RollbackAsync(ct);
+                unitOfWork.ClearChanges();
                 return Result<SalesCreditNoteDto>.Failure(posting.Error!);
             }
 
-creditNotes.Add(counter);
+            creditNotes.Add(counter);
 
             if (original.SalesInvoiceId.HasValue)
             {
-original.SalesInvoice!.RegisterCreditNote(counter.Total);
+                original.SalesInvoice!.RegisterCreditNote(counter.Total);
             }
 
             original.MarkReversed(counter.Id);
@@ -113,14 +115,22 @@ original.SalesInvoice!.RegisterCreditNote(counter.Total);
             await unitOfWork.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
         }
+        catch (DbUpdateConcurrencyException)
+        {
+            await transaction.RollbackAsync(ct);
+            unitOfWork.ClearChanges();
+            throw;
+        }
         catch (InvalidOperationException ex)
         {
             await transaction.RollbackAsync(ct);
+            unitOfWork.ClearChanges();
             return Result<SalesCreditNoteDto>.Failure(ex.Message);
         }
         catch (Exception ex)
         {
             await transaction.RollbackAsync(ct);
+            unitOfWork.ClearChanges();
             return Result<SalesCreditNoteDto>.Failure(ex.Message);
         }
 

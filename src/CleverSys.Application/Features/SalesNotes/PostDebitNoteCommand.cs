@@ -161,7 +161,7 @@ IRepository<SalesDebitNote> notes,
                 }
             }
 
-note.Post(currentUser.UserId.Value);
+            note.Post(currentUser.UserId.Value);
 
             notes.Add(note);
 
@@ -176,6 +176,8 @@ note.Post(currentUser.UserId.Value);
 
                 if (!collection.IsSuccess)
                 {
+                    await transaction.RollbackAsync(ct);
+                    unitOfWork.ClearChanges();
                     return Result<SalesDebitNoteDto>.Failure(collection.Error!);
                 }
 
@@ -186,26 +188,36 @@ note.Post(currentUser.UserId.Value);
                 var posting = await postingService.PostDebitNoteGlAsync(note, defaults, currentUser.UserId.Value, ct);
                 if (!posting.IsSuccess)
                 {
+                    await transaction.RollbackAsync(ct);
+                    unitOfWork.ClearChanges();
                     return Result<SalesDebitNoteDto>.Failure(posting.Error!);
                 }
 
                 if (request.SalesInvoiceId.HasValue)
                 {
-invoice!.RegisterDebitNote(note.Total);
+                    invoice!.RegisterDebitNote(note.Total);
                 }
             }
 
             await unitOfWork.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
         }
+        catch (DbUpdateConcurrencyException)
+        {
+            await transaction.RollbackAsync(ct);
+            unitOfWork.ClearChanges();
+            throw;
+        }
         catch (InvalidOperationException ex)
         {
             await transaction.RollbackAsync(ct);
+            unitOfWork.ClearChanges();
             return Result<SalesDebitNoteDto>.Failure(ex.Message);
         }
-catch (Exception ex)
+        catch (Exception ex)
         {
             await transaction.RollbackAsync(ct);
+            unitOfWork.ClearChanges();
             return Result<SalesDebitNoteDto>.Failure(ex.Message);
         }
 

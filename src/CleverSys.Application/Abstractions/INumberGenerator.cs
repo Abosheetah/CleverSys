@@ -18,6 +18,7 @@ public enum NumberSeries
     InventoryAdjustment,
     DebitNote,
     CreditNote,
+    StockTransfer,
 }
 
 /// <summary>
@@ -26,4 +27,11 @@ public enum NumberSeries
 public interface INumberGenerator
 {
     Task<string> NextAsync(NumberSeries series, CancellationToken ct = default);
+    Task ResetAsync(CancellationToken ct = default);
+}
+
+public interface INumberSequenceAllocator
+{
+    Task<long> NextAsync(NumberSeries series, CancellationToken ct = default);
+    Task ResetAsync(CancellationToken ct = default);
 }

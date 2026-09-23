@@ -38,6 +38,16 @@ public sealed class ItemWarehouseStockTests
     }
 
     [Fact]
+    public void AdjustQuantity_NegativeDelta_BeyondAvailable_ShouldThrow()
+    {
+        var stock = ItemWarehouseStock.Create(Guid.NewGuid(), Guid.NewGuid(), openingQuantity: 10m);
+        stock.Allocate(6m);
+
+        Assert.Throws<InvalidOperationException>(() => stock.AdjustQuantity(-5m));
+        Assert.Equal(10m, stock.Quantity);
+    }
+
+    [Fact]
     public void AdjustQuantity_PositiveDelta_Increases()
     {
         var stock = ItemWarehouseStock.Create(Guid.NewGuid(), Guid.NewGuid(), openingQuantity: 5m);

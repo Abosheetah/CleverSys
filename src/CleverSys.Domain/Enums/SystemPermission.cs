@@ -54,11 +54,51 @@ public enum SystemPermission : long
     ReceiptPrinting = 1 << 26,   // قوالب الإيصالات وقائمة الطباعة
     BarcodePrinting = 1 << 27,   // ملصقات الباركود
 
+    // تحويل المخزون بين المخازن (شحن/استلام مستند تحويل واحد في خطوتين)
+    StockTransfers = 1 << 28,
+
     All = QuickSale | Sales | Installments | Purchases | PurchaseReturns
-        | Items | Categories | InventoryAdjustments
+        | Items | Categories | InventoryAdjustments | StockTransfers
         | Customers | CustomerLedger | CustomerPayments | DebitNotes | CreditNotes
         | Suppliers | SupplierPayments
         | Expenses | Accounts | AccountsChart | OpeningBalances
         | Shifts | Reports | Notifications
         | Users | Permissions | Settings | CompanyProfile | ReceiptPrinting | BarcodePrinting,
+}
+
+public static class SystemPermissionPolicy
+{
+    public static SystemPermission BasePermissions(UserRole role) => role switch
+    {
+        UserRole.Admin => SystemPermission.All,
+        UserRole.Manager => SystemPermission.All,
+        UserRole.Cashier => SystemPermission.QuickSale | SystemPermission.Sales | SystemPermission.Installments
+                          | SystemPermission.Items | SystemPermission.Categories | SystemPermission.InventoryAdjustments
+                          | SystemPermission.StockTransfers
+                          | SystemPermission.Customers | SystemPermission.CustomerLedger | SystemPermission.CustomerPayments
+                          | SystemPermission.DebitNotes | SystemPermission.CreditNotes
+                          | SystemPermission.Suppliers | SystemPermission.SupplierPayments
+                          | SystemPermission.Shifts,
+        UserRole.Viewer => SystemPermission.Sales | SystemPermission.Installments
+                         | SystemPermission.Items | SystemPermission.Categories | SystemPermission.InventoryAdjustments
+                         | SystemPermission.Customers | SystemPermission.CustomerLedger | SystemPermission.CustomerPayments
+                         | SystemPermission.DebitNotes | SystemPermission.CreditNotes
+                         | SystemPermission.Suppliers | SystemPermission.SupplierPayments
+                         | SystemPermission.Shifts | SystemPermission.Reports | SystemPermission.Notifications,
+        _ => SystemPermission.None,
+    };
+
+    public static SystemPermission EffectivePermissions(UserRole role, long permissionFlags)
+    {
+        if (role == UserRole.Admin)
+        {
+            return SystemPermission.All;
+        }
+
+        var explicitFlags = (SystemPermission)permissionFlags;
+        return explicitFlags != SystemPermission.None ? explicitFlags : BasePermissions(role);
+    }
+
+    public static bool HasPermission(UserRole role, long permissionFlags, SystemPermission permission) =>
+        role == UserRole.Admin || EffectivePermissions(role, permissionFlags).HasFlag(permission);
 }

@@ -240,7 +240,7 @@ var invoiced = request.Items is not null
                 }
             }
 
-note.Post(currentUser.UserId.Value);
+            note.Post(currentUser.UserId.Value);
 
             notes.Add(note);
 
@@ -255,6 +255,8 @@ note.Post(currentUser.UserId.Value);
 
                 if (!refund.IsSuccess)
                 {
+                    await transaction.RollbackAsync(ct);
+                    unitOfWork.ClearChanges();
                     return Result<SalesCreditNoteDto>.Failure(refund.Error!);
                 }
 
@@ -265,26 +267,36 @@ note.Post(currentUser.UserId.Value);
                 var posting = await postingService.PostCreditNoteGlAsync(note, defaults, currentUser.UserId.Value, ct);
                 if (!posting.IsSuccess)
                 {
+                    await transaction.RollbackAsync(ct);
+                    unitOfWork.ClearChanges();
                     return Result<SalesCreditNoteDto>.Failure(posting.Error!);
                 }
 
                 if (request.SalesInvoiceId.HasValue)
                 {
-invoice!.RegisterCreditNote(note.Total);
+                    invoice!.RegisterCreditNote(note.Total);
                 }
             }
 
             await unitOfWork.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
         }
+        catch (DbUpdateConcurrencyException)
+        {
+            await transaction.RollbackAsync(ct);
+            unitOfWork.ClearChanges();
+            throw;
+        }
         catch (InvalidOperationException ex)
         {
             await transaction.RollbackAsync(ct);
+            unitOfWork.ClearChanges();
             return Result<SalesCreditNoteDto>.Failure(ex.Message);
         }
         catch (Exception ex)
         {
             await transaction.RollbackAsync(ct);
+            unitOfWork.ClearChanges();
             return Result<SalesCreditNoteDto>.Failure(ex.Message);
         }
 

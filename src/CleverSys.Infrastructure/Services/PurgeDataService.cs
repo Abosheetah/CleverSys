@@ -31,10 +31,12 @@ public sealed class PurgeDataService : IPurgeDataService
     private const int BatchSize = 5000;
 
     private readonly AppDbContext _context;
+    private readonly INumberGenerator _numberGenerator;
 
-    public PurgeDataService(AppDbContext context)
+    public PurgeDataService(AppDbContext context, INumberGenerator numberGenerator)
     {
         _context = context;
+        _numberGenerator = numberGenerator;
     }
 
     /// <summary>
@@ -57,6 +59,7 @@ public sealed class PurgeDataService : IPurgeDataService
         "PurchaseInvoiceItems",
         "PurchaseReturnItems",
         "InventoryAdjustmentItems",
+        "StockTransferLines",
 
         // توزيعات السندات والأقساط
         "CustomerPaymentAllocations",
@@ -80,6 +83,7 @@ public sealed class PurgeDataService : IPurgeDataService
         "Notifications",
         "StockMovements",
         "InventoryAdjustments",
+        "StockTransfers",
         "Expenses",
 
         // بيانات الأصناف التابعة
@@ -151,6 +155,7 @@ public sealed class PurgeDataService : IPurgeDataService
                     $"ALTER TABLE [{table}] WITH CHECK CHECK CONSTRAINT ALL;", ct);
             }
 
+            await _numberGenerator.ResetAsync(ct);
             await transaction.CommitAsync(ct);
         }
         catch

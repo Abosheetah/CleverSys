@@ -4,6 +4,24 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace CleverSys.Infrastructure.Persistence.Configurations;
 
+public sealed class ItemWarehouseStockConfiguration : IEntityTypeConfiguration<ItemWarehouseStock>
+{
+    public void Configure(EntityTypeBuilder<ItemWarehouseStock> builder)
+    {
+        builder.ToTable("ItemWarehouseStocks");
+        builder.Property(x => x.RowVersion).IsRowVersion();
+        builder.HasIndex(x => new { x.ItemId, x.WarehouseId }).IsUnique();
+        builder.HasOne(x => x.Item)
+            .WithMany(i => i.Stocks)
+            .HasForeignKey(x => x.ItemId)
+            .OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne(x => x.Warehouse)
+            .WithMany(w => w.Stocks)
+            .HasForeignKey(x => x.WarehouseId)
+            .OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
 public sealed class InventoryAdjustmentConfiguration : IEntityTypeConfiguration<InventoryAdjustment>
 {
     public void Configure(EntityTypeBuilder<InventoryAdjustment> builder)

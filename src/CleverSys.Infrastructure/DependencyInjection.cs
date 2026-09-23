@@ -25,6 +25,7 @@ public static class DependencyInjection
         services.AddScoped<IUnitOfWork, UnitOfWork>();
         services.AddScoped<IPasswordHasher, Pbkdf2PasswordHasher>();
         services.AddScoped<ICurrentUser, SessionCurrentUser>();
+        services.AddScoped<INumberSequenceAllocator, DatabaseNumberSequenceAllocator>();
         services.AddScoped<INumberGenerator, SequentialNumberGenerator>();
         services.AddSingleton<IWhatsAppSender, WhatsAppSender>();
 

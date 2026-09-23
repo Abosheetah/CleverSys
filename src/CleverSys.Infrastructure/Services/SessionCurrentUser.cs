@@ -10,6 +10,10 @@ public sealed class SessionCurrentUser : ICurrentUser
     public UserRole? Role { get; private set; }
     public long PermissionFlags { get; private set; }
     public bool IsAuthenticated => UserId.HasValue;
+    public bool HasPermission(SystemPermission permission) =>
+        IsAuthenticated
+        && Role.HasValue
+        && SystemPermissionPolicy.HasPermission(Role.Value, PermissionFlags, permission);
 
     public void SetSession(Guid? userId, string? username, UserRole? role = null, long permissionFlags = 0)
     {

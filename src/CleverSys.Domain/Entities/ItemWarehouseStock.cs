@@ -23,6 +23,8 @@ public class ItemWarehouseStock : Entity
     /// <summary>كمية الخطر — لو انخفض المخزون دونها يظهر تنبيه لإعادة الطلب.</summary>
     public decimal DangerQuantity { get; private set; }
 
+    public byte[] RowVersion { get; private set; } = [];
+
     /// <summary>الكمية الصالحة للبيع الفوري = المتاحة - المسلّة.</summary>
     public decimal AvailableQuantity => Quantity - AllocatedQuantity;
 
@@ -55,7 +57,7 @@ public class ItemWarehouseStock : Entity
 
     public void AdjustQuantity(decimal delta)
     {
-        if (Quantity + delta < 0)
+        if (delta < 0 && -delta > AvailableQuantity)
         {
             throw new InvalidOperationException("الكمية غير كافية في المخزن لإتمام هذه الحركة.");
         }

@@ -32,6 +32,7 @@ Temp/
 # ===== Local tooling (absolute machine paths) =====
 .codegpt-game.json
 .run-app.ps1
+.opencode/
 
 # ===== OS =====
 Thumbs.db
@@ -45,3 +46,10 @@ appsettings.Development.json
 # ===== License tool private keys (vendor-only, never shipped/committed) =====
 license_private.pem
 *.license-private.pem
+
+# ===== Test artifacts =====
+tests/CoverageResults/
+BenchmarkDotNet.Artifacts/
+tests/**/bin/
+tests/**/obj/
+TestResults/

@@ -40,8 +40,10 @@ public class NavPolicyTests
         Assert.False(basePerms.HasFlag(SystemPermission.QuickSale));
         Assert.False(basePerms.HasFlag(SystemPermission.Purchases));
         Assert.False(basePerms.HasFlag(SystemPermission.Expenses));
+        Assert.False(basePerms.HasFlag(SystemPermission.StockTransfers));
         Assert.False(basePerms.HasFlag(SystemPermission.Users));
         Assert.False(basePerms.HasFlag(SystemPermission.Settings));
+        Assert.False(AccessRules.RouteAllowed("inventory/transfers", UserRole.Viewer, 0));
     }
 
     [Fact]
@@ -91,6 +93,7 @@ public class AccessRulesTests
     [InlineData("items/new", SystemPermission.Items)]
     [InlineData("categories", SystemPermission.Categories)]
     [InlineData("inventory/adjustments/new", SystemPermission.InventoryAdjustments)]
+    [InlineData("inventory/transfers", SystemPermission.StockTransfers)]
     [InlineData("customers", SystemPermission.Customers)]
     [InlineData("customers/new", SystemPermission.Customers)]
     [InlineData("customer-ledger/084F7C60-0000-0000-0000-000000000000", SystemPermission.CustomerLedger)]
@@ -131,6 +134,7 @@ public class AccessRulesTests
     [InlineData("items", SystemPermission.Items)]
     [InlineData("categories", SystemPermission.Categories)]
     [InlineData("inventory/adjustments/new", SystemPermission.InventoryAdjustments)]
+    [InlineData("inventory/transfers", SystemPermission.StockTransfers)]
     [InlineData("customers", SystemPermission.Customers)]
     [InlineData("customer-ledger/084F7C60-0000-0000-0000-000000000000", SystemPermission.CustomerLedger)]
     [InlineData("customer-payments", SystemPermission.CustomerPayments)]

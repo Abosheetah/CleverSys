@@ -24,6 +24,7 @@ public static class DependencyInjection
         services.AddTransient(typeof(IPipelineBehavior<,>), typeof(ValidationBehavior<,>));
         services.AddScoped<ScopedRequestGate>();
         services.AddTransient(typeof(IPipelineBehavior<,>), typeof(ScopedRequestGateBehavior<,>));
+        services.AddTransient(typeof(IPipelineBehavior<,>), typeof(ConcurrencyRetryBehavior<,>));
 
         services.AddScoped<IPostingService, PostingService>();
         services.AddScoped<IAccountDefaultsService, AccountDefaultsService>();

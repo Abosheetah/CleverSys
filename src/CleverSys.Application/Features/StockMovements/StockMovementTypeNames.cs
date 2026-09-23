@@ -17,6 +17,8 @@ public static class StockMovementTypeNames
         StockMovementType.PositiveAdjustment => "تسوية (زيادة)",
         StockMovementType.NegativeAdjustment => "تسوية (نقص)",
         StockMovementType.Wastage => "بضاعة تالفة",
+        StockMovementType.TransferOut => "تحويل (خروج)",
+        StockMovementType.TransferIn => "تحويل (دخول)",
         _ => type.ToString(),
     };
 }

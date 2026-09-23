@@ -21,6 +21,8 @@ public sealed class UnitOfWork(AppDbContext context) : IUnitOfWork
     public Task<int> SaveChangesAsync(CancellationToken ct = default) =>
         context.SaveChangesAsync(ct);
 
+    public void ClearChanges() => context.ChangeTracker.Clear();
+
     public async Task<ITransaction> BeginTransactionAsync(CancellationToken ct = default)
     {
         var transaction = await context.Database.BeginTransactionAsync(ct);

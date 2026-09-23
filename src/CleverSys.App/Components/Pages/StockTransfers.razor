@@ -1,0 +1,472 @@
+@page "/inventory/transfers"
+@using MediatR
+@using CleverSys.Application.Features.InventoryAdjustments
+@using CleverSys.Application.Features.Lookups
+@using CleverSys.Application.Features.StockTransfers
+@using CleverSys.Application.Features.StockMovements
+@using CleverSys.Application.Abstractions
+@using CleverSys.Domain.Enums
+@using CleverSys.Shared
+@inject ISender Mediator
+@inject ICurrentUser CurrentUser
+
+<PageTitle>تحويل المخزون</PageTitle>
+
+<div class="content">
+    <div class="page-head">
+        <div>
+            <h1 class="page-title">تحويل المخزون</h1>
+            <p class="page-desc">انقل أرصدة الأصناف بين المخازن — مسودة ثم شحن (يخصم من المصدر) ثم استلام (يُضيف للوجهة).</p>
+        </div>
+        @if (CurrentUser.HasPermission(SystemPermission.Reports))
+        {
+            <a class="btn btn-outline" href="reports/stock-movements" style="font-size:13px; padding:8px 14px">سجل حركات المخزون ←</a>
+        }
+    </div>
+
+    @if (loading)
+    {
+        <div class="table-wrap">
+            <div class="empty-card"><span>جارِ التحميل…</span></div>
+        </div>
+    }
+    else
+    {
+        <div class="pos-shell">
+            <section class="pos-products">
+                <div class="pos-bar">
+                    <div class="toolbar-search" style="position:relative; flex:1; min-width:260px">
+                        <span class="icon-embed">⌕</span>
+                        <input class="toolbar-search-input" placeholder="ابحث بالاسم أو الكود…" value="@search"
+                               @oninput="(e) => search = e.Value?.ToString() ?? string.Empty"
+                               @onkeyup="SearchKey" />
+                    </div>
+                    <span class="badge-info">@FilteredProducts.Count صنف</span>
+                </div>
+
+                @if (catalogError != null)
+                {
+                    <div class="alert-error">@catalogError</div>
+                }
+                else if (!FilteredProducts.Any())
+                {
+                    <div class="empty-card"><span>اختر مخزن المصدر لعرض أصنافه المسجّلة فيه.</span></div>
+                }
+                else
+                {
+                    <div class="pos-grid">
+                        @foreach (var item in FilteredProducts)
+                        {
+                            <button class="pos-card" @onclick="() => AddToTicket(item)">
+                                <span class="pos-card-name">@item.Name</span>
+                                <span class="pos-card-code">@item.Code</span>
+                                <span class="pos-card-price" style="font-size:11px; color:var(--text-muted)">متاح @item.AvailableQuantity.ToString("N0")</span>
+                                @if (item.IsLow)
+                                {
+                                    <span class="badge danger">منخفض</span>
+                                }
+                            </button>
+                        }
+                    </div>
+                }
+            </section>
+
+            <aside class="pos-ticket">
+                <div class="ticket-head">تحويل مخزون</div>
+
+                <div class="ticket-settings">
+                    <label class="field">من مخزن (المصدر)
+                        <select class="form-control" value="@fromWarehouseId" @onchange="OnFromWarehouseChanged">
+                            <option value="">— اختر —</option>
+                            @foreach (var w in warehouses)
+                            {
+                                <option value="@w.Id">@w.Name</option>
+                            }
+                        </select>
+                    </label>
+                    <label class="field">إلى مخزن (الوجهة)
+                        <select class="form-control" value="@toWarehouseId" @onchange="(e) => toWarehouseId = e.Value?.ToString() ?? string.Empty">
+                            <option value="">— اختر —</option>
+                            @foreach (var w in warehouses.Where(w => w.Id.ToString() != fromWarehouseId))
+                            {
+                                <option value="@w.Id">@w.Name</option>
+                            }
+                        </select>
+                    </label>
+                    <label class="field">ملاحظات
+                        <input class="form-control" maxlength="1000" placeholder="اختياري (سبب التحويل…)" @bind="notes" @bind:event="oninput" />
+                    </label>
+                </div>
+
+                <div class="ticket-lines">
+                    @foreach (var line in lines)
+                    {
+                        <div class="ticket-line">
+                            <div class="tl-top">
+                                <span class="tl-name">@line.ItemName</span>
+                                <button class="tl-remove" @onclick="() => RemoveLine(line)">×</button>
+                            </div>
+                            <div class="tl-body">
+                                <span class="tl-unit" style="font-size:11px; color:var(--text-muted); min-width:52px">متاح: @line.Available.ToString("N0")</span>
+                                <div class="tl-qty">
+                                    <button class="qty-btn" @onclick="() => StepQty(line, -1)">−</button>
+                                    <input class="form-control qty-input" type="number" step="0.0001" min="0" @bind="line.Qty" @bind:event="oninput" />
+                                    <button class="qty-btn" @onclick="() => StepQty(line, 1)">+</button>
+                                </div>
+                            </div>
+                            <div class="tl-total">@line.Qty.ToString("N0")</div>
+                        </div>
+                    }
+                    @if (!lines.Any())
+                    {
+                        <div class="ticket-empty">لا توجد أصناف بعد — اضغط صنفًا من اليسار.</div>
+                    }
+                </div>
+
+                <div class="ticket-totals">
+                    <div class="tt-row"><span>عدد الأصناف</span><span class="num">@lines.Count(l => l.Qty > 0)</span></div>
+                </div>
+
+                <button class="btn btn-sale btn-block" disabled="@busy" @onclick="CreateTransfer">
+                    @(busy ? "جارٍ الحفظ…" : "حفظ مسودة ✓")
+                </button>
+                @if (saveError != null)
+                {
+                    <div class="alert-error" style="margin-top:10px">@saveError</div>
+                }
+                @if (successMsg != null)
+                {
+                    <div class="form-msg text-ok" style="margin-top:10px">@successMsg</div>
+                }
+            </aside>
+        </div>
+
+        <div class="app-card" style="margin-top:14px">
+            <div class="section-title">تحويلات المخزون</div>
+            <table class="table table-hover">
+                <thead>
+                    <tr>
+                        <th>الرقم</th>
+                        <th>التاريخ</th>
+                        <th>من</th>
+                        <th>إلى</th>
+                        <th>الحالة</th>
+                        <th>الأصناف</th>
+                        <th>إجراءات</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (!transferLog.Any())
+                    {
+                        <tr>
+                            <td colspan="7" class="text-center" style="padding:28px">لا توجد تحويلات بعد.</td>
+                        </tr>
+                    }
+                    else
+                    {
+                        @foreach (var t in transferLog)
+                        {
+                            <tr>
+                                <td class="fw-700">@t.Number</td>
+                                <td>@t.TransferDate.ToString("dd/MM/yyyy")</td>
+                                <td>@t.FromWarehouseName</td>
+                                <td>@t.ToWarehouseName</td>
+                                <td><span class="badge @StatusBadge(t.Status)">@t.StatusName</span></td>
+                                <td>@t.ItemCount</td>
+                                <td>
+                                    <div style="display:flex; gap:6px; flex-wrap:wrap">
+                                        @if (t.Status == StockTransferStatus.Draft)
+                                        {
+                                            <button class="btn btn-sm btn-outline" disabled="@(busyId == t.Id)" @onclick="() => Ship(t.Id)">إرسال</button>
+                                        }
+                                        @if (t.Status == StockTransferStatus.Sent)
+                                        {
+                                            <button class="btn btn-sm btn-outline" disabled="@(busyId == t.Id)" @onclick="() => Receive(t.Id)">استلام</button>
+                                        }
+                                        @if (t.Status is StockTransferStatus.Draft or StockTransferStatus.Sent)
+                                        {
+                                            <button class="btn btn-sm btn-outline-danger" disabled="@(busyId == t.Id)" @onclick="() => Cancel(t.Id)">إلغاء</button>
+                                        }
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@code {
+    private class TransferLine
+    {
+        public Guid ItemId;
+        public string ItemName = string.Empty;
+        public decimal Qty = 1m;
+        public decimal Available;
+    }
+
+    private bool loading = true;
+    private string search = string.Empty;
+    private string? catalogError;
+    private List<AdjustmentCatalogItemDto> catalog = new();
+    private List<TransferLine> lines = new();
+    private List<StockTransferListItemDto> transferLog = new();
+
+    private readonly List<LookupOptionDto> warehouses = new();
+
+    private string fromWarehouseId = string.Empty;
+    private string toWarehouseId = string.Empty;
+    private string notes = string.Empty;
+    private bool busy;
+    private Guid? busyId;
+    private string? saveError;
+    private string? successMsg;
+
+    private List<AdjustmentCatalogItemDto> FilteredProducts =>
+        string.IsNullOrWhiteSpace(search)
+            ? catalog
+            : catalog.Where(c => c.Name.Contains(search.Trim(), StringComparison.OrdinalIgnoreCase)
+                              || c.Code.Contains(search.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var lookups = await Mediator.Send(new GetLookupsQuery());
+            if (lookups.IsSuccess)
+            {
+                warehouses.AddRange(lookups.Value!.Warehouses);
+                if (warehouses.Count == 1)
+                {
+                    fromWarehouseId = warehouses[0].Id.ToString();
+                }
+                else if (warehouses.Count > 1)
+                {
+                    fromWarehouseId = warehouses[0].Id.ToString();
+                    toWarehouseId = warehouses[1].Id.ToString();
+                }
+            }
+
+            await LoadLog();
+            if (!string.IsNullOrWhiteSpace(fromWarehouseId))
+            {
+                await LoadCatalog();
+            }
+
+            loading = false;
+        }
+        catch (Exception ex)
+        {
+            catalogError = ex.Message;
+            loading = false;
+        }
+    }
+
+    private async Task SearchKey(Microsoft.AspNetCore.Components.Web.KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && string.IsNullOrWhiteSpace(fromWarehouseId) == false)
+        {
+            await LoadCatalog();
+        }
+    }
+
+    private async Task OnFromWarehouseChanged(Microsoft.AspNetCore.Components.ChangeEventArgs e)
+    {
+        fromWarehouseId = e.Value?.ToString() ?? string.Empty;
+        if (toWarehouseId == fromWarehouseId)
+        {
+            toWarehouseId = string.Empty;
+        }
+
+        lines.Clear();
+        successMsg = null;
+        saveError = null;
+        await LoadCatalog();
+    }
+
+    private async Task LoadCatalog()
+    {
+        catalogError = null;
+        if (string.IsNullOrWhiteSpace(fromWarehouseId))
+        {
+            catalog = new();
+            return;
+        }
+
+        var res = await Mediator.Send(new GetAdjustmentCatalogQuery(Guid.Parse(fromWarehouseId)));
+        if (res.IsSuccess)
+        {
+            catalog = res.Value!;
+        }
+        else
+        {
+            catalog = new();
+            catalogError = res.Error;
+        }
+    }
+
+    private async Task LoadLog()
+    {
+        var res = await Mediator.Send(new ListStockTransfersQuery());
+        if (res.IsSuccess)
+        {
+            transferLog = res.Value!;
+            saveError = null;
+        }
+        else
+        {
+            transferLog = new();
+            saveError = res.Error;
+        }
+    }
+
+    private void AddToTicket(AdjustmentCatalogItemDto item)
+    {
+        saveError = null;
+        successMsg = null;
+        var existing = lines.FirstOrDefault(l => l.ItemId == item.ItemId);
+        if (existing != null)
+        {
+            existing.Qty += 1;
+            return;
+        }
+
+        lines.Add(new TransferLine
+        {
+            ItemId = item.ItemId,
+            ItemName = item.Name,
+            Available = item.AvailableQuantity,
+        });
+    }
+
+    private void StepQty(TransferLine line, int delta)
+    {
+        var next = line.Qty + delta;
+        if (next >= 0)
+        {
+            line.Qty = next;
+        }
+    }
+
+    private void RemoveLine(TransferLine line) => lines.Remove(line);
+
+    private async Task CreateTransfer()
+    {
+        saveError = null;
+        successMsg = null;
+
+        if (string.IsNullOrWhiteSpace(fromWarehouseId))
+        {
+            saveError = "اختر مخزن المصدر أولاً.";
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(toWarehouseId))
+        {
+            saveError = "اختر مخزن الوجهة أولاً.";
+            return;
+        }
+
+        if (fromWarehouseId == toWarehouseId)
+        {
+            saveError = "مخزن المصدر والوجهة يجب أن يكونا مختلفين.";
+            return;
+        }
+
+        var requestedLines = lines.Where(l => l.Qty > 0).ToList();
+        if (requestedLines.Count == 0)
+        {
+            saveError = "حدد كمية أكبر من صفر لصنف واحد على الأقل.";
+            return;
+        }
+
+        if (requestedLines.Any(l => l.Qty > l.Available))
+        {
+            saveError = "إحدى الكميات تتجاوز المتاح في مخزن المصدر — راجع الأسطر.";
+            return;
+        }
+
+        busy = true;
+        try
+        {
+            var request = new CreateStockTransferCommand(
+                Guid.Parse(fromWarehouseId),
+                Guid.Parse(toWarehouseId),
+                string.IsNullOrWhiteSpace(notes) ? null : notes.Trim(),
+                requestedLines
+                    .Select(l => new StockTransferLineRequest(l.ItemId, l.Qty))
+                    .ToList());
+
+            var result = await Mediator.Send(request);
+            if (result.IsSuccess)
+            {
+                successMsg = $"تم حفظ التحويل {result.Value!.Number} كمسودة — ارسله لخصم الكميات من المصدر.";
+                lines.Clear();
+                catalogError = null;
+                await LoadCatalog();
+                await LoadLog();
+            }
+            else
+            {
+                saveError = result.Error;
+            }
+        }
+        catch (Exception ex)
+        {
+            saveError = $"تعذر حفظ التحويل: {ex.Message}";
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task Ship(Guid id) => await RunOperation(id, new SendStockTransferCommand(id), "تم شحن التحويل وخصم الكميات من مخزن المصدر.");
+
+    private async Task Receive(Guid id) => await RunOperation(id, new ReceiveStockTransferCommand(id), "تم استلام التحويل وإضافة الكميات لمخزن الوجهة.");
+
+    private async Task Cancel(Guid id) => await RunOperation(id, new CancelStockTransferCommand(id), "تم إلغاء التحويل.");
+
+    private async Task RunOperation(Guid id, IRequest<Result<StockTransferDto>> request, string successMessage)
+    {
+        busyId = id;
+        saveError = null;
+        successMsg = null;
+        try
+        {
+            var result = await Mediator.Send(request);
+            if (result.IsSuccess)
+            {
+                successMsg = $"{successMessage} ({result.Value!.Number})";
+                if (!string.IsNullOrWhiteSpace(fromWarehouseId))
+                {
+                    await LoadCatalog();
+                }
+                await LoadLog();
+            }
+            else
+            {
+                saveError = result.Error;
+            }
+        }
+        catch (Exception ex)
+        {
+            saveError = $"تعذر تنفيذ العملية: {ex.Message}";
+        }
+        finally
+        {
+            busyId = null;
+        }
+    }
+
+    private static string StatusBadge(StockTransferStatus status) => status switch
+    {
+        StockTransferStatus.Draft => "badge-muted",
+        StockTransferStatus.Sent => "badge-warning",
+        StockTransferStatus.Received => "badge-success",
+        StockTransferStatus.Cancelled => "badge-danger",
+        _ => "badge-muted",
+    };
+}

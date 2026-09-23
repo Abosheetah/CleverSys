@@ -10,38 +10,12 @@ namespace CleverSys.App.Policies;
 public static class NavPolicy
 {
     /// <summary>الصلاحيات الافتراضية لكل دور — تُطبَّق عندما لا توجد صلاحيات صريحة للمستخدم (None).</summary>
-    public static SystemPermission BasePermissions(UserRole role) => role switch
-    {
-        UserRole.Admin => SystemPermission.All,
-        UserRole.Manager => SystemPermission.All,
-        UserRole.Cashier => SystemPermission.QuickSale | SystemPermission.Sales | SystemPermission.Installments
-                          | SystemPermission.Items | SystemPermission.Categories | SystemPermission.InventoryAdjustments
-                          | SystemPermission.Customers | SystemPermission.CustomerLedger | SystemPermission.CustomerPayments
-                          | SystemPermission.DebitNotes | SystemPermission.CreditNotes
-                          | SystemPermission.Suppliers | SystemPermission.SupplierPayments
-                          | SystemPermission.Shifts,
-        UserRole.Viewer => SystemPermission.Sales | SystemPermission.Installments
-                         | SystemPermission.Items | SystemPermission.Categories | SystemPermission.InventoryAdjustments
-                         | SystemPermission.Customers | SystemPermission.CustomerLedger | SystemPermission.CustomerPayments
-                         | SystemPermission.DebitNotes | SystemPermission.CreditNotes
-                         | SystemPermission.Suppliers | SystemPermission.SupplierPayments
-                         | SystemPermission.Shifts | SystemPermission.Reports | SystemPermission.Notifications,
-        _ => SystemPermission.None,
-    };
+    public static SystemPermission BasePermissions(UserRole role) =>
+        SystemPermissionPolicy.BasePermissions(role);
 
     /// <summary>الصلاحيات الفعلية المخوَّل بها المستخدم (أدمن = الكل حتى لو عُدّلت صلاحياته).</summary>
-    public static SystemPermission EffectivePermissions(UserRole role, long permissionFlags)
-    {
-        if (role == UserRole.Admin)
-        {
-            return SystemPermission.All;
-        }
-
-        var explicitFlags = (SystemPermission)permissionFlags;
-        return explicitFlags != SystemPermission.None
-            ? explicitFlags
-            : BasePermissions(role);
-    }
+    public static SystemPermission EffectivePermissions(UserRole role, long permissionFlags) =>
+        SystemPermissionPolicy.EffectivePermissions(role, permissionFlags);
 
     /// <summary>هل يملك المستخدم صلاحية الوصول لفيتشر/شاشة معينة؟</summary>
     public static bool CanAccess(SystemPermission feature, UserRole role, long permissionFlags)
@@ -89,6 +63,7 @@ public static class AccessRules
             ("purchase-returns", _) => SystemPermission.PurchaseReturns,
             ("items", _) => SystemPermission.Items,
             ("categories", _) => SystemPermission.Categories,
+            ("inventory", "transfers") => SystemPermission.StockTransfers,
             ("inventory", _) => SystemPermission.InventoryAdjustments,
             ("customers", _) => SystemPermission.Customers,
             ("customer-ledger", _) => SystemPermission.CustomerLedger,

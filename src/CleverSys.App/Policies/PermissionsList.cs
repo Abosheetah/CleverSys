@@ -31,6 +31,7 @@ public static class PermissionsList
         new(SystemPermission.Items, "الأصناف", FeatureGroup.Inventory),
         new(SystemPermission.Categories, "التصنيفات", FeatureGroup.Inventory),
         new(SystemPermission.InventoryAdjustments, "تسوية الجرد", FeatureGroup.Inventory),
+        new(SystemPermission.StockTransfers, "تحويل المخزون", FeatureGroup.Inventory),
 
         // العملاء
         new(SystemPermission.Customers, "بيانات العملاء", FeatureGroup.Customers),
