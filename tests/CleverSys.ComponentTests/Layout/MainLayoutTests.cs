@@ -41,6 +41,7 @@ public class MainLayoutTests
         Assert.Equal("sara", cut.Find(".profile-name").TextContent);
         Assert.Equal("مدير", cut.Find(".profile-role").TextContent);
         Assert.Equal("S", cut.Find(".profile-avatar").TextContent);
+        Assert.Equal("images/cleversys-logo.png", cut.Find("img.brand-mark-image").GetAttribute("src"));
         Assert.NotNull(cut.Find("#secret"));
         Assert.Equal(0, cut.FindAll(".login-required-card").Count);
     }

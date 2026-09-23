@@ -1004,7 +1004,8 @@ table.table-hover tbody tr:hover { background: var(--sand); }
 .login-page { width: 100%; max-width: 400px; }
 .login-card { background: #FDFBF5; border-radius: 20px; padding: 34px 28px; box-shadow: 0 24px 60px rgba(0,0,0,.35); display: grid; gap: 16px; }
 .login-brand { text-align: center; margin-bottom: 6px; }
-.logo-lg { width: 68px; height: 68px; font-size: 30px; margin: 0 auto 12px; }
+.logo-lg { width: 72px; height: 84px; margin: 0 auto 10px; }
+.app-logo { display: block; object-fit: contain; object-position: center; }
 .login-brand .brand-name { font-size: 26px; }
 .login-hint { text-align: center; color: var(--text-muted); font-size: 12px; margin: 6px 0 0; }
 .form-control-lg { padding: 12px 14px; font-size: 16px; }
@@ -1083,6 +1084,10 @@ table.table-hover tbody tr:hover { background: var(--sand); }
 .brand-mark {
   width:36px; height:36px; border-radius:9px; background:var(--primary);
   color:#fff; display:grid; place-items:center; font-weight:800; font-size:18px;
+}
+.brand-mark-image {
+  width:34px; height:40px; padding:0; border-radius:0; background:transparent;
+  display:block; object-fit:contain; object-position:center;
 }
 .brand-text { line-height:1.2; }
 .brand-name { font-weight:800; color:var(--ink); font-size:15px; }

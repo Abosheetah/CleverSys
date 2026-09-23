@@ -15,7 +15,7 @@
     <!-- الشريط العلوي -->
     <header class="topbar">
         <div class="topbar-brand">
-            <div class="brand-mark">@BrandMark()</div>
+            <img class="brand-mark brand-mark-image" src="images/cleversys-logo.png" alt="CleverSys" />
             <div class="brand-text">
                 <div class="brand-name">@BrandName()</div>
                 <div class="brand-sub">@BrandSub()</div>
@@ -91,8 +91,6 @@
     private string _path = string.Empty;
     private string _globalSearch = string.Empty;
     private string? _licenseCompany = null;
-
-    private string BrandMark() => string.IsNullOrEmpty(_licenseCompany) ? "ك" : _licenseCompany[..1].ToUpperInvariant();
 
     private string BrandName() => string.IsNullOrEmpty(_licenseCompany) ? "كليفرسيس" : _licenseCompany;
 

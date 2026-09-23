@@ -16,6 +16,7 @@ public class LoginTests
         using var cut = ctx.Render<CleverSys.App.Components.Pages.Login>();
 
         Assert.Equal(2, cut.FindAll("input.form-control").Count);
+        Assert.Equal("images/cleversys-logo.png", cut.Find("img.logo-lg").GetAttribute("src"));
         var button = cut.Find("button.btn");
         Assert.Contains("btn-primary", button.GetAttribute("class"));
         Assert.Null(button.GetAttribute("disabled"));
