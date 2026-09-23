@@ -5,6 +5,8 @@ using CleverSys.App.Services.BarcodeScanning;
 using CleverSys.App.Services.Printing;
 using CleverSys.Application.Abstractions;
 using CleverSys.Application.Features.Accounts;
+using CleverSys.Application.Features.CompanyProfile;
+using CleverSys.Application.Features.CustomerLedgerModule;
 using CleverSys.Application.Features.CustomerPayments;
 using CleverSys.Application.Features.Notifications;
 using CleverSys.Application.Features.Periods;
@@ -87,6 +89,7 @@ public static class ComponentTestFactory
         ctx.Services.AddSingleton<ICurrentUser>(userMock.Object);
         ctx.Services.AddSingleton<INotificationEvents>(new NotificationEvents());
         ctx.Services.AddSingleton<IInventoryPdfExporter, FakeInventoryPdfExporter>();
+        ctx.Services.AddSingleton<ICustomerStatementPdfExporter, FakeCustomerStatementPdfExporter>();
         ctx.Services.AddSingleton<IPdfFileSaver, FakePdfFileSaver>();
         ctx.Services.AddSingleton<IBarcodeScannerService>(new FakeBarcodeScannerService());
         ctx.Services.AddSingleton<IReceiptPreviewService>(new FakeReceiptPreviewService());
@@ -120,6 +123,11 @@ public static class ComponentTestFactory
     private sealed class FakeInventoryPdfExporter : IInventoryPdfExporter
     {
         public byte[] BuildPdf(InventoryByWarehouseDto data) => [];
+    }
+
+    private sealed class FakeCustomerStatementPdfExporter : ICustomerStatementPdfExporter
+    {
+        public byte[] BuildPdf(CustomerLedgerDto ledger, CompanyProfileDto profile, DateTime fromDate, DateTime toDate) => [];
     }
 
     private sealed class FakePdfFileSaver : IPdfFileSaver

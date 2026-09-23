@@ -1,5 +1,6 @@
 using Bunit;
 using CleverSys.App.Components.Pages;
+using CleverSys.Application.Features.CompanyProfile;
 using CleverSys.Application.Features.CustomerLedgerModule;
 using CleverSys.ComponentTests.Support;
 using CleverSys.Domain.Enums;
@@ -87,5 +88,22 @@ public class CustomerLedgerTests
 
         cut.Find(".modal-close").Click();
         cut.WaitForAssertion(() => Assert.Equal(0, cut.FindAll(".modal-panel").Count));
+    }
+
+    [Fact]
+    public void Ledger_PrintStatementPdf_ShowsSuccessMessage()
+    {
+        var (ctx, sender, _) = ComponentTestFactory.Create();
+        using var _ = ctx;
+
+        sender.Returns<GetCompanyProfileQuery, CompanyProfileBundleDto>(
+            TestData.CompanyProfileBundle());
+
+        using var cut = Render(ctx, sender);
+
+        Assert.Contains("طباعة PDF (A5)", cut.Markup);
+
+        cut.FindAll("button").First(b => b.TextContent.Contains("طباعة PDF")).Click();
+        cut.WaitForAssertion(() => Assert.Contains("تم إنشاء كشف الحساب", cut.Markup));
     }
 }

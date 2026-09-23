@@ -1,8 +1,12 @@
 @page "/customer-ledger/{CustomerId:guid}"
 @using CleverSys.Application.Features.CustomerLedgerModule
+@using CleverSys.Application.Features.CompanyProfile
 @using CleverSys.Domain.Enums
+@using CleverSys.App.Services
 @using CleverSys.Shared
 @inject ISender Mediator
+@inject ICustomerStatementPdfExporter StatementExporter
+@inject IPdfFileSaver PdfFileSaver
 
 <PageTitle>كشف حساب العميل</PageTitle>
 
@@ -14,9 +18,17 @@
         </div>
         <div class="head-actions">
             <a class="btn btn-outline" href="customers">← العملاء</a>
+            <button class="btn btn-outline" disabled="@pdfBusy" @onclick="ExportStatementPdf">
+                @((pdfBusy) ? "جارِ الإنشاء…" : "طباعة PDF (A5)")
+            </button>
             <button class="btn btn-primary" @onclick="OpenPaymentWizard">+ تسجيل سداد</button>
         </div>
     </div>
+
+    @if (pdfMsg != null)
+    {
+        <div class="@(pdfError ? "alert-error" : "alert-success")" style="margin-bottom:12px">@pdfMsg</div>
+    }
 
     @if (loadError != null)
     {
@@ -151,6 +163,61 @@
     }
 
     private void OpenPaymentWizard() => showWizard = true;
+
+    private bool pdfBusy;
+    private string? pdfMsg;
+    private bool pdfError;
+
+    private async Task ExportStatementPdf()
+    {
+        if (pdfBusy)
+        {
+            return;
+        }
+
+        if (ledger == null)
+        {
+            await LoadLedger();
+        }
+
+        if (ledger == null)
+        {
+            return;
+        }
+
+        pdfBusy = true;
+        pdfMsg = null;
+        pdfError = false;
+
+        try
+        {
+            var profileResult = await Mediator.Send(new GetCompanyProfileQuery());
+            if (!profileResult.IsSuccess)
+            {
+                throw new InvalidOperationException(profileResult.Error);
+            }
+
+            var bytes = StatementExporter.BuildPdf(ledger, profileResult.Value.Profile, fromDate, toDate);
+            var fileName = $"كشف-حساب-{Sanitize(ledger.CustomerName)}-{DateTime.Now:yyyyMMdd-HHmm}.pdf";
+            var path = await PdfFileSaver.SaveAsync(fileName, bytes);
+            await PdfFileSaver.OpenAsync(path);
+            pdfError = false;
+            pdfMsg = $"تم إنشاء كشف الحساب: {path}";
+        }
+        catch (Exception ex)
+        {
+            pdfError = true;
+            pdfMsg = $"تعذّر إنشاء ملف PDF: {ex.Message}";
+        }
+
+        pdfBusy = false;
+    }
+
+    private static string Sanitize(string value)
+    {
+        var invalid = Path.GetInvalidFileNameChars();
+        return new string(value.Where(c => !invalid.Contains(c)).ToArray());
+    }
 
     private string GetRowClass(LedgerEntryType type) => type switch
     {
