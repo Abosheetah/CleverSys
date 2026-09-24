@@ -36,6 +36,52 @@ public sealed class EnqueueBarcodePrintCommandValidator : AbstractValidator<Enqu
     }
 }
 
+public sealed class EnqueueBarcodePrintCommandHandler(
+    IRepository<PrintJob> jobRepository,
+    IRepository<LabelTemplate> labelTemplateRepos,
+    IUnitOfWork unitOfWork)
+    : IRequestHandler<EnqueueBarcodePrintCommand, Result<PrintJobDto>>
+{
+    public async Task<Result<PrintJobDto>> Handle(EnqueueBarcodePrintCommand request, CancellationToken ct)
+    {
+        if (request.EntityId == Guid.Empty
+            || string.IsNullOrWhiteSpace(request.EntityType)
+            || string.IsNullOrWhiteSpace(request.BarcodeValue)
+            || request.Copies is < 1 or > 5)
+        {
+            return Result<PrintJobDto>.Failure("بيانات مهمة طباعة الملصق غير صالحة.");
+        }
+
+        var template = await labelTemplateRepos.Query()
+            .FirstOrDefaultAsync(t => t.Id == request.LabelTemplateId && t.IsActive, ct);
+        if (template is null)
+        {
+            return Result<PrintJobDto>.Failure("قالب الملصق غير موجود أو غير نشط.");
+        }
+
+        var barcodeValue = request.BarcodeValue.Trim();
+        var job = PrintJob.Create(
+            ReceiptDocumentType.None,
+            request.EntityId,
+            barcodeValue,
+            template.Id,
+            template.Version,
+            profileId: null,
+            profileLayoutVersion: 1,
+            copies: request.Copies,
+            isReprint: request.IsReprint,
+            reprintOfJobId: request.ReprintOfJobId,
+            printJobType: PrintJobType.BarcodeLabel,
+            barcodeValue: barcodeValue,
+            labelTemplateId: template.Id,
+            printerConfigurationId: request.PrinterConfigurationId);
+
+        jobRepository.Add(job);
+        await unitOfWork.SaveChangesAsync(ct);
+        return Result<PrintJobDto>.Success(PrintJobMapper.ToDto(job));
+    }
+}
+
 public sealed record GetPrinterConfigurationsQuery(bool IncludeInactive = false)
     : IRequest<Result<IReadOnlyList<PrinterConfigurationDto>>>;
 
@@ -120,7 +166,8 @@ public sealed record GetBarcodePrintPreviewQuery(
     Guid EntityId,
     string EntityType,
     Guid LabelTemplateId,
-    int Quantity = 1)
+    int Quantity = 1,
+    string? BarcodeValue = null)
     : IRequest<Result<BarcodePrintPreviewDto>>;
 
 public sealed class GetBarcodePrintPreviewQueryHandler(
@@ -139,16 +186,25 @@ public sealed class GetBarcodePrintPreviewQueryHandler(
             return Result<BarcodePrintPreviewDto>.Failure("قالب الملصق غير موجود أو غير نشط.");
         }
 
-        var barcodeValue = barcodeGenerator.GenerateBarcodeValue(request.EntityType, request.EntityId);
-        var image = barcodeImage.SvgDataUri(barcodeValue, template.BarcodeType, template.BarcodeHeight);
+        var barcodeValue = string.IsNullOrWhiteSpace(request.BarcodeValue)
+            ? barcodeGenerator.GenerateBarcodeValue(request.EntityType, request.EntityId)
+            : request.BarcodeValue.Trim();
 
-        return Result<BarcodePrintPreviewDto>.Success(new BarcodePrintPreviewDto(
-            request.EntityId,
-            request.EntityType,
-            barcodeValue,
-            LabelTemplateDto.FromEntity(template),
-            request.Quantity,
-            image));
+        try
+        {
+            var image = barcodeImage.SvgDataUri(barcodeValue, template.BarcodeType, template.BarcodeHeight);
+            return Result<BarcodePrintPreviewDto>.Success(new BarcodePrintPreviewDto(
+                request.EntityId,
+                request.EntityType,
+                barcodeValue,
+                LabelTemplateDto.FromEntity(template),
+                request.Quantity,
+                image));
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Result<BarcodePrintPreviewDto>.Failure(ex.Message);
+        }
     }
 }
 

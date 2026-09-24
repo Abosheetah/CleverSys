@@ -265,7 +265,7 @@
     }
 </div>
 
-<BarcodePrintModal @ref="_printModal" @bind-Visible="_printModalVisible" EntityType="Item" EntityId="_createdItemValue" BarcodeValue="_createdBarcode" OnClosed="OnPrintClosed" />
+<BarcodePrintModal @bind-Visible="_printModalVisible" EntityType="Item" EntityId="@_createdItemValue" BarcodeValue="@_createdBarcode" OnClosed="OnPrintClosed" />
 
 @code {
     private bool _loading = true;
@@ -295,7 +295,6 @@
 
     private bool _focusNewBarcodeRow;
 
-    private BarcodePrintModal? _printModal;
     private bool _printModalVisible;
     private Guid _createdItemValue;
     private Guid? _createdItemId;
@@ -470,7 +469,7 @@
     private void AddStockRow() => _stocks.Add(new StockRow());
     private void RemoveStockRow(StockRow row) => _stocks.Remove(row);
 
-    private async Task OpenPrint()
+    private void OpenPrint()
     {
         if (!_createdItemId.HasValue)
         {
@@ -478,7 +477,6 @@
         }
 
         _printModalVisible = true;
-        await _printModal!.RefreshAndShowAsync();
     }
 
     private void OnPrintClosed()

@@ -78,6 +78,26 @@
     private string? error;
     private string? message;
     private bool messageIsError;
+    private bool lastVisible;
+    private Guid lastEntityId;
+    private string lastBarcodeValue = string.Empty;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var shouldRefresh = Visible
+            && (!lastVisible
+                || EntityId != lastEntityId
+                || !string.Equals(BarcodeValue, lastBarcodeValue, StringComparison.Ordinal));
+
+        lastVisible = Visible;
+        lastEntityId = EntityId;
+        lastBarcodeValue = BarcodeValue;
+
+        if (shouldRefresh)
+        {
+            await RefreshAndShowAsync();
+        }
+    }
 
     public async Task RefreshAndShowAsync()
     {
@@ -86,18 +106,18 @@
         message = null;
         quantity = 1;
         preview = null;
+        templates = new List<LabelTemplateDto>();
+        selectedTemplateId = null;
         try
         {
             var templatesResult = await Sender.Send(new GetLabelTemplatesQuery());
             if (!templatesResult.IsSuccess)
             {
                 error = templatesResult.Error;
-            }
-            else
-            {
-                templates = templatesResult.Value;
+                return;
             }
 
+            templates = templatesResult.Value ?? new List<LabelTemplateDto>();
             if (templates.Count > 0)
             {
                 selectedTemplateId = templates[0].Id;
@@ -107,6 +127,10 @@
             {
                 error = "لا يوجد قالب ملصق مفعّل — أنشئه من إعدادات ملصقات الباركود أولاً.";
             }
+        }
+        catch (Exception)
+        {
+            error = "تعذر تحميل معاينة الباركود.";
         }
         finally
         {
@@ -124,7 +148,8 @@
                 EntityId,
                 EntityType,
                 templateId,
-                Math.Max(1, quantity)));
+                Math.Max(1, quantity),
+                BarcodeValue));
             if (result.IsSuccess)
             {
                 preview = result.Value;
@@ -133,6 +158,10 @@
             {
                 error = result.Error;
             }
+        }
+        catch (Exception)
+        {
+            error = "تعذر إنشاء صورة الباركود للمعاينة.";
         }
         finally
         {

@@ -1,6 +1,8 @@
 using Bunit;
 using CleverSys.Application.Features.BaseData;
 using CleverSys.Application.Features.Items;
+using CleverSys.Application.Features.Printing;
+using CleverSys.Application.Features.Printing.Dtos;
 using CleverSys.ComponentTests.Support;
 using CleverSys.Shared;
 using MediatR;
@@ -116,6 +118,39 @@ public class ItemsTests
         sender.Verify(
             m => m.Send(It.Is<ListItemsQuery>(q => q.Search == "شامبو"), It.IsAny<CancellationToken>()),
             Times.Once);
+    }
+
+    [Fact]
+    public void Items_PrintLabel_OpensPreviewWithItemBarcode()
+    {
+        var itemId = Guid.NewGuid();
+        var item = TestData.ItemListItem(id: itemId);
+        var template = TestData.LabelTemplate();
+        var preview = new BarcodePrintPreviewDto(
+            itemId,
+            "Item",
+            item.PrimaryBarcode!,
+            template,
+            1,
+            "data:image/svg+xml,%3Csvg%3E%3Crect/%3E%3C/svg%3E");
+        var (ctx, sender, _) = ComponentTestFactory.Create(
+            sender: s =>
+            {
+                WithData(s, new List<ItemListItemDto> { item });
+                s.Returns<GetLabelTemplatesQuery, IReadOnlyList<LabelTemplateDto>>(new[] { template });
+                s.Returns<GetBarcodePrintPreviewQuery, BarcodePrintPreviewDto>(preview);
+            });
+        using var cut = ctx.Render<CleverSys.App.Components.Pages.Items>();
+
+        cut.Find(".card-print").Click();
+
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find(".barcode-preview img")));
+        var query = sender.Invocations
+            .Select(i => i.Arguments[0])
+            .OfType<GetBarcodePrintPreviewQuery>()
+            .Single();
+        Assert.Equal(itemId, query.EntityId);
+        Assert.Equal("62910", query.BarcodeValue);
     }
 
     [Fact]

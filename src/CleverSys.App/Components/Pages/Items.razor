@@ -116,20 +116,18 @@
     </section>
 </div>
 
-<BarcodePrintModal @ref="_printModal" @bind-Visible="_printModalVisible" EntityType="Item" EntityId="_printItemId" BarcodeValue="_printBarcode" OnClosed="OnPrintClosed" />
+<BarcodePrintModal @bind-Visible="_printModalVisible" EntityType="Item" EntityId="@_printItemId" BarcodeValue="@_printBarcode" OnClosed="OnPrintClosed" />
 
 @code {
-    private BarcodePrintModal? _printModal;
     private bool _printModalVisible;
     private Guid _printItemId;
     private string _printBarcode = "";
 
-    private async Task OpenPrint(ItemListItemDto item)
+    private void OpenPrint(ItemListItemDto item)
     {
         _printItemId = item.Id;
         _printBarcode = string.IsNullOrEmpty(item.PrimaryBarcode) ? item.Code : item.PrimaryBarcode;
         _printModalVisible = true;
-        await _printModal!.RefreshAndShowAsync();
     }
 
     private void OnPrintClosed()
