@@ -3,11 +3,9 @@
 @using MediatR
 @using CleverSys.Application.Features.Auth
 @using CleverSys.Application.Abstractions
-@using CleverSys.App.Services
 @using CleverSys.Shared
 @inject ISender Mediator
 @inject ICurrentUser CurrentUser
-@inject IAdminCredentialStore CredentialStore
 @inject NavigationManager Nav
 
 <PageTitle>تسجيل الدخول</PageTitle>
@@ -25,66 +23,50 @@
             <div class="alert-error">@error</div>
         }
 
-        @if (busy)
-        {
-            <div class="login-auto-status" role="status">جارٍ تسجيل الدخول تلقائيًا…</div>
-        }
-        else
-        {
-            <button class="btn btn-primary btn-block btn-lg" @onclick="DoLogin">دخول</button>
-        }
+        <div class="field">
+            <label>اسم المستخدم</label>
+            <input class="form-control form-control-lg" placeholder="admin" @bind="username" @bind:event="oninput" />
+        </div>
+        <div class="field">
+            <label>كلمة المرور</label>
+            <input class="form-control form-control-lg" type="password" placeholder="••••••••" @bind="password" @bind:event="oninput" @onkeydown="OnKeyDown" />
+        </div>
+
+        <button class="btn btn-primary btn-block btn-lg" disabled="@busy" @onclick="DoLogin">
+            @(busy ? "جارٍ الدخول…" : "دخول")
+        </button>
     </div>
 </div>
 
 @code {
+    private string username = string.Empty;
+    private string password = string.Empty;
     private bool busy;
     private string? error;
-    private bool automaticLogin;
 
-    protected override async Task OnInitializedAsync()
+    protected override void OnInitialized()
     {
         if (CurrentUser.IsAuthenticated)
         {
             Nav.NavigateTo("", forceLoad: false);
-            return;
-        }
-
-        var manualLogin = Nav.Uri.Contains("manual=1", StringComparison.OrdinalIgnoreCase);
-        automaticLogin = !manualLogin;
-        if (!manualLogin)
-        {
-            await DoLogin();
         }
     }
 
     private async Task DoLogin()
     {
-        busy = true;
         error = null;
-
+        busy = true;
         try
         {
-            var password = await CredentialStore.GetPasswordAsync();
-            var result = automaticLogin
-                ? await SendWithDatabaseRetry(password)
-                : await Mediator.Send(new LoginCommand(AuthDefaults.AdminUsername, password));
-            if (result is null)
-            {
-                error = "تعذر الاتصال بقاعدة البيانات. حاول مرة أخرى.";
-            }
-            else if (result.IsSuccess)
+            var result = await Mediator.Send(new LoginCommand(username.Trim(), password));
+            if (result.IsSuccess)
             {
                 Nav.NavigateTo("", forceLoad: false);
-                return;
             }
             else
             {
                 error = result.Error;
             }
-        }
-        catch
-        {
-            error = "تعذر تسجيل الدخول. حاول مرة أخرى.";
         }
         finally
         {
@@ -92,31 +74,11 @@
         }
     }
 
-    private async Task<Result<SessionDto>?> SendWithDatabaseRetry(string password)
+    private async Task OnKeyDown(KeyboardEventArgs args)
     {
-        Result<SessionDto>? lastResult = null;
-        for (var attempt = 0; attempt < 20; attempt++)
+        if (args.Key == "Enter")
         {
-            try
-            {
-                var result = await Mediator.Send(new LoginCommand(AuthDefaults.AdminUsername, password));
-                if (result.IsSuccess)
-                {
-                    return result;
-                }
-
-                lastResult = result;
-            }
-            catch when (attempt < 19)
-            {
-            }
-
-            if (attempt < 19)
-            {
-                await Task.Delay(250);
-            }
+            await DoLogin();
         }
-
-        return lastResult;
     }
 }

@@ -71,7 +71,7 @@ public class MainLayoutTests
         cut.Find("button[title=\"تسجيل الخروج\"]").Click();
 
         user.Verify(x => x.Clear(), Times.Once);
-        Assert.Equal("http://localhost/login?manual=1", nav.Uri);
+        Assert.Equal("http://localhost/login", nav.Uri);
     }
 
     [Fact]
@@ -83,7 +83,7 @@ public class MainLayoutTests
 
         cut.Find(".topbar-actions button.btn").Click();
 
-        Assert.Equal("http://localhost/login?auto=1", nav.Uri);
+        Assert.Equal("http://localhost/login", nav.Uri);
     }
 
     [Fact]

@@ -1,6 +1,5 @@
 using Bunit;
 using CleverSys.Application.Features.Auth;
-using CleverSys.App.Services;
 using CleverSys.Application.Features.BaseData;
 using CleverSys.Application.Features.Lookups;
 using CleverSys.Domain.Enums;
@@ -8,7 +7,6 @@ using CleverSys.ComponentTests.Support;
 using CleverSys.Shared;
 using MediatR;
 using Moq;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace CleverSys.ComponentTests.Pages;
 
@@ -128,7 +126,7 @@ public class SettingsTests
     }
 
     [Fact]
-    public void Settings_Admin_CanChangeOwnPasswordAndStoresItForAutoLogin()
+    public void Settings_Admin_CanChangeOwnPassword()
     {
         var (ctx, sender, user) = ComponentTestFactory.Create(
             sender: s => s.Returns<ListBaseDataQuery, ListBaseDataListDto>(TestData.BaseData())
@@ -146,8 +144,6 @@ public class SettingsTests
         cut.WaitForAssertion(() => Assert.Contains("تم تغيير كلمة مرور الأدمن بنجاح.", cut.Markup));
         sender.Verify(m => m.Send(It.Is<ChangeAdminPasswordCommand>(c =>
             c.CurrentPassword == "123" && c.NewPassword == "new-password"), It.IsAny<CancellationToken>()), Times.Once);
-        var store = (ComponentTestFactory.FakeAdminCredentialStore)ctx.Services.GetRequiredService<IAdminCredentialStore>();
-        Assert.Equal("new-password", store.Password);
     }
 
     [Fact]

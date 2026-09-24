@@ -1,7 +1,6 @@
 using Bunit;
 using Bunit.TestDoubles;
 using CleverSys.App.Services;
-using CleverSys.Application.Features.Auth;
 using CleverSys.App.Services.BarcodeScanning;
 using CleverSys.App.Services.Printing;
 using CleverSys.Application.Abstractions;
@@ -89,7 +88,6 @@ public static class ComponentTestFactory
 
         ctx.Services.AddSingleton<ISender>(senderMock.Object);
         ctx.Services.AddSingleton<ICurrentUser>(userMock.Object);
-        ctx.Services.AddSingleton<IAdminCredentialStore>(new FakeAdminCredentialStore());
         ctx.Services.AddSingleton<INotificationEvents>(new NotificationEvents());
         ctx.Services.AddSingleton<IInventoryPdfExporter, FakeInventoryPdfExporter>();
         ctx.Services.AddSingleton<ICustomerStatementPdfExporter, FakeCustomerStatementPdfExporter>();
@@ -99,19 +97,6 @@ public static class ComponentTestFactory
         ctx.Services.AddSingleton<IReceiptPreviewService>(new FakeReceiptPreviewService());
 
         return (ctx, senderMock, userMock);
-    }
-
-    public sealed class FakeAdminCredentialStore : IAdminCredentialStore
-    {
-        public string Password { get; set; } = AuthDefaults.DefaultAdminPassword;
-
-        public Task<string> GetPasswordAsync() => Task.FromResult(Password);
-
-        public Task SetPasswordAsync(string password)
-        {
-            Password = password;
-            return Task.CompletedTask;
-        }
     }
 
     public static BunitNavigationManager Navigation(this BunitContext ctx) =>

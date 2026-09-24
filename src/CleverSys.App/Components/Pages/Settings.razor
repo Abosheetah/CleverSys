@@ -1,7 +1,6 @@
 @page "/settings"
 @using CleverSys.Application.Abstractions
 @using CleverSys.Application.Features.Auth
-@using CleverSys.App.Services
 @using CleverSys.Application.Features.BaseData
 @using CleverSys.Application.Features.Lookups
 @using CleverSys.Application.Features.Accounts
@@ -14,7 +13,6 @@
 @using CleverSys.Shared
 @inject ISender Sender
 @inject ICurrentUser CurrentUser
-@inject IAdminCredentialStore CredentialStore
 @inject NavigationManager Nav
 
 <PageTitle>بينات أساسية</PageTitle>
@@ -51,7 +49,7 @@
                 <div class="row-head">
                     <div>
                         <h2 class="row-title">كلمة مرور الأدمن</h2>
-                        <p class="row-desc">غيّر كلمة المرور المستخدمة للدخول التلقائي إلى النظام.</p>
+                        <p class="row-desc">غيّر كلمة المرور المستخدمة للدخول إلى النظام.</p>
                     </div>
                     <span class="badge-info">صلاحية الأدمن</span>
                 </div>
@@ -721,20 +719,11 @@
                 return;
             }
 
-            try
-            {
-                await CredentialStore.SetPasswordAsync(adminNewPassword);
-                adminCurrentPassword = string.Empty;
-                adminNewPassword = string.Empty;
-                adminConfirmPassword = string.Empty;
-                adminPasswordMsg = "تم تغيير كلمة مرور الأدمن بنجاح.";
-                adminPasswordMsgIsErr = false;
-            }
-            catch
-            {
-                adminPasswordMsg = "تم تغيير كلمة المرور، لكن تعذر حفظها للدخول التلقائي.";
-                adminPasswordMsgIsErr = true;
-            }
+            adminCurrentPassword = string.Empty;
+            adminNewPassword = string.Empty;
+            adminConfirmPassword = string.Empty;
+            adminPasswordMsg = "تم تغيير كلمة مرور الأدمن بنجاح.";
+            adminPasswordMsgIsErr = false;
         }
         finally
         {
