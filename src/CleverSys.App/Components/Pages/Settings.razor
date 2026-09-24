@@ -1,4 +1,7 @@
 @page "/settings"
+@using CleverSys.Application.Abstractions
+@using CleverSys.Application.Features.Auth
+@using CleverSys.App.Services
 @using CleverSys.Application.Features.BaseData
 @using CleverSys.Application.Features.Lookups
 @using CleverSys.Application.Features.Accounts
@@ -10,6 +13,8 @@
 @using MediatR
 @using CleverSys.Shared
 @inject ISender Sender
+@inject ICurrentUser CurrentUser
+@inject IAdminCredentialStore CredentialStore
 @inject NavigationManager Nav
 
 <PageTitle>بينات أساسية</PageTitle>
@@ -40,6 +45,41 @@
     }
     else
     {
+        @if (CurrentUser.IsAuthenticated && CurrentUser.Role == UserRole.Admin)
+        {
+            <div class="form-row-card admin-password-card">
+                <div class="row-head">
+                    <div>
+                        <h2 class="row-title">كلمة مرور الأدمن</h2>
+                        <p class="row-desc">غيّر كلمة المرور المستخدمة للدخول التلقائي إلى النظام.</p>
+                    </div>
+                    <span class="badge-info">صلاحية الأدمن</span>
+                </div>
+
+                <div class="form-grid form-grid-3">
+                    <label class="field">كلمة المرور الحالية
+                        <input class="form-control" type="password" autocomplete="current-password" @bind="adminCurrentPassword" @bind:event="oninput" />
+                    </label>
+                    <label class="field">كلمة المرور الجديدة
+                        <input class="form-control" type="password" autocomplete="new-password" @bind="adminNewPassword" @bind:event="oninput" />
+                    </label>
+                    <label class="field">تأكيد كلمة المرور الجديدة
+                        <input class="form-control" type="password" autocomplete="new-password" @bind="adminConfirmPassword" @bind:event="oninput" />
+                    </label>
+                </div>
+
+                <div class="form-actions">
+                    <button class="btn btn-primary" disabled="@(adminPasswordBusy || !CanSaveAdminPassword)" @onclick="ChangeAdminPassword">
+                        @(adminPasswordBusy ? "جارٍ الحفظ…" : "حفظ كلمة المرور")
+                    </button>
+                    @if (adminPasswordMsg != null)
+                    {
+                        <span class="form-msg @(adminPasswordMsgIsErr ? "text-danger" : "text-ok")">@adminPasswordMsg</span>
+                    }
+                </div>
+            </div>
+        }
+
         @* ===== التصنيفات ===== *@
 
         <div class="form-row-card">
@@ -576,6 +616,19 @@
     private string? waMsg;
     private bool waMsgIsErr;
 
+    private string adminCurrentPassword = string.Empty;
+    private string adminNewPassword = string.Empty;
+    private string adminConfirmPassword = string.Empty;
+    private bool adminPasswordBusy;
+    private string? adminPasswordMsg;
+    private bool adminPasswordMsgIsErr;
+
+    private bool CanSaveAdminPassword =>
+        !string.IsNullOrWhiteSpace(adminCurrentPassword)
+        && !string.IsNullOrWhiteSpace(adminNewPassword)
+        && adminNewPassword.Length >= 4
+        && adminNewPassword == adminConfirmPassword;
+
     private List<CategoryItemDto> MainCategories =>
         Data.Categories.Where(c => c.ParentId == null).ToList();
 
@@ -641,6 +694,52 @@
         Report(ref areaMsg, ref areaMsgIsErr, res, "تمت إضافة المنطقة بنجاح.");
         areaBusy = false;
         await Reload();
+    }
+
+    private async Task ChangeAdminPassword()
+    {
+        if (!CanSaveAdminPassword)
+        {
+            adminPasswordMsg = "تأكد من مطابقة كلمة المرور الجديدة وأن لا تقل عن 4 أحرف.";
+            adminPasswordMsgIsErr = true;
+            return;
+        }
+
+        adminPasswordBusy = true;
+        adminPasswordMsg = null;
+
+        try
+        {
+            var result = await Sender.Send(new ChangeAdminPasswordCommand(
+                adminCurrentPassword,
+                adminNewPassword));
+
+            if (!result.IsSuccess)
+            {
+                adminPasswordMsg = result.Error;
+                adminPasswordMsgIsErr = true;
+                return;
+            }
+
+            try
+            {
+                await CredentialStore.SetPasswordAsync(adminNewPassword);
+                adminCurrentPassword = string.Empty;
+                adminNewPassword = string.Empty;
+                adminConfirmPassword = string.Empty;
+                adminPasswordMsg = "تم تغيير كلمة مرور الأدمن بنجاح.";
+                adminPasswordMsgIsErr = false;
+            }
+            catch
+            {
+                adminPasswordMsg = "تم تغيير كلمة المرور، لكن تعذر حفظها للدخول التلقائي.";
+                adminPasswordMsgIsErr = true;
+            }
+        }
+        finally
+        {
+            adminPasswordBusy = false;
+        }
     }
 
     private void Report(ref string? msg, ref bool isErr, Result<Guid> res, string success)

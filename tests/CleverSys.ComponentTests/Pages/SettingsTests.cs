@@ -1,10 +1,14 @@
 using Bunit;
+using CleverSys.Application.Features.Auth;
+using CleverSys.App.Services;
 using CleverSys.Application.Features.BaseData;
 using CleverSys.Application.Features.Lookups;
+using CleverSys.Domain.Enums;
 using CleverSys.ComponentTests.Support;
 using CleverSys.Shared;
 using MediatR;
 using Moq;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace CleverSys.ComponentTests.Pages;
 
@@ -121,5 +125,40 @@ public class SettingsTests
         Assert.Contains("0 مخزن", bodies[3].TextContent);
         Assert.Contains("0 نوع", bodies[4].TextContent);
         Assert.Contains("0 منطقة", bodies[8].TextContent);
+    }
+
+    [Fact]
+    public void Settings_Admin_CanChangeOwnPasswordAndStoresItForAutoLogin()
+    {
+        var (ctx, sender, user) = ComponentTestFactory.Create(
+            sender: s => s.Returns<ListBaseDataQuery, ListBaseDataListDto>(TestData.BaseData())
+                         .Setup(m => m.Send(It.IsAny<ChangeAdminPasswordCommand>(), It.IsAny<CancellationToken>()))
+                         .ReturnsAsync(Result.Success()),
+            user: u => u.AuthenticateAs(role: UserRole.Admin));
+        using var cut = ctx.Render<CleverSys.App.Components.Pages.Settings>();
+
+        cut.WaitForAssertion(() => Assert.Equal(10, cut.FindAll(".form-row-card").Count));
+        cut.FindAll(".admin-password-card input[type=password]")[0].Input("123");
+        cut.FindAll(".admin-password-card input[type=password]")[1].Input("new-password");
+        cut.FindAll(".admin-password-card input[type=password]")[2].Input("new-password");
+        cut.Find(".admin-password-card button").Click();
+
+        cut.WaitForAssertion(() => Assert.Contains("تم تغيير كلمة مرور الأدمن بنجاح.", cut.Markup));
+        sender.Verify(m => m.Send(It.Is<ChangeAdminPasswordCommand>(c =>
+            c.CurrentPassword == "123" && c.NewPassword == "new-password"), It.IsAny<CancellationToken>()), Times.Once);
+        var store = (ComponentTestFactory.FakeAdminCredentialStore)ctx.Services.GetRequiredService<IAdminCredentialStore>();
+        Assert.Equal("new-password", store.Password);
+    }
+
+    [Fact]
+    public void Settings_NonAdmin_DoesNotSeeAdminPasswordCard()
+    {
+        var (ctx, _, user) = ComponentTestFactory.Create(
+            sender: s => s.Returns<ListBaseDataQuery, ListBaseDataListDto>(TestData.BaseData()),
+            user: u => u.AuthenticateAs(role: UserRole.Manager));
+        using var cut = ctx.Render<CleverSys.App.Components.Pages.Settings>();
+
+        cut.WaitForAssertion(() => Assert.Equal(9, cut.FindAll(".form-row-card").Count));
+        Assert.Empty(cut.FindAll(".admin-password-card"));
     }
 }

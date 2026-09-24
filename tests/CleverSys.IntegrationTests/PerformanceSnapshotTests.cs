@@ -50,7 +50,7 @@ public sealed class PerformanceSnapshotTests(TestFixture fixture)
         // ------- 1. Login + password hashing -------
         await TimeAsync("Login", async () =>
         {
-            var result = await sender.Send(new LoginCommand("admin", "admin123"));
+            var result = await sender.Send(new LoginCommand("admin", "123"));
             Assert.True(result.IsSuccess, result.Error);
         });
 

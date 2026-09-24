@@ -881,6 +881,8 @@ a {
     flex-direction: column;
     gap: 12px;
 }
+.admin-password-card { border-color: var(--brand-orange); }
+.form-field-note { align-self: center; margin: 0; }
 
 .form-row-card .form-row-head {
     display: flex;
@@ -1123,6 +1125,7 @@ table.table-hover tbody tr:hover { background: var(--sand); }
 .app-logo { display: block; object-fit: contain; object-position: center; }
 .login-brand .brand-name { font-size: 26px; }
 .login-hint { text-align: center; color: var(--text-muted); font-size: 12px; margin: 6px 0 0; }
+.login-auto-status { padding: 12px 14px; border-radius: 10px; background: var(--primary-soft); color: var(--primary-strong); text-align: center; font-size: 14px; font-weight: 700; }
 .form-control-lg { padding: 12px 14px; font-size: 16px; }
 .btn-lg { padding: 13px 18px; font-size: 16px; border-radius: 12px; }
 .login-required { padding: 48px 20px; display: flex; flex-direction: column; gap: 14px; align-items: center; }

@@ -1,4 +1,5 @@
 using CleverSys.Application.Abstractions;
+using CleverSys.Application.Features.Auth;
 using CleverSys.Domain.Entities;
 using CleverSys.Domain.Enums;
 
@@ -292,13 +293,25 @@ public sealed class DbSeeder
 
     private async Task EnsureAdminUserAsync(CancellationToken ct)
     {
-        if (_context.Users.Any(u => u.Username == "admin"))
+        var admin = _context.Users.FirstOrDefault(u => u.Username == AuthDefaults.AdminUsername);
+        if (admin is not null)
         {
+            if (admin.ModifiedAt is null
+                && !string.IsNullOrEmpty(admin.PasswordHash)
+                && _passwordHasher.Verify("admin123", admin.PasswordHash))
+            {
+                admin.SetPasswordHash(_passwordHasher.Hash(AuthDefaults.DefaultAdminPassword));
+            }
+
             return;
         }
 
-        var admin = User.Create("admin", "مدير النظام", _passwordHasher.Hash("admin123"), UserRole.Admin);
-        _context.Users.Add(admin);
+        var newAdmin = User.Create(
+            AuthDefaults.AdminUsername,
+            "مدير النظام",
+            _passwordHasher.Hash(AuthDefaults.DefaultAdminPassword),
+            UserRole.Admin);
+        _context.Users.Add(newAdmin);
         await _context.SaveChangesAsync(ct);
     }
 

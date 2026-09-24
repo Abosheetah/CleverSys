@@ -1,8 +1,10 @@
 using Bunit;
+using CleverSys.App.Services;
 using CleverSys.Application.Features.Auth;
 using CleverSys.ComponentTests.Support;
 using CleverSys.Domain.Enums;
 using CleverSys.Shared;
+using Microsoft.Extensions.DependencyInjection;
 using Moq;
 
 namespace CleverSys.ComponentTests.Pages;
@@ -10,93 +12,84 @@ namespace CleverSys.ComponentTests.Pages;
 public class LoginTests
 {
     [Fact]
-    public void Login_InitialRender_ShowsEmptyFormAndEnabledLoginButton()
+    public void Login_ManualMode_HidesCredentialFieldsAndShowsLoginButton()
     {
-        var (ctx, sender, user) = ComponentTestFactory.Create();
+        var (ctx, _, _) = ComponentTestFactory.Create();
+        ctx.Navigation().NavigateTo("login?manual=1");
         using var cut = ctx.Render<CleverSys.App.Components.Pages.Login>();
 
-        Assert.Equal(2, cut.FindAll("input.form-control").Count);
-        Assert.Equal("images/cleversys-logo.png", cut.Find("img.logo-lg").GetAttribute("src"));
-        var button = cut.Find("button.btn");
-        Assert.Contains("btn-primary", button.GetAttribute("class"));
-        Assert.Null(button.GetAttribute("disabled"));
-        Assert.Contains("admin / admin123", cut.Markup);
+        Assert.Empty(cut.FindAll("input"));
+        Assert.DoesNotContain("اسم المستخدم", cut.Markup);
+        Assert.DoesNotContain("كلمة المرور", cut.Markup);
+        Assert.Contains("دخول", cut.Find(".login-card button").TextContent);
     }
 
     [Fact]
-    public void Login_SuccessfulLogin_SendsCommandAndNavigatesHome()
+    public void Login_AutoMode_UsesDefaultAdminCredentialsAndNavigatesHome()
     {
         var session = new SessionDto(Guid.NewGuid(), "admin", "Admin", UserRole.Admin, (long)SystemPermission.All);
-        var (ctx, sender, user) = ComponentTestFactory.Create(
+        var (ctx, sender, _) = ComponentTestFactory.Create(
             sender: s => s.Returns<LoginCommand, SessionDto>(session));
-        var nav = ctx.Navigation();
+
         using var cut = ctx.Render<CleverSys.App.Components.Pages.Login>();
 
-        cut.Find(".field input").TriggerEvent("oninput", new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = "admin" });
-        cut.Find("input[type=password]").TriggerEvent("oninput", new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = "admin123" });
-        cut.Find("button.btn").Click();
-
+        cut.WaitForAssertion(() => Assert.Equal("http://localhost/", ctx.Navigation().Uri));
         sender.Verify(
-            m => m.Send(It.Is<LoginCommand>(c => c.Username == "admin" && c.Password == "admin123"),
-                It.IsAny<CancellationToken>()),
+            m => m.Send(It.Is<LoginCommand>(c =>
+                c.Username == "admin" && c.Password == "123"), It.IsAny<CancellationToken>()),
             Times.Once);
-        Assert.Equal("http://localhost/", nav.Uri);
     }
 
     [Fact]
-    public void Login_FailedLogin_ShowsServerErrorAndStaysOnPage()
+    public void Login_AutoMode_UsesSecurelyStoredPassword()
     {
-        var (ctx, sender, user) = ComponentTestFactory.Create(
+        var session = new SessionDto(Guid.NewGuid(), "admin", "Admin", UserRole.Admin, (long)SystemPermission.All);
+        var (ctx, sender, _) = ComponentTestFactory.Create(
+            sender: s => s.Returns<LoginCommand, SessionDto>(session));
+        var store = (ComponentTestFactory.FakeAdminCredentialStore)ctx.Services.GetRequiredService<IAdminCredentialStore>();
+        store.Password = "custom-password";
+
+        using var cut = ctx.Render<CleverSys.App.Components.Pages.Login>();
+
+        cut.WaitForAssertion(() => Assert.Equal("http://localhost/", ctx.Navigation().Uri));
+        sender.Verify(
+            m => m.Send(It.Is<LoginCommand>(c =>
+                c.Username == "admin" && c.Password == "custom-password"), It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public void Login_ManualRetry_ShowsFailureAndStaysOnPage()
+    {
+        var (ctx, sender, _) = ComponentTestFactory.Create(
             sender: s => s.Fails<LoginCommand, SessionDto>("اسم المستخدم أو كلمة المرور غير صحيحة."));
-        var nav = ctx.Navigation();
-        var initialUri = nav.Uri;
+        ctx.Navigation().NavigateTo("login?manual=1");
         using var cut = ctx.Render<CleverSys.App.Components.Pages.Login>();
 
-        cut.Find(".field input").TriggerEvent("oninput", new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = "admin" });
-        cut.Find("input[type=password]").TriggerEvent("oninput", new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = "wrong" });
-        cut.Find("button.btn").Click();
+        cut.Find(".login-card button").Click();
 
-        Assert.Contains("اسم المستخدم أو كلمة المرور غير صحيحة.", cut.Find(".alert-error").TextContent);
-        Assert.Equal(initialUri, nav.Uri);
+        cut.WaitForAssertion(() => Assert.Contains("اسم المستخدم أو كلمة المرور غير صحيحة.",
+            cut.Find(".alert-error").TextContent));
+        Assert.Equal("http://localhost/login?manual=1", ctx.Navigation().Uri);
+        sender.Verify(m => m.Send(It.IsAny<LoginCommand>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
-    public void Login_PressingEnter_TriggersLogin()
-    {
-        var session = new SessionDto(Guid.NewGuid(), "admin", "Admin", UserRole.Admin, (long)SystemPermission.All);
-        var (ctx, sender, user) = ComponentTestFactory.Create(
-            sender: s => s.Returns<LoginCommand, SessionDto>(session));
-        using var cut = ctx.Render<CleverSys.App.Components.Pages.Login>();
-
-        cut.Find(".field input").TriggerEvent("oninput", new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = "admin" });
-        cut.Find("input[type=password]").TriggerEvent("oninput", new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = "admin123" });
-        cut.Find("input[type=password]")
-           .KeyDown(new Microsoft.AspNetCore.Components.Web.KeyboardEventArgs { Key = "Enter" });
-
-        sender.Verify(
-            m => m.Send(It.Is<LoginCommand>(c => c.Username == "admin" && c.Password == "admin123"),
-                It.IsAny<CancellationToken>()),
-            Times.Once);
-    }
-
-    [Fact]
-    public void Login_BusyWhileSubmitting_ShowsPendingTextAndDisablesButton()
+    public void Login_ManualRetry_ShowsPendingState()
     {
         var delayGate = new TaskCompletionSource<Result<SessionDto>>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var (ctx, sender, user) = ComponentTestFactory.Create(
+        var (ctx, sender, _) = ComponentTestFactory.Create(
             sender: s => s.Setup(m => m.Send(It.IsAny<LoginCommand>(), It.IsAny<CancellationToken>()))
                           .Returns(delayGate.Task));
-
+        ctx.Navigation().NavigateTo("login?manual=1");
         using var cut = ctx.Render<CleverSys.App.Components.Pages.Login>();
-        cut.Find(".field input").TriggerEvent("oninput", new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = "admin" });
-        cut.Find("input[type=password]").TriggerEvent("oninput", new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = "admin123" });
 
-        cut.Find("button.btn").Click();
-        cut.WaitForAssertion(() => Assert.Contains("جارٍ الدخول…", cut.Find("button.btn").TextContent));
-        Assert.NotNull(cut.Find("button.btn").GetAttribute("disabled"));
+        cut.Find(".login-card button").Click();
+        cut.WaitForAssertion(() => Assert.Contains("جارٍ تسجيل الدخول تلقائيًا", cut.Markup));
 
-        delayGate.SetResult(Result<SessionDto>.Success(new SessionDto(Guid.NewGuid(), "admin", "Admin", UserRole.Admin, (long)SystemPermission.All)));
-        cut.WaitForAssertion(() => Assert.Null(cut.Find("button.btn").GetAttribute("disabled")));
+        delayGate.SetResult(Result<SessionDto>.Success(new SessionDto(
+            Guid.NewGuid(), "admin", "Admin", UserRole.Admin, (long)SystemPermission.All)));
+        cut.WaitForAssertion(() => Assert.Equal("http://localhost/", ctx.Navigation().Uri));
     }
 
     [Fact]
@@ -107,5 +100,6 @@ public class LoginTests
 
         using var cut = ctx.Render<CleverSys.App.Components.Pages.Login>();
         Assert.Equal("http://localhost/", ctx.Navigation().Uri);
+        sender.Verify(m => m.Send(It.IsAny<LoginCommand>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 }

@@ -31,7 +31,8 @@ public sealed class UpdateUserCommandValidator : AbstractValidator<UpdateUserCom
 public sealed class UpdateUserCommandHandler(
     IRepository<User> users,
     IPasswordHasher passwordHasher,
-    IUnitOfWork unitOfWork)
+    IUnitOfWork unitOfWork,
+    ICurrentUser currentUser)
     : IRequestHandler<UpdateUserCommand, Result<UserDto>>
 {
     public async Task<Result<UserDto>> Handle(UpdateUserCommand request, CancellationToken ct)
@@ -40,6 +41,21 @@ public sealed class UpdateUserCommandHandler(
         if (user is null)
         {
             return Result<UserDto>.Failure("الموظف غير موجود.");
+        }
+
+        if (user.Role == UserRole.Admin && currentUser.Role != UserRole.Admin)
+        {
+            return Result<UserDto>.Failure("لا تملك صلاحية تعديل حساب الأدمن.");
+        }
+
+        if (request.Role == UserRole.Admin && currentUser.Role != UserRole.Admin)
+        {
+            return Result<UserDto>.Failure("لا تملك صلاحية إنشاء أدمن جديد.");
+        }
+
+        if (user.Role == UserRole.Admin && !string.IsNullOrWhiteSpace(request.NewPassword))
+        {
+            return Result<UserDto>.Failure("غيّر كلمة مرور الأدمن من الإعدادات.");
         }
 
         user.UpdateDisplayName(request.DisplayName.Trim());

@@ -23,9 +23,16 @@
             <label class="field">الاسم الظاهر
                 <input class="form-control" placeholder="مثال: محمد أحمد" @bind="displayName" @bind:event="oninput" />
             </label>
-            <label class="field">كلمة مرور جديدة
-                <input class="form-control" type="password" placeholder="اتركها فارغة للإبقاء على الحالية" @bind="password" @bind:event="oninput" />
-            </label>
+            @if (isAdminUser)
+            {
+                <div class="muted-block form-field-note">تُغيَّر كلمة مرور الأدمن من الإعدادات.</div>
+            }
+            else
+            {
+                <label class="field">كلمة مرور جديدة
+                    <input class="form-control" type="password" placeholder="اتركها فارغة للإبقاء على الحالية" @bind="password" @bind:event="oninput" />
+                </label>
+            }
             <label class="field">الدور
                 <select class="form-control" @bind="role" @bind:after="OnRoleChanged">
                     @foreach (var r in Enum.GetValues<UserRole>())
@@ -91,6 +98,7 @@
     private string password = string.Empty;
     private UserRole role = UserRole.Cashier;
     private bool isActive = true;
+    private bool isAdminUser;
     private bool busy;
     private string? error;
 
@@ -114,6 +122,7 @@
             username = user.Username;
             displayName = user.DisplayName;
             role = user.Role;
+            isAdminUser = user.Role == UserRole.Admin;
             isActive = user.IsActive;
             ApplyPermissions(user.PermissionFlags);
         }
@@ -157,6 +166,12 @@
         if (string.IsNullOrWhiteSpace(displayName))
         {
             error = "الاسم الظاهر مطلوب.";
+            return;
+        }
+
+        if (isAdminUser && !string.IsNullOrWhiteSpace(password))
+        {
+            error = "غيّر كلمة مرور الأدمن من الإعدادات.";
             return;
         }
 

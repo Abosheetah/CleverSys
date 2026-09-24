@@ -67,7 +67,7 @@
                 <div class="login-required-card">
                     <div class="login-required-icon">🔐</div>
                     <h2>تسجيل الدخول مطلوب</h2>
-                    <p class="muted-block">يجب تسجيل الدخول أولاً للعمل على النظام. أوراق اعتماد المسؤول الافتراضية: admin / admin123</p>
+                    <p class="muted-block">يتم تسجيل الدخول تلقائيًا باستخدام بيانات الأدمن المحفوظة.</p>
                     <button class="btn btn-primary btn-lg" @onclick="GoLogin">دخول</button>
                 </div>
             }
@@ -127,6 +127,12 @@
     {
         _path = Nav.ToBaseRelativePath(Nav.Uri);
 
+        if (!CurrentUser.IsAuthenticated && !IsLoginPath(_path))
+        {
+            Nav.NavigateTo("login?auto=1", forceLoad: false, replace: true);
+            return;
+        }
+
         if (CurrentUser.IsAuthenticated && !HasAccessToRoute())
         {
             Nav.NavigateTo("", forceLoad: false);
@@ -143,7 +149,7 @@
         }
     }
 
-    private void GoLogin() => Nav.NavigateTo("login");
+    private void GoLogin() => Nav.NavigateTo("login?auto=1", forceLoad: false, replace: true);
 
     private void RunGlobalSearch(Microsoft.AspNetCore.Components.Web.KeyboardEventArgs e)
     {
@@ -156,12 +162,16 @@
     private async Task Logout()
     {
         CurrentUser.Clear();
-        Nav.NavigateTo("login", forceLoad: false);
+        Nav.NavigateTo("login?manual=1", forceLoad: false, replace: true);
     }
+
+    private static bool IsLoginPath(string path) =>
+        path.Equals("login", StringComparison.OrdinalIgnoreCase)
+        || path.StartsWith("login?", StringComparison.OrdinalIgnoreCase);
 
     private bool HasAccessToRoute()
     {
-        if (_path is "" or "login")
+        if (IsLoginPath(_path))
         {
             return true;
         }

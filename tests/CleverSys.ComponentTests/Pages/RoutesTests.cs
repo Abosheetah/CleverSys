@@ -70,12 +70,13 @@ public class RoutesTests
     {
         var (ctx, sender, user) = ComponentTestFactory.Create();
         var nav = ctx.Navigation();
-        nav.NavigateTo("/login");
+        nav.NavigateTo("/login?manual=1");
 
         using var cut = ctx.Render<CleverSys.App.Components.Routes>();
 
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find(".auth-shell")));
-        Assert.Contains("اسم المستخدم", cut.Markup);
+        Assert.DoesNotContain("اسم المستخدم", cut.Markup);
+        Assert.Empty(cut.FindAll("input"));
         Assert.Equal(0, cut.FindAll(".topbar-brand").Count);
     }
 }
