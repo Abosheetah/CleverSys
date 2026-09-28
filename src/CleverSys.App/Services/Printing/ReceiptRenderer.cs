@@ -16,9 +16,9 @@ namespace CleverSys.App.Services.Printing;
 /// </summary>
 public interface IReceiptRenderer
 {
-    byte[] BuildThermalText(PrintJobDto job, ReceiptTemplateDto template, CompanyProfileDto profile, BranchDto? branch, IReadOnlyList<KeyValuePair<string, decimal>>? lines);
+    byte[] BuildThermalText(PrintJobDto job, ReceiptTemplateDto template, CompanyProfileDto profile, BranchDto? branch, ReceiptDocumentData document);
 
-    byte[] BuildA4Pdf(PrintJobDto job, ReceiptTemplateDto template, CompanyProfileDto profile, BranchDto? branch, IReadOnlyList<KeyValuePair<string, decimal>>? lines);
+    byte[] BuildA4Pdf(PrintJobDto job, ReceiptTemplateDto template, CompanyProfileDto profile, BranchDto? branch, ReceiptDocumentData document);
 }
 
 public sealed class ReceiptRenderer : IReceiptRenderer
@@ -30,9 +30,10 @@ public sealed class ReceiptRenderer : IReceiptRenderer
         QuestPDF.Settings.License = LicenseType.Community;
     }
 
-    public byte[] BuildThermalText(PrintJobDto job, ReceiptTemplateDto template, CompanyProfileDto profile, BranchDto? branch, IReadOnlyList<KeyValuePair<string, decimal>>? lines)
+    public byte[] BuildThermalText(PrintJobDto job, ReceiptTemplateDto template, CompanyProfileDto profile, BranchDto? branch, ReceiptDocumentData document)
     {
         var width = template.PaperWidthMm <= 58 ? 32 : 44;
+        var lines = document.Lines;
         var sb = new System.Text.StringBuilder();
         var sep = new string('=', width);
         var thin = new string('-', width);
@@ -45,35 +46,37 @@ public sealed class ReceiptRenderer : IReceiptRenderer
 
         sb.AppendLine(thin);
         sb.AppendLine(Center(DocumentTypeLabel(job.DocumentType), width));
-        sb.AppendLine($"{Pad("الرقم", 12, width)}{job.DocumentNumber}");
-        sb.AppendLine($"{Pad("التاريخ", 12, width)}{DateTime.Now:yyyy-MM-dd HH:mm}");
+        sb.AppendLine(Row("الرقم", job.DocumentNumber, width));
+        sb.AppendLine(Row("التاريخ", document.DocumentDate.ToString("yyyy-MM-dd HH:mm"), width));
         if (!string.IsNullOrWhiteSpace(job.PrinterName))
         {
-            sb.AppendLine($"{Pad("الطابعة", 12, width)}{job.PrinterName}");
+            sb.AppendLine(Row("الطابعة", job.PrinterName, width));
         }
 
         if (!string.IsNullOrWhiteSpace(branch?.Name))
         {
-            sb.AppendLine($"{Pad("الفرع", 12, width)}{branch.Name}");
+            sb.AppendLine(Row("الفرع", branch.Name, width));
             var header = branch.HeaderOverrides.FirstOrDefault()?.Text;
             if (!string.IsNullOrWhiteSpace(header))
             {
                 sb.AppendLine();
-                sb.AppendLine(header);
+                sb.AppendLine(Center(header, width));
             }
         }
 
-        if (lines is { Count: > 0 } && template.ShowCustomer && lines.Count > 0)
+        if (lines is { Count: > 0 } && template.ShowCustomer)
         {
             sb.AppendLine(thin);
             foreach (var (name, qty) in lines)
             {
-                sb.AppendLine($"{Truncate(name, width - 12)}  {qty:N0}");
+                var label = Truncate(name, Math.Max(4, width - 10));
+                var value = $"{qty:N2}";
+                sb.AppendLine(Row(label, value, width));
             }
         }
 
         sb.AppendLine(sep);
-        sb.AppendLine($"{Pad("العدد", 12, width)}{job.Copies}");
+        sb.AppendLine(Row("العدد", job.Copies.ToString(), width));
         if (job.IsReprint)
         {
             sb.AppendLine(Center("إعادة طباعة", width));
@@ -89,8 +92,9 @@ public sealed class ReceiptRenderer : IReceiptRenderer
         return System.Text.Encoding.UTF8.GetBytes(sb.ToString());
     }
 
-    public byte[] BuildA4Pdf(PrintJobDto job, ReceiptTemplateDto template, CompanyProfileDto profile, BranchDto? branch, IReadOnlyList<KeyValuePair<string, decimal>>? lines)
+    public byte[] BuildA4Pdf(PrintJobDto job, ReceiptTemplateDto template, CompanyProfileDto profile, BranchDto? branch, ReceiptDocumentData document)
     {
+        var lines = document.Lines;
         var title = DocumentTypeLabel(job.DocumentType);
 return Document.Create(container =>
         {
@@ -118,7 +122,7 @@ return Document.Create(container =>
                     content.Item().Row(row =>
                     {
                         row.RelativeItem().Text($"رقم المستند: {job.DocumentNumber}").FontFamily(FontFamily);
-                        row.RelativeItem().Text($"التاريخ: {DateTime.Now:yyyy-MM-dd HH:mm}").FontFamily(FontFamily);
+                        row.RelativeItem().Text($"التاريخ: {document.DocumentDate:yyyy-MM-dd HH:mm}").FontFamily(FontFamily);
                     });
 
                     if (branch is not null)
@@ -190,15 +194,29 @@ return Document.Create(container =>
         _ => type.ToString(),
     };
 
-    private static string Pad(string label, int size, int width)
+    /// <summary>
+    /// يبني سطر «تسمية: قيمة» بعرض لا يتجاوز عرض الورق.
+    /// الدالة السابقة كانت توسّع التسمية إلى العرض الكامل ثم تضيف القيمة بعدها،
+    /// ف科教ا كل سطر يتجاوز عرض الورق ويلتف على الطابعة الحرارية.
+    /// </summary>
+    private static string Row(string label, string value, int width)
     {
-        var trimmed = Truncate(label, size);
-        return trimmed.PadRight(width);
+        const int gap = 2;
+        var safeValue = value ?? string.Empty;
+        if (safeValue.Length > width)
+        {
+            safeValue = Truncate(safeValue, width);
+        }
+
+        var labelWidth = Math.Min(Math.Max(label.Length, 4), Math.Max(4, width - safeValue.Length - gap));
+        var safeLabel = Truncate(label, labelWidth).PadRight(labelWidth);
+        var padding = new string(' ', Math.Max(1, width - labelWidth - safeValue.Length));
+        return Truncate($"{safeLabel}{padding}{safeValue}", width);
     }
 
     private static string Truncate(string value, int maxLength) =>
         value.Length <= maxLength ? value : value[..maxLength];
 
     private static string Center(string text, int width) =>
-        text.Length >= width ? text : text.PadLeft(text.Length + (width - text.Length) / 2).PadRight(width);
+        Truncate(text, width).PadLeft((width + Truncate(text, width).Length) / 2).PadRight(width);
 }

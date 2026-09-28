@@ -3,7 +3,6 @@ using CleverSys.Domain.Entities;
 using CleverSys.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 using CompanyProfileEntity = CleverSys.Domain.Entities.CompanyProfile;
-
 namespace CleverSys.Application.Features.Printing;
 
 /// <summary>
@@ -45,6 +44,9 @@ internal static class PrintingResolver
     public static async Task<(Guid? WarehouseId, string Number)?> ResolveDocumentAsync(
         IRepository<SalesInvoice> invoices,
         IRepository<SalesReturn> salesReturns,
+        IRepository<CustomerPayment> customerPayments,
+        IRepository<SalesCreditNote> creditNotes,
+        IRepository<SalesDebitNote> debitNotes,
         ReceiptDocumentType documentType,
         Guid documentId,
         bool isReprint,
@@ -72,6 +74,38 @@ internal static class PrintingResolver
             return salesReturn is null
                 ? null
                 : (salesReturn.WarehouseId, salesReturn.Number);
+        }
+
+        // المستندات التالية لا تحمل مستودعاً ولا فرعاً خاصاً بها، لكن رقمها مطلوب
+        // على الإيصال — تركه فارغاً كان يُخرج سند قبض أو إشعاراً بلا رقم.
+        if (documentType == ReceiptDocumentType.CustomerPayment)
+        {
+            var payment = await customerPayments.Query()
+                .Where(p => p.Id == documentId && !p.IsDeleted)
+                .Select(p => new { p.Number })
+                .FirstOrDefaultAsync(ct);
+
+            return payment is null ? null : (null, payment.Number);
+        }
+
+        if (documentType == ReceiptDocumentType.CreditNote)
+        {
+            var note = await creditNotes.Query()
+                .Where(n => n.Id == documentId && !n.IsDeleted)
+                .Select(n => new { n.Number })
+                .FirstOrDefaultAsync(ct);
+
+            return note is null ? null : (null, note.Number);
+        }
+
+        if (documentType == ReceiptDocumentType.DebitNote)
+        {
+            var note = await debitNotes.Query()
+                .Where(n => n.Id == documentId && !n.IsDeleted)
+                .Select(n => new { n.Number })
+                .FirstOrDefaultAsync(ct);
+
+            return note is null ? null : (null, note.Number);
         }
 
         return (null, string.Empty);

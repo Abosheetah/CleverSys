@@ -47,3 +47,44 @@ public sealed class ListSalesReturnsQueryHandler(IRepository<SalesReturn> return
             new PagedResult<SalesReturnDto>(page, request.Page, request.PageSize, totalCount));
     }
 }
+
+/// <summary>
+/// يُرجع مردوداً واحداً ببنوده عبر معرّفه.
+/// الطباعة تحتاج هذا لأن مهمة الطباعة تحمل معرّف المردود لا معرّف الفاتورة،
+/// بينما <see cref="ListSalesReturnsQuery"/> مُفهرسة بمعرّف الفاتورة.
+/// </summary>
+public sealed record GetSalesReturnQuery(Guid SalesReturnId) : IRequest<Result<SalesReturnDto>>;
+
+public sealed class GetSalesReturnQueryHandler(IRepository<SalesReturn> returns)
+    : IRequestHandler<GetSalesReturnQuery, Result<SalesReturnDto>>
+{
+    public async Task<Result<SalesReturnDto>> Handle(GetSalesReturnQuery request, CancellationToken ct)
+    {
+        var entity = await returns.Query()
+            .AsNoTracking()
+            .Include(r => r.Items).ThenInclude(i => i.Item)
+            .Include(r => r.Items).ThenInclude(i => i.ItemUnit).ThenInclude(u => u.UnitOfMeasure)
+            .FirstOrDefaultAsync(r => r.Id == request.SalesReturnId && !r.IsDeleted, ct);
+
+        if (entity is null)
+        {
+            return Result<SalesReturnDto>.Failure("المردود غير موجود.");
+        }
+
+        return Result<SalesReturnDto>.Success(new SalesReturnDto(
+            entity.Id,
+            entity.Number,
+            entity.ReturnDate,
+            entity.PaymentType,
+            entity.Total,
+            entity.Notes,
+            entity.Items.Select(x => new SalesReturnItemDto(
+                x.Id,
+                x.ItemId,
+                x.Item.Name,
+                x.ItemUnit.UnitOfMeasure.Name,
+                x.Quantity,
+                x.UnitPrice,
+                x.LineTotal)).ToList()));
+    }
+}

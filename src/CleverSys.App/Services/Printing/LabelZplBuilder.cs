@@ -10,14 +10,14 @@ namespace CleverSys.App.Services.Printing;
 /// </summary>
 public interface ILabelZplBuilder
 {
-    byte[] BuildZpl(LabelTemplateDto template, PrinterConfigurationDto printer, string barcodeValue);
+    byte[] BuildZpl(LabelTemplateDto template, PrinterConfigurationDto printer, string barcodeValue, int copies = 1);
 }
 
 public sealed class LabelZplBuilder : ILabelZplBuilder
 {
     private const double MmPerInch = 25.4;
 
-    public byte[] BuildZpl(LabelTemplateDto template, PrinterConfigurationDto printer, string barcodeValue)
+    public byte[] BuildZpl(LabelTemplateDto template, PrinterConfigurationDto printer, string barcodeValue, int copies = 1)
     {
         var sb = new StringBuilder();
         sb.Append("^XA");
@@ -55,7 +55,7 @@ public sealed class LabelZplBuilder : ILabelZplBuilder
             }
         }
 
-        sb.Append("^PQ0^XZ");
+        sb.Append($"^PQ{Math.Clamp(copies, 1, 999)}^XZ");
         return Encoding.UTF8.GetBytes(sb.ToString());
     }
 
@@ -78,11 +78,11 @@ public sealed class LabelZplBuilder : ILabelZplBuilder
         sb.Append($"^FO{left},{y}");
         sb.Append(template.BarcodeType switch
         {
-            BarcodeSymbology.Code128 => $"^BCN,{height},Y,N^FD{barcodeValue}^FS",
-            BarcodeSymbology.EAN13 => $"^BEN,{height},Y,N^FD{barcodeValue}^FS",
-            BarcodeSymbology.QRCode => $"^BQN,2,{Math.Clamp(template.BarcodeWidth, 2, 10)}^FD{barcodeValue}^FS",
-            BarcodeSymbology.DataMatrix => $"^BXN,{Math.Clamp(height / 10, 2, 144)},{Math.Clamp(height / 10, 2, 144)}^FD{barcodeValue}^FS",
-            _ => $"^BCN,{height},Y,N^FD{barcodeValue}^FS",
+            BarcodeSymbology.Code128 => $"^BCN,{height},Y,N{Field(barcodeValue)}^FS",
+            BarcodeSymbology.EAN13 => $"^BEN,{height},Y,N{Field(barcodeValue)}^FS",
+            BarcodeSymbology.QRCode => $"^BQN,2,{Math.Clamp(template.BarcodeWidth, 2, 10)}{Field(barcodeValue)}^FS",
+            BarcodeSymbology.DataMatrix => $"^BXN,{Math.Clamp(height / 10, 2, 144)},{Math.Clamp(height / 10, 2, 144)}{Field(barcodeValue)}^FS",
+            _ => $"^BCN,{height},Y,N{Field(barcodeValue)}^FS",
         });
         return height;
     }
@@ -91,8 +91,33 @@ public sealed class LabelZplBuilder : ILabelZplBuilder
     {
         var fontSize = Math.Max(15, template.TextFontSize * printer.Dpi / 72);
         var style = template.TextBold ? "B" : "N";
-        sb.Append($"^FO{left},{y}^A0N,{fontSize},{Math.Max(15, fontSize / 2)}^{style}^FD{label}^FS");
+        sb.Append($"^FO{left},{y}^A0N,{fontSize},{Math.Max(15, fontSize / 2)}^{style}{Field(label)}^FS");
         return lineHeight;
+    }
+
+    /// <summary>
+    /// يبني محتوى الحقل <c>^FD</c>. القيم التي تحوي رموز تحكم ZPL (<c>^</c> و<c>~</c>)
+    /// لا تُكتب كما هي لأنها تكسر بناء الأمر، فتُهرَّب عبر <c>^FH\</c> بالترميز الست عشري.
+    /// القيم النظيفة تُكتب مباشرةً حتى لا يزداد حجم الاستهلاك على أجهزة قديمة.
+    /// </summary>
+    private static string Field(string value)
+    {
+        if (string.IsNullOrEmpty(value))
+        {
+            return "^FD^FS";
+        }
+
+        if (value.IndexOfAny(new[] { '^', '~', '\\' }) < 0)
+        {
+            return $"^FD{value}^FS";
+        }
+
+        var escaped = value
+            .Replace("\\", "\\5C")
+            .Replace("^", "\\5E")
+            .Replace("~", "\\7E");
+
+        return $"^FH\\^FD{escaped}^FS";
     }
 
     private static int MmToDots(int millimeters, int dpi) =>

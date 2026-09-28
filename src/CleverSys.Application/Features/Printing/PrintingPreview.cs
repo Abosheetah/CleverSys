@@ -31,6 +31,9 @@ public sealed class GetReceiptPreviewQueryHandler(
     IRepository<ReceiptTemplate> templates,
     IRepository<SalesInvoice> invoices,
     IRepository<SalesReturn> salesReturns,
+    IRepository<CustomerPayment> customerPayments,
+    IRepository<SalesCreditNote> creditNotes,
+    IRepository<SalesDebitNote> debitNotes,
     IRepository<Warehouse> warehouses,
     IRepository<Branch> branches)
     : IRequestHandler<GetReceiptPreviewQuery, Result<ReceiptPreviewDto>>
@@ -59,7 +62,8 @@ public sealed class GetReceiptPreviewQueryHandler(
         }
 
         var document = await PrintingResolver.ResolveDocumentAsync(
-            invoices, salesReturns, request.DocumentType, request.DocumentId, request.IsReprint, ct);
+            invoices, salesReturns, customerPayments, creditNotes, debitNotes,
+            request.DocumentType, request.DocumentId, request.IsReprint, ct);
         if (document is null)
         {
             return Result<ReceiptPreviewDto>.Failure("المستند غير موجود.");

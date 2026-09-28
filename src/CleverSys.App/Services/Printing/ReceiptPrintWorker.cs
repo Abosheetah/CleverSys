@@ -108,7 +108,6 @@ public sealed class ReceiptPrintWorker : IReceiptPrintWorker
             var profile = profileResult.Value!.Profile;
             var branch = profileResult.Value!.Branches.FirstOrDefault(b => b.Id == job.BranchId);
             var lines = await ReceiptDocumentLines.ResolveAsync(sender, job, ct);
-
             var isPdf = template.TemplateType is ReceiptTemplateType.A4TaxInvoice or ReceiptTemplateType.A4Simplified;
             var extension = isPdf ? "pdf" : "txt";
             var path = Path.Combine(directory, $"{Sanitize(job.DocumentNumber)}_{job.Id:N}.{extension}");
@@ -154,7 +153,7 @@ public sealed class ReceiptPrintWorker : IReceiptPrintWorker
             throw new InvalidOperationException("لا يمكن استكمال إعدادات الطابعة للملصقات.");
         }
 
-        var bytes = zplBuilder.BuildZpl(template, printerResult.Value!, job.BarcodeValue ?? job.DocumentNumber);
+        var bytes = zplBuilder.BuildZpl(template, printerResult.Value!, job.BarcodeValue ?? job.DocumentNumber, job.Copies);
         var path = Path.Combine(directory, $"{Sanitize(job.DocumentNumber)}_{job.Id:N}.zpl");
         await File.WriteAllBytesAsync(path, bytes, ct);
 

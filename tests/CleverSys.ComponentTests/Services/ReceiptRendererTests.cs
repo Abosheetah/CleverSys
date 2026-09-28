@@ -10,6 +10,11 @@ public class ReceiptRendererTests
 {
     private readonly ReceiptRenderer _renderer = new();
 
+    private static readonly DateTime DocumentDate = new(2026, 9, 28, 14, 30, 0);
+
+    private static ReceiptDocumentData Document(params (string Name, decimal Amount)[] lines) =>
+        new(lines.Select(l => new KeyValuePair<string, decimal>(l.Name, l.Amount)).ToList(), DocumentDate);
+
     private static string ThermalText(
         ReceiptRenderer renderer,
         ReceiptDocumentType docType = ReceiptDocumentType.SaleReceipt,
@@ -20,7 +25,7 @@ public class ReceiptRendererTests
             TestData.ReceiptTemplate(showCustomer: showCustomer),
             TestData.CompanyProfile(taxReg: "123-456-789"),
             TestData.Branch(),
-            new List<KeyValuePair<string, decimal>> { new("شامبو", 40m), new("مياه", 15m) }));
+            Document(("شامبو", 40m), ("مياه", 15m))));
 
     private static PrintJobDto CreateJob(
         Guid? id = null,
@@ -83,7 +88,7 @@ public class ReceiptRendererTests
             TestData.ReceiptTemplate(),
             TestData.CompanyProfile(),
             TestData.Branch(),
-            null));
+            Document()));
 
         Assert.Contains("إعادة طباعة", text);
     }
@@ -104,7 +109,7 @@ public class ReceiptRendererTests
             TestData.ReceiptTemplate(type: ReceiptTemplateType.Thermal80, paperWidthMm: 80),
             TestData.CompanyProfile(),
             TestData.Branch(),
-            null));
+            Document()));
 
         var lines = text.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None);
         var separator = lines.First(line => line.Length > 0 && line.TrimEnd('\r').All(c => c == '='));
@@ -119,7 +124,7 @@ public class ReceiptRendererTests
             TestData.ReceiptTemplate(showCustomer: true),
             TestData.CompanyProfile(),
             TestData.Branch(),
-            new List<KeyValuePair<string, decimal>>()));
+            new ReceiptDocumentData(new List<KeyValuePair<string, decimal>>(), DocumentDate)));
 
         Assert.DoesNotContain("شامبو", text);
     }
@@ -132,7 +137,7 @@ public class ReceiptRendererTests
             TestData.ReceiptTemplate(type: ReceiptTemplateType.A4TaxInvoice, encoding: ReceiptEncoding.Pdf, paperWidthMm: 210),
             TestData.CompanyProfile(),
             TestData.Branch(),
-            new List<KeyValuePair<string, decimal>> { new("شامبو", 40m) });
+            Document(("شامبو", 40m)));
 
         Assert.NotEmpty(pdf);
         Assert.True(pdf.Length > 1000, "PDF المولّد قصير جداً — قد يكون غير مكتمل.");
@@ -148,7 +153,7 @@ public class ReceiptRendererTests
             TestData.ReceiptTemplate(type: ReceiptTemplateType.A4Simplified, encoding: ReceiptEncoding.Pdf, paperWidthMm: 210),
             TestData.CompanyProfile(),
             TestData.Branch(),
-            null);
+            Document());
 
         Assert.NotEmpty(pdf);
     }

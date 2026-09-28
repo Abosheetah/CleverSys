@@ -59,8 +59,65 @@ public sealed class ListCreditNotesQueryHandler(IRepository<SalesCreditNote> not
     }
 }
 
-public sealed record GetInvoiceForDebitNoteQuery(Guid InvoiceId)
-    : IRequest<Result<InvoiceForDebitNoteDto>>;
+/// <summary>يقرأ إشعاراً واحداً ببياناته الأساسية — يحتاجه مسار الطباعة الذي يحمل معرّف الإشعار.</summary>
+public sealed record GetSalesDebitNoteQuery(Guid DebitNoteId) : IRequest<Result<SalesDebitNoteListItemDto>>;
+
+public sealed class GetSalesDebitNoteQueryHandler(IRepository<SalesDebitNote> notes)
+    : IRequestHandler<GetSalesDebitNoteQuery, Result<SalesDebitNoteListItemDto>>
+{
+    public async Task<Result<SalesDebitNoteListItemDto>> Handle(GetSalesDebitNoteQuery request, CancellationToken ct)
+    {
+        var item = await notes.Query()
+            .AsNoTracking()
+            .Where(n => n.Id == request.DebitNoteId && !n.IsDeleted)
+            .Select(n => new SalesDebitNoteListItemDto(
+                n.Id,
+                n.Number,
+                n.NoteDate,
+                n.SalesInvoice != null ? n.SalesInvoice.Number : null,
+                n.Customer != null ? n.Customer.Name : null,
+                n.Total,
+                n.TaxAmount,
+                n.Status,
+                n.SettlementState))
+            .FirstOrDefaultAsync(ct);
+
+        return item is null
+            ? Result<SalesDebitNoteListItemDto>.Failure("إشعار المدين غير موجود.")
+            : Result<SalesDebitNoteListItemDto>.Success(item);
+    }
+}
+
+/// <summary>يقرأ إشعاراً واحداً ببياناته الأساسية — يحتاجه مسار الطباعة الذي يحمل معرّف الإشعار.</summary>
+public sealed record GetSalesCreditNoteQuery(Guid CreditNoteId) : IRequest<Result<SalesCreditNoteListItemDto>>;
+
+public sealed class GetSalesCreditNoteQueryHandler(IRepository<SalesCreditNote> notes)
+    : IRequestHandler<GetSalesCreditNoteQuery, Result<SalesCreditNoteListItemDto>>
+{
+    public async Task<Result<SalesCreditNoteListItemDto>> Handle(GetSalesCreditNoteQuery request, CancellationToken ct)
+    {
+        var item = await notes.Query()
+            .AsNoTracking()
+            .Where(n => n.Id == request.CreditNoteId && !n.IsDeleted)
+            .Select(n => new SalesCreditNoteListItemDto(
+                n.Id,
+                n.Number,
+                n.NoteDate,
+                n.SalesInvoice != null ? n.SalesInvoice.Number : null,
+                n.Customer != null ? n.Customer.Name : null,
+                n.Total,
+                n.TaxAmount,
+                n.Status,
+                n.SettlementState))
+            .FirstOrDefaultAsync(ct);
+
+        return item is null
+            ? Result<SalesCreditNoteListItemDto>.Failure("إشعار الدائن غير موجود.")
+            : Result<SalesCreditNoteListItemDto>.Success(item);
+    }
+}
+
+public sealed record GetInvoiceForDebitNoteQuery(Guid InvoiceId)    : IRequest<Result<InvoiceForDebitNoteDto>>;
 
 public sealed class GetInvoiceForDebitNoteQueryHandler(IRepository<SalesInvoice> invoices)
     : IRequestHandler<GetInvoiceForDebitNoteQuery, Result<InvoiceForDebitNoteDto>>
