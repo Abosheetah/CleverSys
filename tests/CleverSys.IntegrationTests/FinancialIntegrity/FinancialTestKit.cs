@@ -108,13 +108,14 @@ internal static class FinancialTestKit
         FinancialParties parties,
         decimal quantity,
         decimal unitCost,
-        decimal paidAmount)
+        decimal paidAmount,
+        PaymentType paymentType = PaymentType.Credit)
     {
         var result = await sender.Send(new CreatePurchaseInvoiceCommand(
             DateTime.Today,
             parties.SupplierId,
             parties.WarehouseId,
-            PaymentType.Credit,
+            paymentType,
             CreatedByUserId: null,
             PaidAmount: paidAmount,
             Notes: null,

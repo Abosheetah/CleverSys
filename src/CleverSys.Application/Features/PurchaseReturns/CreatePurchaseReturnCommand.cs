@@ -188,11 +188,24 @@ public sealed class CreatePurchaseReturnCommandHandler(
 
             var defaults = defaultsResult.Value!;
 
-            var postingLines = new List<PostingLine>
+            var returnTotal = purchaseReturn.Total;
+            var paidNotReturned = Math.Max(0m, invoice.PaidAmount - invoice.ReturnedAmount);
+            var cashRefund = Math.Min(returnTotal, Math.Round(paidNotReturned, 2, MidpointRounding.AwayFromZero));
+            var payableReduction = returnTotal - cashRefund;
+
+            var postingLines = new List<PostingLine>();
+
+            if (cashRefund > 0m)
             {
-                new(defaults.PayableId, purchaseReturn.Total, 0m, $"تخفيض ذمم الموردين (مردود شراء {number})", SupplierId: invoice.SupplierId),
-                new(defaults.InventoryId, 0m, purchaseReturn.Total, "إخراج البضاعة المرجعة من المخزون"),
-            };
+                postingLines.Add(new PostingLine(defaults.CashId, cashRefund, 0m, $"استلام رد نقدي من المورد (مردود شراء {number})"));
+            }
+
+            if (payableReduction > 0m)
+            {
+                postingLines.Add(new PostingLine(defaults.PayableId, payableReduction, 0m, "تخفيض ذمم الموردين", SupplierId: invoice.SupplierId));
+            }
+
+            postingLines.Add(new PostingLine(defaults.InventoryId, 0m, returnTotal, $"إخراج البضاعة المرتجعة من المخزن (مردود شراء {number})"));
 
             var posting = await postingService.PostAsync(
                 new PostJournalEntryRequest(

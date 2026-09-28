@@ -161,6 +161,49 @@ public sealed class PostingLegsTests(TestFixture fixture)
     }
 
     [Fact]
+    public async Task PurchaseReturn_OnPartiallyPaidPurchase_SplitsRefundBetweenCashAndPayable()
+    {
+        using var scope = fixture.CreateScope();
+        await fixture.EnsureShiftOpenAsync(scope);
+        var sender = scope.ServiceProvider.GetRequiredService<ISender>();
+        var defaults = await FinancialTestKit.DefaultsAsync(scope);
+        var parties = await FinancialTestKit.CreatePartiesAsync(scope, FinancialTestKit.Tag("ITM-PUR-RET-CASH"));
+
+        // شراء 5 بـ 10 = 50 دُفع منها 20 نقداً.
+        var purchase = await FinancialTestKit.PurchaseAsync(sender, parties, quantity: 5m, unitCost: 10m,
+            paidAmount: 20m, paymentType: PaymentType.Cash);
+        var cashAfterPurchase = await FinancialTestKit.AccountNetAsync(scope, defaults.CashId);
+
+        var first = await sender.Send(new CreatePurchaseReturnCommand(
+            purchase.Id, parties.WarehouseId, "مردود جزئي",
+            [new PurchaseReturnLineRequest(purchase.Items[0].Id, 3m)]));
+        Assert.True(first.IsSuccess, first.Error);
+
+        var firstEntry = await FinancialTestKit.EntryAsync(scope, PostingSourceType.PurchaseReturn, first.Value!.Id);
+        Assert.NotNull(firstEntry);
+        Assert.True(firstEntry!.IsBalanced);
+        Assert.Equal(30m, FinancialTestKit.CreditOn(firstEntry, defaults.InventoryId));
+        Assert.Equal(20m, FinancialTestKit.DebitOn(firstEntry, defaults.CashId));
+        Assert.Equal(10m, FinancialTestKit.DebitOn(firstEntry, defaults.PayableId));
+        Assert.Equal(parties.SupplierId, firstEntry.Lines.Single(l => l.AccountId == defaults.PayableId).SupplierId);
+        Assert.Equal(cashAfterPurchase + 20m, await FinancialTestKit.AccountNetAsync(scope, defaults.CashId));
+
+        // المردود الثاني يستنفد الباقٍ من الفاتورة (20) بعد نفاد المدفوع نقداً → كله على ذمم الموردين.
+        var second = await sender.Send(new CreatePurchaseReturnCommand(
+            purchase.Id, parties.WarehouseId, "مردود باقي",
+            [new PurchaseReturnLineRequest(purchase.Items[0].Id, 2m)]));
+        Assert.True(second.IsSuccess, second.Error);
+
+        var secondEntry = await FinancialTestKit.EntryAsync(scope, PostingSourceType.PurchaseReturn, second.Value!.Id);
+        Assert.NotNull(secondEntry);
+        Assert.True(secondEntry!.IsBalanced);
+        Assert.Equal(20m, FinancialTestKit.CreditOn(secondEntry, defaults.InventoryId));
+        Assert.Equal(0m, FinancialTestKit.DebitOn(secondEntry, defaults.CashId));
+        Assert.Equal(20m, FinancialTestKit.DebitOn(secondEntry, defaults.PayableId));
+        Assert.Equal(cashAfterPurchase + 20m, await FinancialTestKit.AccountNetAsync(scope, defaults.CashId));
+    }
+
+    [Fact]
     public async Task SalesReturn_DebitsRevenueCreditsReceivableAndReversesCogs()
     {
         using var scope = fixture.CreateScope();

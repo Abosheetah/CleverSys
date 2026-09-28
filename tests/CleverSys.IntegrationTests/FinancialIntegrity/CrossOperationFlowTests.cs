@@ -1,5 +1,6 @@
 using CleverSys.Application.Abstractions;
 using CleverSys.Application.Features.CustomerPayments;
+using CleverSys.Application.Features.PurchaseReturns;
 using CleverSys.Application.Features.Sales;
 using CleverSys.Application.Features.StockTransfers;
 using CleverSys.Application.Features.SupplierPayments;
@@ -234,5 +235,40 @@ public sealed class CrossOperationFlowTests(TestFixture fixture)
         var report = await sender.Send(new GetTreasuryReportQuery());
         Assert.True(report.IsSuccess, report.Error);
         Assert.Equal(afterReturn, report.Value!.ClosingBalance);
+    }
+
+    [Fact]
+    public async Task CashPurchase_FullReturn_DoesNotCreditAccountsPayableAndRefundsCash()
+    {
+        using var scope = fixture.CreateScope();
+        await fixture.EnsureShiftOpenAsync(scope);
+        var sender = scope.ServiceProvider.GetRequiredService<ISender>();
+        var defaults = await FinancialTestKit.DefaultsAsync(scope);
+        var parties = await FinancialTestKit.CreatePartiesAsync(scope, FinancialTestKit.Tag("FLOW-CASHPUR"));
+
+        var before = await FinancialTestKit.AccountNetAsync(scope, defaults.CashId);
+
+        var purchase = await FinancialTestKit.PurchaseAsync(sender, parties, quantity: 4m, unitCost: 25m,
+            paidAmount: 100m, paymentType: PaymentType.Cash);
+        var afterPurchase = await FinancialTestKit.AccountNetAsync(scope, defaults.CashId);
+        Assert.Equal(before - 100m, afterPurchase);
+        Assert.Equal(0m, await FinancialTestKit.SupplierAxisNetAsync(scope, defaults.PayableId, parties.SupplierId));
+
+        var returned = await sender.Send(new CreatePurchaseReturnCommand(
+            purchase.Id, parties.WarehouseId, "رد شراء نقدي",
+            [new PurchaseReturnLineRequest(purchase.Items[0].Id, 4m)]));
+        Assert.True(returned.IsSuccess, returned.Error);
+
+        var returnEntry = await FinancialTestKit.EntryAsync(scope, PostingSourceType.PurchaseReturn, returned.Value!.Id);
+        Assert.NotNull(returnEntry);
+
+        // شراء نقدي بالكامل: المردود يسترجع النقدي لا أن يخصم من ذمم الموردين.
+        Assert.Equal(0m, FinancialTestKit.CreditOn(returnEntry!, defaults.PayableId));
+        Assert.Equal(0m, FinancialTestKit.DebitOn(returnEntry!, defaults.PayableId));
+        Assert.Equal(100m, FinancialTestKit.DebitOn(returnEntry!, defaults.CashId));
+
+        var afterReturn = await FinancialTestKit.AccountNetAsync(scope, defaults.CashId);
+        Assert.Equal(before, afterReturn);
+        Assert.Equal(0m, await FinancialTestKit.SupplierAxisNetAsync(scope, defaults.PayableId, parties.SupplierId));
     }
 }
