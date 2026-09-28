@@ -49,6 +49,11 @@ public sealed class SettleDebitNoteCommandHandler(
             return Result<SalesDebitNoteDto>.Failure("إشعار المدين المرتبط بفاتورة يُحصَّل ضمن سندات القبض المرتبطة بالفاتورة — لا يتطلب تسوية منفصلة.");
         }
 
+        if (note.SettlementState == NoteSettlementState.Settled)
+        {
+            return Result<SalesDebitNoteDto>.Failure("إشعار المدين مُحصَّل بالفعل — لا يمكن تحصيله نقدياً مجدداً.");
+        }
+
         var defaultResult = await accountDefaults.GetAsync(ct);
         if (!defaultResult.IsSuccess)
         {

@@ -78,6 +78,8 @@ public enum PostingSourceType
     Reversal = 10,
     SalesDebitNote = 12,
     SalesCreditNote = 13,
+    SalesDebitNoteSettlement = 14,
+    SalesCreditNoteSettlement = 15,
 }
 
 public enum UserRole

@@ -266,7 +266,8 @@ public sealed class PartnerLedgerService(
     private static LedgerEntryType MapEntryType(PostingSourceType? sourceType) => sourceType switch
     {
         PostingSourceType.SalesInvoice or PostingSourceType.PurchaseInvoice => LedgerEntryType.Invoice,
-        PostingSourceType.CustomerPayment or PostingSourceType.SupplierPayment => LedgerEntryType.Payment,
+        PostingSourceType.CustomerPayment or PostingSourceType.SupplierPayment
+            or PostingSourceType.SalesDebitNoteSettlement or PostingSourceType.SalesCreditNoteSettlement => LedgerEntryType.Payment,
         PostingSourceType.SalesReturn or PostingSourceType.PurchaseReturn => LedgerEntryType.Return,
         PostingSourceType.SalesDebitNote => LedgerEntryType.DebitNote,
         PostingSourceType.SalesCreditNote => LedgerEntryType.CreditNote,

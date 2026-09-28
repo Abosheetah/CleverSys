@@ -60,7 +60,7 @@ public sealed class PostOpeningBalanceCommandHandler(
                 createdBy,
                 postingLines,
                 PostingSourceType.OpeningBalance,
-                null,
+                ComputeSourceId(request),
                 null), ct);
 
             if (!posting.IsSuccess)
@@ -78,5 +78,25 @@ public sealed class PostOpeningBalanceCommandHandler(
             await transaction.RollbackAsync(ct);
             return Result<Guid>.Failure(ex.Message);
         }
+    }
+
+    /// <summary>
+    /// مفتاح منتشِج ثابت مبني على محتوى الأمر نفسه، بحيث يُعتبر ترحيل الرصيد الافتتاحي
+    /// مرة ثانية (بنفس التاريخ والوصف والأسطر) ترحيل مزدوج ويُرفض من حارس المنع ومن الفهرس الفريد.
+    /// </summary>
+    private static Guid ComputeSourceId(PostOpeningBalanceCommand request)
+    {
+        var payload = string.Join("|",
+            request.PostingDate.Date.ToString("yyyy-MM-dd"),
+            request.Description?.Trim() ?? string.Empty,
+            request.Lines
+                .OrderBy(l => l.AccountId)
+                .ThenBy(l => l.Debit)
+                .ThenBy(l => l.Credit)
+                .ThenBy(l => l.Description, StringComparer.Ordinal)
+                .Select(l => $"{l.AccountId:N}:{l.Debit}:{l.Credit}:{l.Description?.Trim() ?? string.Empty}"));
+
+        var hash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(payload));
+        return new Guid(hash.AsSpan(0, 16));
     }
 }

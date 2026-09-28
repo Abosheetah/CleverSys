@@ -165,11 +165,25 @@ public sealed class CreateSalesReturnCommandHandler(
 
             var defaults = defaultsResult.Value!;
 
+            var returnTotal = salesReturn.Total;
+            var paidNotReturned = Math.Max(0m, invoice.PaidAmount - invoice.ReturnedAmount);
+            var cashRefund = Math.Min(returnTotal, Math.Round(paidNotReturned, 2, MidpointRounding.AwayFromZero));
+            var receivableReduction = returnTotal - cashRefund;
+
             var postingLines = new List<PostingLine>
             {
-                new(defaults.RevenueId, salesReturn.Total, 0m, $"عكس إيراد المبيعات (مردود {number})"),
-                new(defaults.ReceivableId, 0m, salesReturn.Total, "تخفيض ذمم العملاء", CustomerId: invoice.CustomerId),
+                new(defaults.RevenueId, returnTotal, 0m, $"عكس إيراد المبيعات (مردود {number})"),
             };
+
+            if (cashRefund > 0m)
+            {
+                postingLines.Add(new PostingLine(defaults.CashId, 0m, cashRefund, $"رد نقدي للعميل (مردود {number})"));
+            }
+
+            if (receivableReduction > 0m)
+            {
+                postingLines.Add(new PostingLine(defaults.ReceivableId, 0m, receivableReduction, "تخفيض ذمم العملاء", CustomerId: invoice.CustomerId));
+            }
 
             if (totalCost > 0m)
             {

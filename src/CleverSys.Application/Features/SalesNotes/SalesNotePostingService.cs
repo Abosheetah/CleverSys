@@ -267,7 +267,7 @@ var lines = new List<PostingLine>
                 new PostingLine(cashAccountId, amount, 0m, "من حـ/ الخزينة"),
                 new PostingLine(defaults.Value!.ReceivableId, 0m, amount, "إلى حـ/ ذمم العملاء (تسوية إشعار مدين)", CustomerId: customerId),
             ],
-            PostingSourceType.SalesDebitNote,
+            PostingSourceType.SalesDebitNoteSettlement,
             sourceId,
             reference), ct);
 
@@ -309,7 +309,7 @@ var lines = new List<PostingLine>
                 new PostingLine(defaults.Value!.ReceivableId, amount, 0m, "من حـ/ ذمم العملاء (تسوية إشعار دائن)", CustomerId: customerId),
                 new PostingLine(cashAccountId, 0m, amount, "إلى حـ/ الخزينة"),
             ],
-            PostingSourceType.SalesCreditNote,
+            PostingSourceType.SalesCreditNoteSettlement,
             sourceId,
             reference), ct);
 

@@ -45,6 +45,11 @@ public sealed class SettleCreditNoteCommandHandler(
             return Result<SalesCreditNoteDto>.Failure("إشعار الدائن غير موجود.");
         }
 
+        if (note.SettlementState == NoteSettlementState.Settled)
+        {
+            return Result<SalesCreditNoteDto>.Failure("إشعار الدائن مُسدَّد بالفعل — لا يمكن رده نقدياً مجدداً.");
+        }
+
         var defaultResult = await accountDefaults.GetAsync(ct);
         if (!defaultResult.IsSuccess)
         {
