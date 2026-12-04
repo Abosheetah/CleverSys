@@ -31,11 +31,18 @@ public sealed class CreateUserCommandValidator : AbstractValidator<CreateUserCom
 public sealed class CreateUserCommandHandler(
     IRepository<User> users,
     IPasswordHasher passwordHasher,
+    ICurrentUser currentUser,
     IUnitOfWork unitOfWork)
     : IRequestHandler<CreateUserCommand, Result<UserDto>>
 {
     public async Task<Result<UserDto>> Handle(CreateUserCommand request, CancellationToken ct)
     {
+        // إنشاء الموظفين وإدارة صلاحياتهم متاح للأدمن فقط.
+        if (!currentUser.IsAuthenticated || currentUser.Role != UserRole.Admin)
+        {
+            return Result<UserDto>.Failure("إنشاء الموظفين متاح للأدمن فقط.");
+        }
+
         var username = request.Username.Trim();
         var exists = await users.Query().AnyAsync(u => u.Username == username && !u.IsDeleted, ct);
         if (exists)

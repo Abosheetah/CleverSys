@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace CleverSys.Application.Features.Items;
 
-public sealed record BarcodeRequest(string Barcode, bool IsPrimary, Guid? ItemUnitId = null, string? Description = null);
+public sealed record BarcodeRequest(string Barcode, bool IsPrimary, Guid? ItemUnitId = null, string? Description = null, Guid? Id = null);
 
 public sealed record ItemUnitRequest(
     Guid UnitOfMeasureId,

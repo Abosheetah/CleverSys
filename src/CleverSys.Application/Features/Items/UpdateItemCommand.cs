@@ -39,6 +39,20 @@ public sealed class UpdateItemCommandValidator : AbstractValidator<UpdateItemCom
         RuleFor(x => x.Units)
             .Must(x => x.Count == 0 || x[0].ConversionFactor == 1)
             .WithMessage("أول وحدة يجب أن تكون الوحدة الأساسية بمعامل تحويل = 1.");
+        RuleForEach(x => x.Units).ChildRules(u =>
+        {
+            u.RuleFor(x => x.ConversionFactor).GreaterThan(0).WithMessage("معامل تحويل الوحدة يجب أن يكون أكبر من صفر.");
+            u.RuleFor(x => x.PurchaseCost).GreaterThanOrEqualTo(0).WithMessage("تكلفة الشراء لا يمكن أن تكون سالبة.");
+            u.RuleFor(x => x.DefaultSellingPrice).GreaterThanOrEqualTo(0).WithMessage("سعر البيع لا يمكن أن يكون سالبًا.");
+        });
+        RuleForEach(x => x.Barcodes).ChildRules(b =>
+        {
+            b.RuleFor(x => x.Barcode).NotEmpty().WithMessage("قيمة الباركود مطلوبة.");
+        });
+        RuleFor(x => x.ExpiryDate)
+            .GreaterThanOrEqualTo(x => x.ProductionDate)
+            .When(x => x.ProductionDate.HasValue && x.ExpiryDate.HasValue)
+            .WithMessage("تاريخ الانتهاء لا يمكن أن يسبق تاريخ الإنتاج.");
         When(x => x.IsWeighed, () =>
         {
             RuleFor(x => x.WeightCode)
@@ -50,6 +64,7 @@ public sealed class UpdateItemCommandValidator : AbstractValidator<UpdateItemCom
 
 public sealed class UpdateItemCommandHandler(
     IRepository<Item> items,
+    IRepository<ItemUnit> units,
     IRepository<ItemBarcode> barcodes,
     IUnitOfWork unitOfWork)
     : IRequestHandler<UpdateItemCommand, Result<ItemDto>>
@@ -68,7 +83,7 @@ public sealed class UpdateItemCommandHandler(
         }
 
         // Cross-item barcode uniqueness — excluding this item's own barcodes, which
-        // are cleared and re-created below. The DB unique index backs this up.
+        // are matched and updated in place below. The DB unique index backs this up.
         var barcodeCodes = request.Barcodes
             .Select(b => b.Barcode?.Trim())
             .Where(b => !string.IsNullOrEmpty(b))
@@ -113,23 +128,99 @@ public sealed class UpdateItemCommandHandler(
 
         item.SetWeighing(request.IsWeighed, weightCode);
 
-        item.Barcodes.Clear();
-        item.Units.Clear();
+        // الوحدات والباركودات تُعدَّل في مكانها: فواتير المبيعات والمشتريات تُشير
+        // إلى معرّف سجل وحدة الصنف (ItemUnit) بقيد أجنبي يمنع الحذف. لم نعد نمسح
+        // المجموعات ونعيد إنشاءها، بل نطابق طلب التعديل على الصفوف الموجودة.
+        var existingUnits = item.Units.ToDictionary(u => u.UnitOfMeasureId);
+        var existingUnitIds = item.Units.Select(u => u.Id).ToHashSet();
 
         foreach (var unit in request.Units)
         {
-            item.AddUnit(unit.UnitOfMeasureId, unit.ConversionFactor, unit.PurchaseCost, unit.DefaultSellingPrice, unit.FinalSellingPrice);
+            if (existingUnits.TryGetValue(unit.UnitOfMeasureId, out var existing))
+            {
+                existing.Update(unit.ConversionFactor, unit.PurchaseCost, unit.DefaultSellingPrice, unit.FinalSellingPrice);
+                continue;
+            }
+
+            var added = item.AddUnit(unit.UnitOfMeasureId, unit.ConversionFactor, unit.PurchaseCost, unit.DefaultSellingPrice, unit.FinalSellingPrice);
+            existingUnits[unit.UnitOfMeasureId] = added;
         }
+
+        var existingBarcodes = item.Barcodes.ToList();
+        var existingBarcodeIds = existingBarcodes.Select(b => b.Id).ToHashSet();
+        var barcodeById = existingBarcodes.ToDictionary(b => b.Id);
+        var barcodeByValue = existingBarcodes
+            .GroupBy(b => b.Barcode.Trim(), StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        var usedBarcodeIds = new HashSet<Guid>();
 
         foreach (var barcode in request.Barcodes)
         {
-            item.AddBarcode(barcode.Barcode, barcode.IsPrimary, barcode.ItemUnitId, barcode.Description);
+            ItemBarcode? target = null;
+            if (barcode.Id is { } barcodeId)
+            {
+                barcodeById.TryGetValue(barcodeId, out target);
+            }
+
+            target ??= barcodeByValue.TryGetValue(barcode.Barcode.Trim(), out var byValue) ? byValue : null;
+
+            // حقل «الوحدة» في الباركود يحمل معرّف وحدة القياس (UnitOfMeasure)
+            // من شاشة التعديل، بينما القيد الأجنبي يشير إلى سجل وحدة الصنف.
+            Guid? itemUnitId = null;
+            if (barcode.ItemUnitId is { } unitOfMeasureId)
+            {
+                if (!existingUnits.TryGetValue(unitOfMeasureId, out var unit))
+                {
+                    return Result<ItemDto>.Failure("وحدة هذا الباركود غير مطابقة لإحدى وحدات الصنف المضافة.");
+                }
+
+                itemUnitId = unit.Id;
+            }
+
+            if (target is not null && usedBarcodeIds.Add(target.Id))
+            {
+                target.ChangeBarcode(barcode.Barcode);
+                target.UpdateVariantDescription(barcode.Description);
+                target.SetUnit(itemUnitId);
+                target.SetPrimary(barcode.IsPrimary);
+            }
+            else
+            {
+                item.AddBarcode(barcode.Barcode, barcode.IsPrimary, itemUnitId, barcode.Description);
+            }
+        }
+
+        // تُحذف فقط الصفوف غير المطلوبة؛ إبقاؤها يسبب تعارض الفهرس الفريد عندما
+        // تُعاد قيمة باركود محذوفة للاستخدام في نفس الحفظ.
+        foreach (var stale in existingBarcodes.Where(b => !usedBarcodeIds.Contains(b.Id)))
+        {
+            item.Barcodes.Remove(stale);
         }
 
         // Guarantee exactly one primary barcode; fall back to the SKU when cleared.
         item.EnsurePrimaryBarcodeOrDefault(item.Code);
 
-        await unitOfWork.SaveChangesAsync(ct);
+        // الصفوف الجديدة تُكتشف عبر مجموعة الصنف المُتتبَّعة، ومفاتيحها تُولَّد داخل
+        // الكيان بقيم غير افتراضية؛ لذلك يعتبرها EF صفوفاً موجودة ويُصدر UPDATE
+        // لصف غير موجود. تسجيلها صراحةً في المستودع يجعلها INSERT.
+        foreach (var created in item.Units.Where(u => !existingUnitIds.Contains(u.Id)))
+        {
+            units.Add(created);
+        }
+
+        foreach (var created in item.Barcodes.Where(b => !existingBarcodeIds.Contains(b.Id)))
+        {
+            barcodes.Add(created);
+        }
+
+        try
+        {
+            await unitOfWork.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex)
+        {
+            return Result<ItemDto>.Failure(CreateItemCommandHandler.TranslateSaveError(ex));
+        }
 
         return Result<ItemDto>.Success(ItemMapper.ToDto(item));
     }

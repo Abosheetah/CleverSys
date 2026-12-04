@@ -78,6 +78,7 @@ public static class TestData
         Guid? id = null,
         string name = "شامبو",
         string code = "1001",
+        List<ItemBarcodeDto>? barcodes = null,
         params ItemUnitDto[] units) =>
         new(
             id ?? Guid.NewGuid(),
@@ -95,7 +96,7 @@ public static class TestData
             null,
             true,
             units.Length > 0 ? units.ToList() : new() { ItemUnit() },
-            new List<ItemBarcodeDto>(),
+            barcodes ?? new List<ItemBarcodeDto>(),
             new List<ItemStockDto>());
 
     public static CategoryItemDto Category(string name = "مواد غذائية", string code = "C01", Guid? parentId = null, Guid? id = null) =>

@@ -1,0 +1,559 @@
+@page "/items/{Id:guid}"
+@using MediatR
+@using CleverSys.Application.Features.Items
+@using CleverSys.Application.Features.Lookups
+@using CleverSys.App.Services.BarcodeScanning
+@using Microsoft.AspNetCore.Components.Web
+@implements IDisposable
+@inject ISender Mediator
+@inject IBarcodeScannerService BarcodeScanner
+
+<div class="content">
+    <div class="page-head">
+        <div>
+            <div style="display:flex; align-items:center; gap:10px; margin-bottom:4px">
+                <a href="items" class="icon-btn icon-btn-sm" title="العودة للأصناف">→</a>
+                <h1 class="page-title">تعديل الصنف</h1>
+            </div>
+            <p class="page-desc">تعديل بيانات الصنف ووحداته وباركوداته دون المساس بالرصيد أو الفواتير السابقة.</p>
+        </div>
+        <a class="btn btn-outline" href="items" style="font-size:13px; padding:8px 14px">القائمة ←</a>
+    </div>
+
+    @if (!_loading && !_gateOk)
+    {
+        <div class="inline-msg error">@_error</div>
+    }
+
+    @if (!_loading && _gateOk)
+    {
+        @* —— الجزء 1: البيانات الأساسية —— *@
+        <div class="form-row-card" style="margin-bottom:20px">
+            <div class="form-row-head">
+                <span><span class="sec-step">1</span> البيانات الأساسية</span>
+            </div>
+            <div class="form-grid">
+                <div class="form-field">
+                    <label for="item-code">كود الصنف (غير قابل للتعديل)</label>
+                    <input id="item-code" class="form-control" data-ignore-barcode="true" @bind="_code" readonly />
+                </div>
+                <div class="form-field">
+                    <label for="item-name">اسم الصنف *</label>
+                    <input id="item-name" class="form-control" data-ignore-barcode="true" @bind="_name" @bind:event="oninput" placeholder="مثال: شامبو للشعر 400مل" />
+                </div>
+                <div class="form-field">
+                    <label for="cat-main">التصنيف الرئيسي</label>
+                    <select id="cat-main" class="form-control" @bind="_mainCategoryId">
+                        <option value="">— اختر —</option>
+                        @foreach (var c in _categories)
+                        {
+                            <option value="@c.Id">@c.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="form-field">
+                    <label for="cat-sub">التصنيف الفرعي</label>
+                    <select id="cat-sub" class="form-control" @bind="_subCategoryId">
+                        <option value="">— اختر —</option>
+                        @foreach (var c in _categories)
+                        {
+                            <option value="@c.Id">@c.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="form-field">
+                    <label for="brand">العلامة التجارية</label>
+                    <select id="brand" class="form-control" @bind="_brandId">
+                        <option value="">— اختر —</option>
+                        @foreach (var b in _brands)
+                        {
+                            <option value="@b.Id">@b.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="form-field">
+                    <label for="supplier">المورد الافتراضي</label>
+                    <select id="supplier" class="form-control" @bind="_supplierId">
+                        <option value="">— اختر —</option>
+                        @foreach (var s in _suppliers)
+                        {
+                            <option value="@s.Id">@s.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="form-field">
+                    <label for="purchase-cost">تكلفة الشراء (لهذه الوحدة)</label>
+                    <input id="purchase-cost" class="form-control price-input" type="number" step="0.01" @bind="_purchaseCost" @bind:event="oninput" />
+                </div>
+                <div class="form-field">
+                    <label for="sell-price">سعر البيع الافتراضي *</label>
+                    <input id="sell-price" class="form-control price-input" type="number" step="0.01" @bind="_sellPrice" @bind:event="oninput" />
+                </div>
+                <div class="form-field">
+                    <label for="final-price">سعر البيع النهائي (اختياري)</label>
+                    <input id="final-price" class="form-control price-input" type="number" step="0.01" @bind="_finalPrice" @bind:event="oninput" />
+                </div>
+                <div class="form-field">
+                    <label for="production-date">تاريخ الإنتاج</label>
+                    <input id="production-date" class="form-control" type="date" @bind="_productionDate" />
+                </div>
+                <div class="form-field">
+                    <label for="expiry-date">تاريخ الانتهاء</label>
+                    <input id="expiry-date" class="form-control" type="date" @bind="_expiryDate" />
+                </div>
+                <div class="form-field">
+                    <label for="item-active">حالة الصنف</label>
+                    <label class="primary-toggle">
+                        <input id="item-active" type="checkbox" @bind="_isActive" />
+                        <span>صنف نشط</span>
+                    </label>
+                </div>
+                <div class="form-field">
+                    <label for="notes">ملاحظات</label>
+                    <input id="notes" class="form-control" data-ignore-barcode="true" @bind="_notes" @bind:event="oninput" placeholder="أي تفاصيل إضافية" />
+                </div>
+            </div>
+        </div>
+
+        @* —— الجزء 2: وحدات الصنف —— *@
+        <div class="form-row-card" style="margin-bottom:20px">
+            <div class="form-row-head">
+                <span><span class="sec-step">2</span> الوحدات (تحديث أو إضافة فقط)</span>
+                <button type="button" class="icon-btn icon-btn-sm" title="إضافة وحدة" @onclick="AddUnitRow">+</button>
+            </div>
+            @foreach (var row in _unitRows)
+            {
+                <div class="mini-grid">
+                    <div class="form-field">
+                        <label>الوحدة</label>
+                        @if (row.IsExisting)
+                        {
+                            @* معرّف وحدة القياس محفوظ من الصنف ولا يُعاد توليده: الفواتير تشير إليه. *@
+                            <input class="form-control" data-ignore-barcode="true" value="@UnitDisplayName(row)" readonly />
+                        }
+                        else
+                        {
+                            <select class="form-control" value="@row.UnitOfMeasureId"
+                                    @onchange="e => row.UnitOfMeasureId = Guid.TryParse(e.Value?.ToString(), out var g) ? g : null">
+                                <option value="">— اختر —</option>
+                                @foreach (var u in _units)
+                                {
+                                    <option value="@u.Id">@u.Name</option>
+                                }
+                            </select>
+                        }
+                    </div>
+                    <div class="form-field">
+                        <label>معامل التحويل</label>
+                        <input class="form-control" type="number" step="0.0001" @bind="row.ConversionFactor" @bind:event="oninput" />
+                    </div>
+                    <div class="form-field">
+                        <label>تكلفة شراء</label>
+                        <input class="form-control price-input" type="number" step="0.01" @bind="row.PurchaseCost" @bind:event="oninput" />
+                    </div>
+                    <div class="form-field">
+                        <label>سعر بيع</label>
+                        <input class="form-control price-input" type="number" step="0.01" @bind="row.SellPrice" @bind:event="oninput" />
+                    </div>
+                    <div class="form-field">
+                        <label>السعر النهائي</label>
+                        <input class="form-control price-input" type="number" step="0.01" @bind="row.FinalPrice" @bind:event="oninput" />
+                    </div>
+                </div>
+            }
+        </div>
+
+        @* —— الجزء 3: الباركودات والنوع/البديل —— *@
+        <div class="form-row-card" style="margin-bottom:20px">
+            <div class="form-row-head">
+                <span><span class="sec-step">3</span> الباركودات والنوع/البديل (اختياري)</span>
+                <button type="button" class="icon-btn icon-btn-sm" title="إضافة باركود" @onclick="() => AddBarcodeRow()">+</button>
+            </div>
+            @foreach (var row in _barcodes)
+            {
+                <div class="mini-grid">
+                    <div class="form-field">
+                        <label>الباركود</label>
+                        <input class="form-control barcode-scan-input" @ref="row.InputRef" @bind="row.Barcode" @bind:event="oninput"
+                               @onkeydown="(e) => OnBarcodeKeyDown(e, row)" placeholder="امسح أو اكتب ثم Enter" />
+                    </div>
+                    <div class="form-field">
+                        <label>النوع/البديل</label>
+                        <input class="form-control" data-ignore-barcode="true" @bind="row.VariantDescription" @bind:event="oninput"
+                               placeholder="مثال: نكهة فراولة" />
+                    </div>
+                    <div class="form-field">
+                        <label>الوحدة (اختياري)</label>
+                        <select class="form-control" value="@row.ItemUnitId"
+                                @onchange="e => row.ItemUnitId = Guid.TryParse(e.Value?.ToString(), out var g) ? g : null">
+                            <option value="">— الوحدة الأساسية —</option>
+                            @foreach (var unit in _unitRows.Where(u => u.UnitOfMeasureId.HasValue))
+                            {
+                                <option value="@unit.UnitOfMeasureId">@UnitDisplayName(unit)</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="form-field">
+                        <label>الأساسي</label>
+                        <label class="primary-toggle">
+                            <input type="radio" name="primary-barcode" checked="@row.IsPrimary" @onchange="() => SetPrimaryBarcode(row)" />
+                            <span>باركود أساسي</span>
+                        </label>
+                    </div>
+                </div>
+                <button type="button" class="icon-btn icon-btn-sm" title="إزالة" style="color:var(--danger); border-color:var(--danger-soft)" @onclick="() => RemoveBarcodeRow(row)">✕</button>
+            }
+            @if (!_barcodes.Any())
+            {
+                <div class="inline-msg" style="margin:6px 0 10px">لم تُضف باركودات بعد — إن تُرك المجال فارغاً يُستخدم كود الصنف (SKU) تلقائياً كباركود أساسي.</div>
+            }
+        </div>
+
+        @if (!string.IsNullOrEmpty(_error))
+        {
+            <div class="inline-msg error" style="margin-bottom:16px">@_error</div>
+        }
+        @if (!string.IsNullOrEmpty(_success))
+        {
+            <div class="inline-msg ok" style="margin-bottom:16px">@_success</div>
+        }
+
+        <div class="actions-row" style="justify-content:flex-start; gap:10px">
+            <button class="btn btn-primary" @onclick="Save" disabled="@_saving">@(_saving ? "جارِ الحفظ…" : "حفظ التعديلات")</button>
+            <button class="btn btn-outline" @onclick="OpenPrint">
+                <span class="octi octi-barcode"></span> طباعة ملصق باركود
+            </button>
+            <a class="btn btn-outline" href="items">إلغاء</a>
+        </div>
+    }
+</div>
+
+<BarcodePrintModal @bind-Visible="_printModalVisible" EntityType="Item" EntityId="@Id" BarcodeValue="@_printBarcode" OnClosed="OnPrintClosed" />
+
+@code {
+    [Parameter]
+    public Guid Id { get; set; }
+
+    private bool _loading = true;
+    private bool _gateOk;
+    private bool _saving;
+    private string? _error;
+    private string? _success;
+
+    private string _code = "";
+    private string _name = "";
+    private string _notes = "";
+    private Guid? _mainCategoryId;
+    private Guid? _subCategoryId;
+    private Guid? _brandId;
+    private Guid? _supplierId;
+    private decimal _purchaseCost;
+    private decimal _sellPrice;
+    private decimal? _finalPrice;
+    private DateOnly? _productionDate;
+    private DateOnly? _expiryDate;
+    private bool _isActive = true;
+
+    // يُقرآن من الصنف المُحمّل ويُعادان كما هما (لا توجد واجهة لهما في هذه الشاشة).
+    private bool _isWeighed;
+    private string? _weightCode;
+
+    private List<UnitRow> _unitRows = new();
+    private List<BarcodeRow> _barcodes = new();
+
+    private bool _focusNewBarcodeRow;
+
+    private bool _printModalVisible;
+    private string _printBarcode = "";
+
+    private List<LookupOptionDto> _categories = new();
+    private List<LookupOptionDto> _brands = new();
+    private List<LookupOptionDto> _suppliers = new();
+    private List<LookupOptionDto> _units = new();
+
+    private sealed class UnitRow
+    {
+        /// <summary>
+        /// معرّف وحدة القياس (UnitOfMeasure) — وليس معرّف سجل وحدة الصنف.
+        /// للوحدات الموجودة يُؤخذ من ItemDto قبل أي تعديل؛ لا يُعاد توليده من القوائم.
+        /// </summary>
+        public Guid? UnitOfMeasureId { get; set; }
+        public bool IsExisting { get; set; }
+        public string UnitName { get; set; } = string.Empty;
+        public decimal ConversionFactor { get; set; }
+        public decimal PurchaseCost { get; set; }
+        public decimal SellPrice { get; set; }
+        public decimal? FinalPrice { get; set; }
+    }
+
+    private sealed class BarcodeRow
+    {
+        /// <summary>معرّف صف الباركود الحالي؛ يُرسل للحفظ كي يُعدَّل في مكانه.</summary>
+        public Guid? Id { get; set; }
+        public string Barcode { get; set; } = string.Empty;
+        public string? VariantDescription { get; set; }
+        public Guid? ItemUnitId { get; set; }
+        public bool IsPrimary { get; set; }
+        public ElementReference InputRef { get; set; }
+    }
+
+    private string UnitDisplayName(UnitRow row) =>
+        _units.FirstOrDefault(u => row.UnitOfMeasureId is { } id && u.Id == id)?.Name ?? row.UnitName;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var lookups = await Mediator.Send(new GetLookupsQuery());
+            if (!lookups.IsSuccess || lookups.Value is not { } lookupsData)
+            {
+                _error = lookups.Error;
+                return;
+            }
+
+            var itemResult = await Mediator.Send(new GetItemQuery(Id));
+            if (!itemResult.IsSuccess || itemResult.Value is not { } item)
+            {
+                _error = itemResult.Error;
+                return;
+            }
+
+            _categories = lookupsData.Categories;
+            _brands = lookupsData.Brands;
+            _suppliers = lookupsData.Suppliers;
+            _units = lookupsData.Units;
+
+            _code = item.Code;
+            _name = item.Name;
+            _notes = item.Notes ?? string.Empty;
+            _mainCategoryId = item.MainCategoryId;
+            _subCategoryId = item.SubCategoryId;
+            _brandId = item.BrandId;
+            _supplierId = item.DefaultSupplierId;
+            _purchaseCost = item.PurchaseUnitCost;
+            _sellPrice = item.DefaultSellingPrice;
+            _finalPrice = item.FinalSellingPrice;
+            _productionDate = item.ProductionDate;
+            _expiryDate = item.ExpiryDate;
+            _isActive = item.IsActive;
+            _isWeighed = item.IsWeighed;
+            _weightCode = item.WeightCode;
+
+            foreach (var unit in item.Units)
+            {
+                _unitRows.Add(new UnitRow
+                {
+                    UnitOfMeasureId = unit.UnitOfMeasureId,
+                    IsExisting = true,
+                    UnitName = unit.UnitName,
+                    ConversionFactor = unit.ConversionFactor,
+                    PurchaseCost = unit.PurchaseCost,
+                    SellPrice = unit.DefaultSellingPrice,
+                    FinalPrice = unit.FinalSellingPrice,
+                });
+            }
+
+            foreach (var barcode in item.Barcodes)
+            {
+                _barcodes.Add(new BarcodeRow
+                {
+                    Id = barcode.Id,
+                    Barcode = barcode.Barcode,
+                    VariantDescription = barcode.Description,
+                    IsPrimary = barcode.IsPrimary,
+                    // ItemBarcodeDto.ItemUnitId هو معرّف سجل الوحدة؛ الشاشة والمعالج يتعاملان مع معرّف وحدة القياس.
+                    ItemUnitId = barcode.ItemUnitId is { } itemUnitId
+                        ? item.Units.FirstOrDefault(u => u.Id == itemUnitId)?.UnitOfMeasureId
+                        : null,
+                });
+            }
+
+            _printBarcode = item.Barcodes.FirstOrDefault(b => b.IsPrimary)?.Barcode ?? item.Code;
+            _gateOk = true;
+        }
+        catch (Exception)
+        {
+            _gateOk = false;
+            _error = "تعذّر تحميل بيانات الصنف. حاول مرة أخرى.";
+        }
+        finally
+        {
+            _loading = false;
+        }
+
+        BarcodeScanner.Scanned += OnBarcodeScannedAsync;
+    }
+
+    public void Dispose()
+    {
+        BarcodeScanner.Scanned -= OnBarcodeScannedAsync;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusNewBarcodeRow)
+        {
+            _focusNewBarcodeRow = false;
+            var pending = _barcodes.FirstOrDefault(b => string.IsNullOrWhiteSpace(b.Barcode));
+            if (pending is not null)
+            {
+                try
+                {
+                    await pending.InputRef.FocusAsync();
+                }
+                catch
+                {
+                    // Element not attached yet — focus is a nicety, never a failure.
+                }
+            }
+        }
+    }
+
+    private Task OnBarcodeScannedAsync(BarcodeScanResult scan) =>
+        InvokeAsync(async () =>
+        {
+            var code = scan.Code.Trim();
+            if (string.IsNullOrWhiteSpace(code))
+            {
+                return;
+            }
+
+            var pending = _barcodes.FirstOrDefault(b => string.IsNullOrWhiteSpace(b.Barcode));
+            if (pending is null)
+            {
+                pending = AddBarcodeRow();
+            }
+
+            pending.Barcode = code;
+            AddBarcodeRow();
+            _focusNewBarcodeRow = true;
+            StateHasChanged();
+        });
+
+    private BarcodeRow AddBarcodeRow()
+    {
+        var row = new BarcodeRow();
+        _barcodes.Add(row);
+        return row;
+    }
+
+    private void RemoveBarcodeRow(BarcodeRow row) => _barcodes.Remove(row);
+
+    private void SetPrimaryBarcode(BarcodeRow row)
+    {
+        foreach (var b in _barcodes)
+        {
+            b.IsPrimary = b == row;
+        }
+    }
+
+    private void OnBarcodeKeyDown(KeyboardEventArgs e, BarcodeRow row)
+    {
+        if (e.Key == "Enter" && !string.IsNullOrWhiteSpace(row.Barcode))
+        {
+            AddBarcodeRow();
+            _focusNewBarcodeRow = true;
+        }
+    }
+
+    private void AddUnitRow() =>
+        _unitRows.Add(new UnitRow { ConversionFactor = 1, PurchaseCost = _purchaseCost, SellPrice = _sellPrice });
+
+    private void OpenPrint()
+    {
+        _printModalVisible = true;
+    }
+
+    private void OnPrintClosed()
+    {
+        _printModalVisible = false;
+    }
+
+    private async Task Save()
+    {
+        _error = null;
+        _success = null;
+
+        if (string.IsNullOrWhiteSpace(_name))
+        {
+            _error = "اسم الصنف مطلوب.";
+            return;
+        }
+        if (_sellPrice < 0)
+        {
+            _error = "سعر البيع لا يمكن أن يكون سالباً.";
+            return;
+        }
+        if (!_unitRows.Any(u => u.UnitOfMeasureId.HasValue))
+        {
+            _error = "يجب اختيار الوحدة الأساسية.";
+            return;
+        }
+
+        // الوحدات الموجودة تُرسل كلها بمعرّفاتها الأصلية — لا حذف ولا إعادة إنشاء.
+        var units = _unitRows
+            .Where(u => u.UnitOfMeasureId.HasValue && (u.IsExisting || u.ConversionFactor > 0))
+            .Select(u => new ItemUnitRequest(
+                u.UnitOfMeasureId!.Value,
+                u.ConversionFactor,
+                u.PurchaseCost,
+                u.SellPrice,
+                u.FinalPrice))
+            // المدقّق يشترط معامل = 1 للوحدة الأولى، وترتيب الوحدات في ItemDto غير مضمون.
+            // OrderBy مستقر، فتبقى بقية الوحدات بترتيبها النسبي.
+            .OrderBy(u => u.ConversionFactor == 1m ? 0 : 1)
+            .ToList();
+
+        var barcodes = _barcodes
+            .Where(b => !string.IsNullOrWhiteSpace(b.Barcode))
+            .Select(b => new BarcodeRequest(
+                b.Barcode.Trim(),
+                b.IsPrimary,
+                b.ItemUnitId,
+                string.IsNullOrWhiteSpace(b.VariantDescription) ? null : b.VariantDescription.Trim(),
+                b.Id))
+            .ToList();
+
+        var command = new UpdateItemCommand(
+            Id,
+            _name.Trim(),
+            _mainCategoryId,
+            _subCategoryId,
+            _brandId,
+            _supplierId,
+            _purchaseCost,
+            _sellPrice,
+            _finalPrice,
+            _productionDate,
+            _expiryDate,
+            string.IsNullOrWhiteSpace(_notes) ? null : _notes.Trim(),
+            _isActive,
+            units,
+            barcodes,
+            _isWeighed,
+            _weightCode);
+
+        try
+        {
+            _saving = true;
+            var result = await Mediator.Send(command);
+            if (result.IsSuccess && result.Value is { } savedItem)
+            {
+                _success = "تم حفظ التعديلات بنجاح";
+                _printBarcode = savedItem.Barcodes.FirstOrDefault(b => b.IsPrimary)?.Barcode ?? _printBarcode;
+            }
+            else
+            {
+                _error = result.Error;
+            }
+        }
+        catch (Exception)
+        {
+            _error = "حدث خطأ أثناء الحفظ. حاول مرة أخرى.";
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+}

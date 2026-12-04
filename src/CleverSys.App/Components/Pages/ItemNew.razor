@@ -108,7 +108,7 @@
             <div class="mini-grid">
                 <div class="form-field">
                     <label>الوحدة</label>
-                    <select class="form-control" @bind="_baseUnitId">
+                    <select class="form-control" value="@_baseUnitId" @onchange="OnBaseUnitChanged">
                         <option value="">— اختر —</option>
                         @foreach (var u in _units)
                         {
@@ -484,6 +484,37 @@
         _printModalVisible = false;
     }
 
+    /// <summary>
+    /// سعر الشراء الفعلي للوحدة الأساسية: يُستخدم ما أُدخل في قسم الوحدة الأساسية،
+    /// وإذا تُرك صفراً يُؤخذ من حقل «تكلفة الشراء (لهذه الوحدة)» في أعلى النموذج.
+    /// </summary>
+    private decimal EffectiveBasePurchaseCost =>
+        _baseUnitPurchaseCost > 0 ? _baseUnitPurchaseCost : _purchaseCost;
+
+    /// <summary>
+    /// سعر البيع الفعلي للوحدة الأساسية: نقطة البيع تقرأ السعر من الوحدة لا من الصنف،
+    /// لذا نضمن عدم حفظ وحدة بسعر صفر عندما يكون للصنف سعر مُدخل.
+    /// </summary>
+    private decimal EffectiveBaseSellPrice =>
+        _baseUnitSellPrice > 0 ? _baseUnitSellPrice : _sellPrice;
+
+    /// <summary>
+    /// ينقل السعرين المُدخلين أعلى النموذج إلى الوحدة الأساسية عند اختيارها،
+    /// حتى لا يبقى سعر الوحدة صفراً (وهو ما تقرأه نقطة البيع).
+    /// </summary>
+    private void OnBaseUnitChanged(ChangeEventArgs e)
+    {
+        _baseUnitId = Guid.TryParse(e.Value?.ToString(), out var g) ? g : null;
+        if (_baseUnitId.HasValue && _baseUnitSellPrice == 0 && _sellPrice > 0)
+        {
+            _baseUnitSellPrice = _sellPrice;
+        }
+        if (_baseUnitId.HasValue && _baseUnitPurchaseCost == 0 && _purchaseCost > 0)
+        {
+            _baseUnitPurchaseCost = _purchaseCost;
+        }
+    }
+
     private async Task Save()
     {
         _error = null;
@@ -504,10 +535,16 @@
             _error = "يجب اختيار الوحدة الأساسية.";
             return;
         }
+        if (EffectiveBaseSellPrice <= 0 && _sellPrice > 0)
+        {
+            // نقطة البيع تقرأ السعر من الوحدة؛ نمنع حفظ وحدة بسعر صفر.
+            _error = "سعر البيع للوحدة الأساسية مطلوب (نقطة البيع تعتمد عليه).";
+            return;
+        }
 
         var units = new List<ItemUnitRequest>
         {
-            new(_baseUnitId.Value, 1, _baseUnitPurchaseCost, _baseUnitSellPrice, _baseUnitSellPrice)
+            new(_baseUnitId.Value, 1, EffectiveBasePurchaseCost, EffectiveBaseSellPrice, EffectiveBaseSellPrice)
         };
         foreach (var row in _extraUnits)
         {

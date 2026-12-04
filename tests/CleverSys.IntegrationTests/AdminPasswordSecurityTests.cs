@@ -44,7 +44,9 @@ public sealed class AdminPasswordSecurityTests(TestFixture fixture)
             "new-password"));
 
         Assert.False(result.IsSuccess);
-        Assert.Equal("لا تملك صلاحية تعديل حساب الأدمن.", result.Error);
+        // الحارس الأشمل (إدارة الموظفين للأدمن فقط) يعترض قبل فحص حساب الأدمن تحديداً،
+        // فالنتيجة نفسها — منع غير الأدمن — مع رسالة أدق عن سبب المنع.
+        Assert.Equal("إدارة الموظفين متاحة للأدمن فقط.", result.Error);
     }
 
     [Fact]

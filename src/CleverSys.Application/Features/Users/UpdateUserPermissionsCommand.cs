@@ -17,11 +17,19 @@ public sealed record UpdateUserPermissionsCommand(
 
 public sealed class UpdateUserPermissionsCommandHandler(
     IRepository<User> users,
+    ICurrentUser currentUser,
     IUnitOfWork unitOfWork)
     : IRequestHandler<UpdateUserPermissionsCommand, Result<UserDto>>
 {
     public async Task<Result<UserDto>> Handle(UpdateUserPermissionsCommand request, CancellationToken ct)
     {
+        // حماية تصعيد الصلاحيات: إدارة الصلاحيات متاحة للأدمن فقط —
+        // (Admin يملك All ضمنياً؛ فحص الدور يمنع منح أي دور آخر هذا الأمر مهما كانت أعلامه).
+        if (!currentUser.IsAuthenticated || currentUser.Role != UserRole.Admin)
+        {
+            return Result<UserDto>.Failure("إدارة الصلاحيات متاحة للأدمن فقط.");
+        }
+
         var user = await users.Query().FirstOrDefaultAsync(u => u.Id == request.UserId && !u.IsDeleted, ct);
         if (user is null)
         {

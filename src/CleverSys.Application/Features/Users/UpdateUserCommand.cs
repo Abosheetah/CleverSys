@@ -43,6 +43,13 @@ public sealed class UpdateUserCommandHandler(
             return Result<UserDto>.Failure("الموظف غير موجود.");
         }
 
+        // إدارة الموظفين متاحة للأدمن فقط. (الحارسان التاليان يحميان حساب الأدمن تحديداً،
+        // وهذا الحارس يمنع أي دور آخر من تعديل أي حساب — ومنه إعادة تعيين كلمة المرور.)
+        if (!currentUser.IsAuthenticated || currentUser.Role != UserRole.Admin)
+        {
+            return Result<UserDto>.Failure("إدارة الموظفين متاحة للأدمن فقط.");
+        }
+
         if (user.Role == UserRole.Admin && currentUser.Role != UserRole.Admin)
         {
             return Result<UserDto>.Failure("لا تملك صلاحية تعديل حساب الأدمن.");

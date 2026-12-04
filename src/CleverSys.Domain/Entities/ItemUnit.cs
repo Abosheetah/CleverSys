@@ -82,4 +82,27 @@ public class ItemUnit : AuditableEntity
         FinalSellingPrice = finalSellingPrice;
         Touch();
     }
+
+    public void Update(
+        decimal conversionFactor,
+        decimal purchaseCost,
+        decimal defaultSellingPrice,
+        decimal? finalSellingPrice = null)
+    {
+        if (conversionFactor <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(conversionFactor), "معامل التحويل يجب أن يكون أكبر من صفر.");
+        }
+
+        if (purchaseCost < 0 || defaultSellingPrice < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(purchaseCost), "الأسعار لا يمكن أن تكون سالبة.");
+        }
+
+        ConversionFactor = conversionFactor;
+        PurchaseCost = purchaseCost;
+        DefaultSellingPrice = defaultSellingPrice;
+        FinalSellingPrice = finalSellingPrice;
+        Touch();
+    }
 }

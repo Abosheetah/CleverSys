@@ -78,6 +78,18 @@ public class ItemsTests
     }
 
     [Fact]
+    public void Items_EachCardHasEditLinkToItemId()
+    {
+        var item = TestData.ItemListItem(id: Guid.Parse("11111111-1111-1111-1111-111111111111"));
+        var (ctx, sender, _) = ComponentTestFactory.Create(sender: s => WithData(s, new[] { item }));
+        using var cut = ctx.Render<CleverSys.App.Components.Pages.Items>();
+
+        var edit = cut.Find(".data-card .card-footer a.card-edit");
+        Assert.Equal("items/11111111-1111-1111-1111-111111111111", edit.GetAttribute("href"));
+        Assert.Equal("تعديل الصنف", edit.GetAttribute("title"));
+    }
+
+    [Fact]
     public void Items_EmptyItems_ShowsOnlyCreatorCard()
     {
         var (ctx, sender, _) = ComponentTestFactory.Create(sender: s => WithData(s, new List<ItemListItemDto>()));
