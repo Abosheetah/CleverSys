@@ -93,7 +93,7 @@ public sealed class CreateStockTransferCommandHandler(
         var itemIds = requested.Select(i => i.ItemId).ToList();
         var loadedItems = await items.Query()
             .Include(i => i.Stocks)
-            .Where(i => i.IsActive && !i.IsDeleted && itemIds.Contains(i.Id))
+            .Where(i => !i.IsDeleted && itemIds.Contains(i.Id))
             .ToListAsync(ct);
         var itemLookup = loadedItems.ToDictionary(i => i.Id);
 
