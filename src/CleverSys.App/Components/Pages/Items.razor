@@ -2,8 +2,11 @@
 @using MediatR
 @using CleverSys.Application.Features.Items
 @using CleverSys.Application.Features.BaseData
+@using CleverSys.Application.Abstractions
+@using CleverSys.Domain.Enums
 @inject ISender Mediator
 @inject NavigationManager Nav
+@inject ICurrentUser CurrentUser
 
 <div class="workspace">
     <!-- عمود الفئات -->
@@ -53,6 +56,13 @@
                        @oninput="(e) => _search = e.Value?.ToString()"
                        @onkeyup="HandleSearchKey" />
             </div>
+            @if (CurrentUser.HasPermission(SystemPermission.DeactivateItems))
+            {
+                <label class="primary-toggle" style="white-space:nowrap">
+                    <input type="checkbox" checked="@_showInactive" @onchange="OnShowInactiveChanged" />
+                    <span>إظهار الموقوف</span>
+                </label>
+            }
             <div class="seg-toggle">
                 <button class="seg-btn seg-active" title="عرض الشبكة">⊞</button>
                 <button class="seg-btn" title="عرض القائمة">☰</button>
@@ -105,6 +115,10 @@
                             {
                                 <span class="stock-warn">منخفض</span>
                             }
+                            @if (!item.IsActive)
+                            {
+                                <span class="badge danger">موقوف</span>
+                            }
                             <a class="icon-btn card-edit" title="تعديل الصنف" href="items/@item.Id">✎</a>
                             <button class="icon-btn card-print" title="طباعة ملصق باركود" @onclick="() => OpenPrint(item)">
                                 <span class="octi octi-barcode"></span>
@@ -113,6 +127,13 @@
                     </div>
                 }
             </div>
+
+            @if (_hasMore)
+            {
+                <div style="display:flex; justify-content:center; margin-top:16px">
+                    <button class="btn btn-outline" @onclick="LoadMore" disabled="@_loading">تحميل المزيد</button>
+                </div>
+            }
         }
     </section>
 </div>
@@ -144,7 +165,9 @@
     private IReadOnlyList<ItemListItemDto> _items = new List<ItemListItemDto>();
     private IReadOnlyList<CategoryCoverDto> _categories = new List<CategoryCoverDto>();
     private int _totalCount;
+    private int _page = 1;
     private bool _hasMore;
+    private bool _showInactive;
 
     private async Task ReloadCats()
     {
@@ -156,20 +179,47 @@
         }
     }
 
-    private async Task Reload()
+    private Task Reload() => ReloadCore(resetPage: true);
+
+    private async Task LoadMore()
+    {
+        if (_loading || !_hasMore)
+        {
+            return;
+        }
+
+        _page++;
+        await ReloadCore(resetPage: false);
+    }
+
+    private async Task OnShowInactiveChanged(Microsoft.AspNetCore.Components.ChangeEventArgs e)
+    {
+        _showInactive = e.Value is bool value && value;
+        await Reload();
+    }
+
+    private async Task ReloadCore(bool resetPage)
     {
         _loading = true;
         _error = null;
+        if (resetPage)
+        {
+            _page = 1;
+        }
+
         try
         {
             var result = await Mediator.Send(new ListItemsQuery(
                 Search: string.IsNullOrWhiteSpace(_search) ? null : _search.Trim(),
                 CategoryId: _selectedCategory,
-                Page: 1,
-                PageSize: 50));
+                Page: _page,
+                PageSize: 50,
+                IncludeInactive: _showInactive));
             if (result.IsSuccess)
             {
-                _items = result.Value.Items;
+                _items = resetPage
+                    ? result.Value.Items.ToList()
+                    : _items.Concat(result.Value.Items).ToList();
                 _totalCount = result.Value.TotalCount;
                 _hasMore = _items.Count < _totalCount;
             }
