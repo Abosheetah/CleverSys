@@ -41,6 +41,10 @@
                                @onkeyup="HandleSearchKey" />
                     </div>
                     <span class="badge-info">@products.Count صنف</span>
+                    <label class="primary-toggle" style="white-space:nowrap">
+                        <input type="checkbox" checked="@_allowInactive" @onchange="OnAllowInactiveChanged" />
+                        <span>اسمح بشراء أصناف موقوفة</span>
+                    </label>
                 </div>
 
                 <div class="pos-grid">
@@ -50,6 +54,10 @@
                             <span class="pos-card-name">@item.Name</span>
                             <span class="pos-card-code">@item.Code</span>
                             <span class="product-price">شراء: @item.PurchaseUnitCost.ToString("N2") ج.م.</span>
+                            @if (!item.IsActive)
+                            {
+                                <span class="badge danger">موقوف</span>
+                            }
                         </button>
                     }
                     @if (!products.Any() && !string.IsNullOrWhiteSpace(search))
@@ -167,6 +175,7 @@
 
     private bool loading = true;
     private string search = string.Empty;
+    private bool _allowInactive;
     private List<ItemListItemDto> products = new();
 
     private readonly List<LookupOptionDto> suppliers = new();
@@ -205,8 +214,16 @@
     private async Task LoadItems()
     {
         saveError = null;
-        var res = await Mediator.Send(new ListItemsQuery(string.IsNullOrWhiteSpace(search) ? null : search.Trim()));
+        var res = await Mediator.Send(new ListItemsQuery(
+            string.IsNullOrWhiteSpace(search) ? null : search.Trim(),
+            IncludeInactive: _allowInactive));
         products = res.IsSuccess ? res.Value.Items.ToList() : new();
+    }
+
+    private async Task OnAllowInactiveChanged(Microsoft.AspNetCore.Components.ChangeEventArgs e)
+    {
+        _allowInactive = e.Value is bool value && value;
+        await LoadItems();
     }
 
     private async Task HandleSearchKey(Microsoft.AspNetCore.Components.Web.KeyboardEventArgs e)
@@ -364,7 +381,8 @@
                         l.Qty,
                         l.UnitCost,
                         0m))
-                    .ToList());
+                    .ToList(),
+                AllowInactiveItems: _allowInactive);
 
             var result = await Mediator.Send(request);
             if (result.IsSuccess)
