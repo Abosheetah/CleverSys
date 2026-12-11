@@ -12,7 +12,8 @@ public sealed record ListItemsQuery(
     Guid? BrandId = null,
     bool? BelowDangerOnly = null,
     int Page = 1,
-    int PageSize = 50)
+    int PageSize = 50,
+    bool IncludeInactive = false)
     : IRequest<Result<PagedResult<ItemListItemDto>>>;
 
 public sealed class ListItemsQueryHandler(IRepository<Item> items)
@@ -26,6 +27,13 @@ public sealed class ListItemsQueryHandler(IRepository<Item> items)
             .Include(i => i.Brand)
             .Include(i => i.Stocks)
             .Where(i => !i.IsDeleted);
+
+        // «موقوف» يعني مش متاح للبيع: الصنف بيختفي من الكاشير وقائمة الأصناف
+        // والبحث، إلا لما الشاشة تطلب إظهاره صراحةً (مفتاح «إظهار الموقوف»).
+        if (!request.IncludeInactive)
+        {
+            query = query.Where(i => i.IsActive);
+        }
 
         if (!string.IsNullOrWhiteSpace(request.Search))
         {
@@ -73,7 +81,8 @@ public sealed class ListItemsQueryHandler(IRepository<Item> items)
                 i.Stocks.Sum(s => s.Quantity),
                 i.Stocks.Sum(s => s.AvailableQuantity),
                 i.Stocks.Count > 0 && i.Stocks.Any(s => s.Quantity <= s.DangerQuantity),
-                i.IsWeighed)).ToList(),
+                i.IsWeighed,
+                i.IsActive)).ToList(),
             request.Page,
             request.PageSize,
             totalCount);

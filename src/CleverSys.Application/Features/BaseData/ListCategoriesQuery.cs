@@ -33,14 +33,14 @@ public sealed class ListCategoriesQueryHandler(
 
         var allItems = await items.Query()
             .AsNoTracking()
-            .Where(i => !i.IsDeleted && (i.MainCategoryId != null || i.SubCategoryId != null))
+            .Where(i => !i.IsDeleted && i.IsActive && (i.MainCategoryId != null || i.SubCategoryId != null))
             .GroupBy(i => i.MainCategoryId)
             .Select(g => new { CategoryId = g.Key, Count = g.Count() })
             .ToListAsync(ct);
 
         var subGrouped = await items.Query()
             .AsNoTracking()
-            .Where(i => !i.IsDeleted && i.SubCategoryId != null)
+            .Where(i => !i.IsDeleted && i.IsActive && i.SubCategoryId != null)
             .GroupBy(i => i.SubCategoryId)
             .Select(g => new { CategoryId = g.Key, Count = g.Count() })
             .ToListAsync(ct);

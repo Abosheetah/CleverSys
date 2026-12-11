@@ -83,7 +83,7 @@ public sealed class GetDashboardQueryHandler(
             : 0m;
 
         var lowStockItemCount = await items.Query().AsNoTracking()
-            .Where(i => !i.IsDeleted && i.Stocks.Any(s => s.Quantity <= s.DangerQuantity))
+            .Where(i => !i.IsDeleted && i.IsActive && i.Stocks.Any(s => s.Quantity <= s.DangerQuantity))
             .CountAsync(ct);
 
         var topSellers = await salesInvoices.Query().AsNoTracking()

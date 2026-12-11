@@ -24,7 +24,8 @@ public sealed record CreatePurchaseInvoiceCommand(
     Guid? CreatedByUserId,
     decimal PaidAmount,
     string? Notes,
-    List<PurchaseLineRequest> Items)
+    List<PurchaseLineRequest> Items,
+    bool AllowInactiveItems = false)
     : IRequest<Result<PurchaseInvoiceDto>>;
 
 public sealed class CreatePurchaseInvoiceCommandValidator : AbstractValidator<CreatePurchaseInvoiceCommand>
@@ -101,6 +102,13 @@ public sealed class CreatePurchaseInvoiceCommandHandler(
                 if (!itemLookup.TryGetValue(line.ItemId, out var item))
                 {
                     return Result<PurchaseInvoiceDto>.Failure($"الصنف {line.ItemId} غير موجود.");
+                }
+
+                // الشراء من صنف موقوف ممنوع افتراضيًا، إلا لو الشاشة فعّلت
+                // «اسمح بشراء أصناف موقوفة» لحالة الإيقاف المؤقت.
+                if (!item.IsActive && !request.AllowInactiveItems)
+                {
+                    return Result<PurchaseInvoiceDto>.Failure($"الصنف «{item.Name}» موقوف — الشراء منه ممنوع افتراضيًا. فعّل «اسمح بشراء أصناف موقوفة» لو محتاج تسجّل الفاتورة.");
                 }
 
                 var unit = item.Units.FirstOrDefault(u => u.Id == line.ItemUnitId);

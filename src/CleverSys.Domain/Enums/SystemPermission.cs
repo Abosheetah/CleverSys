@@ -21,6 +21,7 @@ public enum SystemPermission : long
 
     // المنتجات والمخزون
     Items = 1 << 5,              // الأصناف
+    DeactivateItems = 1 << 29,   // إيقاف/تفعيل الأصناف (منع البيع)
     Categories = 1 << 6,         // التصنيفات
     InventoryAdjustments = 1 << 7, // تسوية الجرد
 
@@ -58,7 +59,7 @@ public enum SystemPermission : long
     StockTransfers = 1 << 28,
 
     All = QuickSale | Sales | Installments | Purchases | PurchaseReturns
-        | Items | Categories | InventoryAdjustments | StockTransfers
+        | Items | DeactivateItems | Categories | InventoryAdjustments | StockTransfers
         | Customers | CustomerLedger | CustomerPayments | DebitNotes | CreditNotes
         | Suppliers | SupplierPayments
         | Expenses | Accounts | AccountsChart | OpeningBalances

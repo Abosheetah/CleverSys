@@ -13,7 +13,8 @@ public sealed record AdjustmentCatalogItemDto(
     decimal Quantity,
     decimal AvailableQuantity,
     decimal PurchaseCost,
-    bool IsLow);
+    bool IsLow,
+    bool IsActive = true);
 
 public sealed record GetAdjustmentCatalogQuery(Guid? WarehouseId) : IRequest<Result<List<AdjustmentCatalogItemDto>>>;
 
@@ -32,13 +33,14 @@ public sealed class GetAdjustmentCatalogQueryHandler(
         var warehouseId = request.WarehouseId.Value;
 
         var stockRows = await items.Query()
-            .Where(i => i.IsActive && !i.IsDeleted)
+            .Where(i => !i.IsDeleted)
             .SelectMany(i => i.Stocks.Where(s => s.WarehouseId == warehouseId), (i, s) => new
             {
                 i.Id,
                 i.Code,
                 i.Name,
                 i.PurchaseUnitCost,
+                i.IsActive,
                 s.Quantity,
                 s.AvailableQuantity,
                 s.DangerQuantity,
@@ -68,7 +70,8 @@ public sealed class GetAdjustmentCatalogQueryHandler(
                 r.Quantity,
                 r.AvailableQuantity,
                 baseUnitCost.GetValueOrDefault(r.Id, r.PurchaseUnitCost),
-                r.Quantity <= r.DangerQuantity))
+                r.Quantity <= r.DangerQuantity,
+                r.IsActive))
             .OrderBy(x => x.Name)
             .ToList();
 

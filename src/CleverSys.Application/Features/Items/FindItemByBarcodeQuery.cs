@@ -52,6 +52,12 @@ public sealed class FindItemByBarcodeQueryHandler(
         {
             var item = matched.Item;
 
+            // الصنف الموقوف مش بيتضاف لتذكرة بيع — حتى لو ملصق الباركود اتطبع قبل الإيقاف.
+            if (!item.IsActive)
+            {
+                return Result<BarcodeLookupResult>.Failure($"الصنف «{item.Name}» موقوف — مش متاح للبيع.");
+            }
+
             // Prefer the unit the barcode is bound to; fall back to the base unit.
             var unitId = matched.ItemUnitId;
 
@@ -91,6 +97,11 @@ public sealed class FindItemByBarcodeQueryHandler(
         if (weighed is null)
         {
             return null;
+        }
+
+        if (!weighed.IsActive)
+        {
+            return Result<BarcodeLookupResult>.Failure($"الصنف «{weighed.Name}» موقوف — مش متاح للبيع.");
         }
 
         var baseUnit = weighed.Units.FirstOrDefault(u => u.ConversionFactor == 1m) ?? weighed.Units.FirstOrDefault();

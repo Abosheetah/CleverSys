@@ -63,6 +63,10 @@
                                 {
                                     <span class="badge danger">منخفض</span>
                                 }
+                                @if (!item.IsActive)
+                                {
+                                    <span class="badge">موقوف</span>
+                                }
                             </button>
                         }
                     </div>

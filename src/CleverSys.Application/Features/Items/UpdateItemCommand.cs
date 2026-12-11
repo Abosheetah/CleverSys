@@ -1,5 +1,6 @@
 using CleverSys.Application.Abstractions;
 using CleverSys.Domain.Entities;
+using CleverSys.Domain.Enums;
 using CleverSys.Shared;
 using FluentValidation;
 using MediatR;
@@ -66,7 +67,8 @@ public sealed class UpdateItemCommandHandler(
     IRepository<Item> items,
     IRepository<ItemUnit> units,
     IRepository<ItemBarcode> barcodes,
-    IUnitOfWork unitOfWork)
+    IUnitOfWork unitOfWork,
+    ICurrentUser currentUser)
     : IRequestHandler<UpdateItemCommand, Result<ItemDto>>
 {
     public async Task<Result<ItemDto>> Handle(UpdateItemCommand request, CancellationToken ct)
@@ -106,6 +108,12 @@ public sealed class UpdateItemCommandHandler(
             {
                 return Result<ItemDto>.Failure($"الباركود «{conflict}» مسجّل مسبقاً لصنف آخر.");
             }
+        }
+
+        // صلاحية مستقلة: الكاشير يعدّل بيانات الصنف، لكنه ميقدرش يوقفه أو يفعّله.
+        if (request.IsActive != item.IsActive && !currentUser.HasPermission(SystemPermission.DeactivateItems))
+        {
+            return Result<ItemDto>.Failure("إيقاف أو تفعيل الصنف متاح للمدير فقط.");
         }
 
         item.UpdateBasicInfo(request.Name, request.MainCategoryId, request.SubCategoryId, request.BrandId, request.DefaultSupplierId, request.Notes);

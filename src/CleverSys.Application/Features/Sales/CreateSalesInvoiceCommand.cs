@@ -126,6 +126,13 @@ public sealed class CreateSalesInvoiceCommandHandler(
                     return Result<SalesInvoiceDto>.Failure($"الصنف {line.ItemId} غير موجود.");
                 }
 
+                // إعادة التحقق لحظة الحفظ: السلة ممكن تكون اتفتحت قبل ما الصنف يتوقف.
+                // الرفض بيحصل قبل أي خصم من المخزون وقبل الترحيل، وجوه نفس المعاملة.
+                if (!item.IsActive)
+                {
+                    return Result<SalesInvoiceDto>.Failure($"الصنف «{item.Name}» موقوف — مش متاح للبيع. احذف البند من التذكرة أو فعّل الصنف الأول.");
+                }
+
                 var unit = item.Units.FirstOrDefault(u => u.Id == line.ItemUnitId);
                 if (unit is null)
                 {
