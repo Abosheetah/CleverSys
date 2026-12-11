@@ -54,7 +54,8 @@ public sealed record ItemListItemDto(
     decimal TotalQuantity,
     decimal TotalAvailable,
     bool IsBelowDangerLevel,
-    bool IsWeighed = false);
+    bool IsWeighed = false,
+    bool IsActive = true);
 
 /// <summary>
 /// Exact barcode resolution: the matched item plus the unit the barcode belongs
