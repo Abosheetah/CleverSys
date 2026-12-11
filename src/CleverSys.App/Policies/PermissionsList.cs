@@ -29,6 +29,7 @@ public static class PermissionsList
 
         // المنتجات والمخزون
         new(SystemPermission.Items, "الأصناف", FeatureGroup.Inventory),
+        new(SystemPermission.DeactivateItems, "إيقاف/تفعيل الأصناف", FeatureGroup.Inventory),
         new(SystemPermission.Categories, "التصنيفات", FeatureGroup.Inventory),
         new(SystemPermission.InventoryAdjustments, "تسوية الجرد", FeatureGroup.Inventory),
         new(SystemPermission.StockTransfers, "تحويل المخزون", FeatureGroup.Inventory),
