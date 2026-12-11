@@ -5,8 +5,11 @@
 @using CleverSys.App.Services.BarcodeScanning
 @using Microsoft.AspNetCore.Components.Web
 @implements IDisposable
+@using CleverSys.Application.Abstractions
+@using CleverSys.Domain.Enums
 @inject ISender Mediator
 @inject IBarcodeScannerService BarcodeScanner
+@inject ICurrentUser CurrentUser
 
 <div class="content">
     <div class="page-head">
@@ -104,9 +107,19 @@
                 <div class="form-field">
                     <label for="item-active">حالة الصنف</label>
                     <label class="primary-toggle">
-                        <input id="item-active" type="checkbox" @bind="_isActive" />
-                        <span>صنف نشط</span>
+                        <input id="item-active" type="checkbox" @bind="_isActive" disabled="@(!_canDeactivate)" />
+                        <span>@(_isActive ? "صنف نشط — متاح للبيع" : "صنف موقوف — مش متاح للبيع")</span>
                     </label>
+                    @if (!_canDeactivate)
+                    {
+                        <div class="inline-msg">تغيير حالة الصنف متاح للمدير فقط.</div>
+                    }
+                    else if (!_isActive && _totalQuantity > 0)
+                    {
+                        <div class="inline-msg">
+                            الإيقاف مش بيمسح الرصيد: الصنف هيفضل ظاهر في تقارير المخزون برصيد @_totalQuantity.ToString("N2")، وتقدر تعمل عليه تسوية جرد.
+                        </div>
+                    }
                 </div>
                 <div class="form-field">
                     <label for="notes">ملاحظات</label>
@@ -253,6 +266,8 @@
     private DateOnly? _productionDate;
     private DateOnly? _expiryDate;
     private bool _isActive = true;
+    private bool _canDeactivate;
+    private decimal _totalQuantity;
 
     // يُقرآن من الصنف المُحمّل ويُعادان كما هما (لا توجد واجهة لهما في هذه الشاشة).
     private bool _isWeighed;
@@ -302,6 +317,8 @@
 
     protected override async Task OnInitializedAsync()
     {
+        _canDeactivate = CurrentUser.HasPermission(SystemPermission.DeactivateItems);
+
         try
         {
             var lookups = await Mediator.Send(new GetLookupsQuery());
@@ -336,6 +353,7 @@
             _productionDate = item.ProductionDate;
             _expiryDate = item.ExpiryDate;
             _isActive = item.IsActive;
+            _totalQuantity = item.Stocks.Sum(s => s.Quantity);
             _isWeighed = item.IsWeighed;
             _weightCode = item.WeightCode;
 
