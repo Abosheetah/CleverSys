@@ -35,6 +35,7 @@ public static class DependencyInjection
         services.AddScoped<IDatabaseInitializer, DatabaseInitializer>();
 
         services.AddScoped<IPurgeDataService, PurgeDataService>();
+        services.AddScoped<IFifoCostService, FifoCostService>();
 
         services.AddScoped<ILicenseVerifier, RsaLicenseVerifier>();
 
