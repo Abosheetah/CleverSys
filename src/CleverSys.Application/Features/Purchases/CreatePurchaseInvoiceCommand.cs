@@ -51,7 +51,8 @@ public sealed class CreatePurchaseInvoiceCommandHandler(
     INumberGenerator numberGenerator,
     ICurrentUser currentUser,
     IPostingService postingService,
-    IAccountDefaultsService accountDefaults)
+    IAccountDefaultsService accountDefaults,
+    IFifoCostService fifoCost)
     : IRequestHandler<CreatePurchaseInvoiceCommand, Result<PurchaseInvoiceDto>>
 {
     public async Task<Result<PurchaseInvoiceDto>> Handle(CreatePurchaseInvoiceCommand request, CancellationToken ct)
@@ -155,6 +156,17 @@ public sealed class CreatePurchaseInvoiceCommandHandler(
                     update.TotalQuantity,
                     update.TotalCost / update.TotalQuantity,
                     request.InvoiceDate);
+
+                // كل استلام بيفتح طبقة تكلفة بسعره هو، والبيع بعد كده بياخد من الأقدم.
+                fifoCost.AddLayer(
+                    update.Item.Id,
+                    warehouseId,
+                    update.TotalQuantity,
+                    update.TotalCost / update.TotalQuantity,
+                    request.InvoiceDate,
+                    "PurchaseReceipt",
+                    invoice.Id,
+                    number);
             }
 
             invoice.SetPayment(request.PaidAmount);
@@ -263,3 +275,4 @@ public sealed class CreatePurchaseInvoiceCommandHandler(
         return dto;
     }
 }
+
