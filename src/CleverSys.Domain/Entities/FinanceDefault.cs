@@ -99,6 +99,13 @@ public class FinanceDefault : AuditableEntity
             salesReturnsAccountId,
             openingBalanceAccountId);
 
+    /// <summary>يضبط حساب الأرصدة الافتتاحية على صف الإعدادات الموجود (للترقيات).</summary>
+    public void SetOpeningBalanceAccount(Guid? accountId)
+    {
+        OpeningBalanceAccountId = accountId;
+        Touch();
+    }
+
     public FinanceDefault Update(
         Guid? cashAccountId,
         Guid? bankAccountId,
