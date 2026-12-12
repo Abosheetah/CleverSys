@@ -291,12 +291,22 @@ public class Item : AuditableEntity
         Touch();
     }
 
-    /// <summary>يزامن تكلفة كل وحدة مع متوسط تكلفة الوحدة الأساسية.</summary>
+    /// <summary>
+    /// يزامن تكلفة كل وحدة مع آخر سعر شراء للوحدة الأساسية.
+    /// مش مع المتوسط: المتوسط قيمة محاسبية، أما سعر الوحدة فهو اللي بيتعبّى افتراضيًا
+    /// في سطر فاتورة الشراء الجاي، ولازم يبقى آخر سعر شراء فعلي.
+    /// لو مفيش شراء اتسجل قبل كده، تكلفة الوحدة اللي المستخدم كتبها بتفضل زي ما هي.
+    /// </summary>
     private void SyncUnitPurchaseCosts()
     {
+        if (LastPurchaseCost <= 0m)
+        {
+            return;
+        }
+
         foreach (var unit in Units)
         {
-            unit.SyncPurchaseCostFromAverage(AverageCost);
+            unit.SyncPurchaseCostFromBaseCost(LastPurchaseCost);
         }
     }
 

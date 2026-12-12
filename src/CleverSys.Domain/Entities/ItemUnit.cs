@@ -84,17 +84,17 @@ public class ItemUnit : AuditableEntity
     }
 
     /// <summary>
-    /// يزامن تكلفة شراء الوحدة مع متوسط تكلفة الوحدة الأساسية للصنف.
-    /// المتوسط × معامل التحويل = تكلفة الوحدة (كرتونة، باكيت، ...).
+    /// يزامن تكلفة شراء الوحدة مع تكلفة الوحدة الأساسية (آخر سعر شراء).
+    /// التكلفة × معامل التحويل = تكلفة الوحدة (كرتونة، باكيت، ...).
     /// </summary>
-    public void SyncPurchaseCostFromAverage(decimal averageCostPerBaseUnit)
+    public void SyncPurchaseCostFromBaseCost(decimal costPerBaseUnit)
     {
-        if (averageCostPerBaseUnit < 0)
+        if (costPerBaseUnit < 0)
         {
-            throw new ArgumentOutOfRangeException(nameof(averageCostPerBaseUnit), "التكلفة لا يمكن أن تكون سالبة.");
+            throw new ArgumentOutOfRangeException(nameof(costPerBaseUnit), "التكلفة لا يمكن أن تكون سالبة.");
         }
 
-        PurchaseCost = Math.Round(averageCostPerBaseUnit * ConversionFactor, 4, MidpointRounding.AwayFromZero);
+        PurchaseCost = Math.Round(costPerBaseUnit * ConversionFactor, 4, MidpointRounding.AwayFromZero);
         Touch();
     }
 
@@ -121,3 +121,4 @@ public class ItemUnit : AuditableEntity
         Touch();
     }
 }
+
