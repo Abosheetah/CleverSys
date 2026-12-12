@@ -1,5 +1,6 @@
 using CleverSys.Application.Abstractions;
 using CleverSys.Domain.Entities;
+using CleverSys.Domain.Enums;
 using CleverSys.Shared;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -149,3 +150,4 @@ public sealed class UpdateFinanceDefaultsCommandHandler(
             d.OpeningBalanceAccountId));
     }
 }
+
