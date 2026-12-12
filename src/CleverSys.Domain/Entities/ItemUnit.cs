@@ -83,6 +83,21 @@ public class ItemUnit : AuditableEntity
         Touch();
     }
 
+    /// <summary>
+    /// يزامن تكلفة شراء الوحدة مع متوسط تكلفة الوحدة الأساسية للصنف.
+    /// المتوسط × معامل التحويل = تكلفة الوحدة (كرتونة، باكيت، ...).
+    /// </summary>
+    public void SyncPurchaseCostFromAverage(decimal averageCostPerBaseUnit)
+    {
+        if (averageCostPerBaseUnit < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(averageCostPerBaseUnit), "التكلفة لا يمكن أن تكون سالبة.");
+        }
+
+        PurchaseCost = Math.Round(averageCostPerBaseUnit * ConversionFactor, 4, MidpointRounding.AwayFromZero);
+        Touch();
+    }
+
     public void Update(
         decimal conversionFactor,
         decimal purchaseCost,
