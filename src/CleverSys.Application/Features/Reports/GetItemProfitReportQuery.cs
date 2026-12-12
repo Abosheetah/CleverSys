@@ -38,7 +38,8 @@ public sealed record ItemProfitReportDto(
 public sealed record GetItemProfitReportQuery(DateOnly From, DateOnly To, Guid? MainCategoryId = null)
     : IRequest<Result<ItemProfitReportDto>>;
 
-public sealed class GetItemProfitReportQueryHandler(IRepository<SalesInvoice> invoices)
+public sealed class GetItemProfitReportQueryHandler(
+    IRepository<SalesInvoiceItem> salesItems)
     : IRequestHandler<GetItemProfitReportQuery, Result<ItemProfitReportDto>>
 {
     public async Task<Result<ItemProfitReportDto>> Handle(GetItemProfitReportQuery request, CancellationToken ct)
@@ -51,23 +52,26 @@ public sealed class GetItemProfitReportQueryHandler(IRepository<SalesInvoice> in
         var from = request.From.ToDateTime(TimeOnly.MinValue);
         var toExclusive = request.To.AddDays(1).ToDateTime(TimeOnly.MinValue);
 
-        var lines = await invoices.Query()
+        // سطور البيع من مجموعتها مباشرة — من غير SelectMany ولا خصائص محسوبة جوه الإسقاط.
+        var lines = await salesItems.Query()
             .AsNoTracking()
-            .Where(i => !i.IsDeleted
-                        && i.Status == InvoiceStatus.Posted
-                        && i.InvoiceDate >= from
-                        && i.InvoiceDate < toExclusive)
-            .SelectMany(i => i.Items.Select(line => new
+            .Where(line => !line.Invoice.IsDeleted
+                        && line.Invoice.Status == InvoiceStatus.Posted
+                        && line.Invoice.InvoiceDate >= from
+                        && line.Invoice.InvoiceDate < toExclusive)
+            .Select(line => new
             {
                 line.ItemId,
                 line.Item.Code,
                 line.Item.Name,
                 UnitName = line.ItemUnit.UnitOfMeasure.Name,
                 BaseQuantity = line.Quantity * line.ItemUnit.ConversionFactor,
-                line.LineTotal,
+                line.FinalPrice,
+                line.Quantity,
+                line.DiscountAmount,
                 line.Item.AverageCost,
                 line.Item.MainCategoryId
-            }))
+            })
             .Where(x => request.MainCategoryId == null || x.MainCategoryId == request.MainCategoryId)
             .ToListAsync(ct);
 
@@ -76,7 +80,7 @@ public sealed class GetItemProfitReportQueryHandler(IRepository<SalesInvoice> in
             .Select(g =>
             {
                 var quantity = g.Sum(x => x.BaseQuantity);
-                var revenue = g.Sum(x => x.LineTotal);
+                var revenue = g.Sum(x => (x.FinalPrice * x.Quantity) - x.DiscountAmount);
                 var cost = g.Sum(x => x.BaseQuantity * x.AverageCost);
                 var profit = revenue - cost;
                 var margin = revenue > 0m
@@ -114,3 +118,4 @@ public sealed class GetItemProfitReportQueryHandler(IRepository<SalesInvoice> in
             rows));
     }
 }
+

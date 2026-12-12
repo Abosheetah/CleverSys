@@ -45,7 +45,7 @@ public sealed record GetDeadStockReportQuery(
 
 public sealed class GetDeadStockReportQueryHandler(
     IRepository<Item> items,
-    IRepository<SalesInvoice> invoices)
+    IRepository<SalesInvoiceItem> salesItems)
     : IRequestHandler<GetDeadStockReportQuery, Result<DeadStockReportDto>>
 {
     public async Task<Result<DeadStockReportDto>> Handle(GetDeadStockReportQuery request, CancellationToken ct)
@@ -59,15 +59,19 @@ public sealed class GetDeadStockReportQueryHandler(
         var periodStart = DateTime.Today.AddDays(-request.PeriodDays);
 
         // مبيعات كل صنف: آخر بيع في أي وقت + الكمية المباعة خلال الفترة.
-        var sales = await invoices.Query()
+        // بنقرأ سطور البيع بأعمدة بسيطة والتجميع في الذاكرة — أأمن للترجمة على EF.
+        var salesRows = await salesItems.Query()
             .AsNoTracking()
-            .Where(i => !i.IsDeleted && i.Status == InvoiceStatus.Posted)
-            .SelectMany(i => i.Items.Select(line => new
+            .Where(line => !line.Invoice.IsDeleted && line.Invoice.Status == InvoiceStatus.Posted)
+            .Select(line => new
             {
                 line.ItemId,
-                i.InvoiceDate,
+                line.Invoice.InvoiceDate,
                 BaseQuantity = line.Quantity * line.ItemUnit.ConversionFactor
-            }))
+            })
+            .ToListAsync(ct);
+
+        var sales = salesRows
             .GroupBy(x => x.ItemId)
             .Select(g => new
             {
@@ -75,7 +79,7 @@ public sealed class GetDeadStockReportQueryHandler(
                 LastSoldAt = g.Max(x => x.InvoiceDate),
                 SoldInPeriod = g.Where(x => x.InvoiceDate >= periodStart).Sum(x => x.BaseQuantity)
             })
-            .ToListAsync(ct);
+            .ToList();
 
         var salesLookup = sales.ToDictionary(s => s.ItemId);
 
@@ -148,3 +152,4 @@ public sealed class GetDeadStockReportQueryHandler(
             orderedRows));
     }
 }
+
