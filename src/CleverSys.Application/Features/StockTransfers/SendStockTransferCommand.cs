@@ -13,7 +13,8 @@ public sealed class SendStockTransferCommandHandler(
     IRepository<StockTransfer> transfers,
     IRepository<Item> items,
     IUnitOfWork unitOfWork,
-    ICurrentUser currentUser)
+    ICurrentUser currentUser,
+    IFifoCostService fifoCost)
     : IRequestHandler<SendStockTransferCommand, Result<StockTransferDto>>
 {
     public async Task<Result<StockTransferDto>> Handle(SendStockTransferCommand request, CancellationToken ct)
@@ -74,11 +75,30 @@ public sealed class SendStockTransferCommandHandler(
         {
             foreach (var line in transfer.Items)
             {
-                itemLookup[line.ItemId].AdjustStock(
+                var sentItem = itemLookup[line.ItemId];
+                sentItem.AdjustStock(
                     transfer.FromWarehouseId,
                     -line.Quantity,
                     StockMovementType.TransferOut,
                     reference: transfer.Number);
+
+                // الشحن بيسحب من أقدم طبقات مخزن المصدر، والتكلفة اللي خرجت بيها
+                // بتتحفظ على سطر التحويل عشان الاستلام يفتح طبقة بنفس التكلفة.
+                var consumed = await fifoCost.ConsumeAsync(
+                    line.ItemId,
+                    transfer.FromWarehouseId,
+                    line.Quantity,
+                    sentItem.AverageCost,
+                    "StockTransferIssue",
+                    DateTime.Now,
+                    transfer.Id,
+                    line.Id,
+                    ct);
+
+                if (!consumed.IsSuccess)
+                {
+                    throw new InvalidOperationException(consumed.Error!);
+                }
             }
 
             transfer.Ship();
