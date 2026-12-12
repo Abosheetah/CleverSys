@@ -1204,12 +1204,22 @@ namespace CleverSys.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("CleverSys.Domain.Entities.InventoryCostLayer", b =>
                 {
+                    b.Property<DateOnly?>("ExpiryDate")
+                        .HasColumnType("date");
+
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<Guid>("ItemId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("LotNumber")
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<DateOnly?>("ProductionDate")
+                        .HasColumnType("date");
 
                     b.Property<decimal>("OriginalQuantity")
                         .HasPrecision(19, 4)
@@ -1244,6 +1254,8 @@ namespace CleverSys.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("WarehouseId");
+
+                    b.HasIndex("ItemId", "WarehouseId", "ExpiryDate");
 
                     b.HasIndex("ItemId", "WarehouseId", "ReceivedAt");
 
@@ -2267,6 +2279,9 @@ namespace CleverSys.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<DateOnly?>("ExpiryDate")
+                        .HasColumnType("date");
+
                     b.Property<decimal>("DiscountAmount")
                         .HasPrecision(19, 4)
                         .HasColumnType("decimal(19,4)");
@@ -2279,6 +2294,13 @@ namespace CleverSys.Infrastructure.Persistence.Migrations
 
                     b.Property<Guid>("ItemUnitId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("LotNumber")
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<DateOnly?>("ProductionDate")
+                        .HasColumnType("date");
 
                     b.Property<decimal>("Quantity")
                         .HasPrecision(19, 4)
@@ -4833,6 +4855,7 @@ namespace CleverSys.Infrastructure.Persistence.Migrations
         }
     }
 }
+
 
 
 
