@@ -15,9 +15,13 @@ public sealed class InventoryCostLayerConfiguration : IEntityTypeConfiguration<I
         builder.Property(x => x.RemainingQuantity).HasPrecision(19, 4);
         builder.Property(x => x.SourceType).HasMaxLength(40).IsRequired();
         builder.Property(x => x.Reference).HasMaxLength(60);
+        builder.Property(x => x.LotNumber).HasMaxLength(60);
 
         // الاستهلاك بيبدأ من أقدم طبقة ليها رصيد، فالترتيب ده هو مسار القراءة الساخن.
         builder.HasIndex(x => new { x.ItemId, x.WarehouseId, x.ReceivedAt });
+
+        // الطبقات اللي ليها صلاحية بتتصرف بالأقرب انتهاءً (FEFO).
+        builder.HasIndex(x => new { x.ItemId, x.WarehouseId, x.ExpiryDate });
 
         builder.HasOne(x => x.Item)
             .WithMany()
@@ -50,3 +54,4 @@ public sealed class InventoryCostConsumptionConfiguration : IEntityTypeConfigura
             .OnDelete(DeleteBehavior.Restrict);
     }
 }
+
