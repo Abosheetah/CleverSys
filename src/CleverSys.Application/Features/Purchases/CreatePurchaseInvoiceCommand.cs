@@ -14,7 +14,10 @@ public sealed record PurchaseLineRequest(
     Guid ItemUnitId,
     decimal Quantity,
     decimal UnitCost,
-    decimal DiscountAmount);
+    decimal DiscountAmount,
+    string? LotNumber = null,
+    DateOnly? ProductionDate = null,
+    DateOnly? ExpiryDate = null);
 
 public sealed record CreatePurchaseInvoiceCommand(
     DateTime InvoiceDate,
@@ -144,7 +147,31 @@ public sealed class CreatePurchaseInvoiceCommandHandler(
                     costUpdates[item.Id] = (item, stock.Quantity, baseQuantity, baseQuantity * baseUnitCost);
                 }
 
-                invoice.AddItem(line.ItemId, line.ItemUnitId, line.Quantity, line.UnitCost, line.DiscountAmount);
+                invoice.AddItem(
+                    line.ItemId,
+                    line.ItemUnitId,
+                    line.Quantity,
+                    line.UnitCost,
+                    line.DiscountAmount,
+                    line.LotNumber,
+                    line.ProductionDate,
+                    line.ExpiryDate);
+
+                // كل بند استلام بيفتح طبقة بسعره وبلوطه وصلاحيته،
+                // ولو البند مش محدد صلاحية بناخد صلاحية الصنف الافتراضية.
+                fifoCost.AddLayer(
+                    item.Id,
+                    warehouseId,
+                    baseQuantity,
+                    baseUnitCost,
+                    request.InvoiceDate,
+                    "PurchaseReceipt",
+                    invoice.Id,
+                    number,
+                    line.LotNumber,
+                    line.ProductionDate,
+                    line.ExpiryDate ?? item.ExpiryDate);
+
                 resolvedLines.Add((item, unit, stock, baseQuantity));
             }
 
@@ -157,16 +184,6 @@ public sealed class CreatePurchaseInvoiceCommandHandler(
                     update.TotalCost / update.TotalQuantity,
                     request.InvoiceDate);
 
-                // كل استلام بيفتح طبقة تكلفة بسعره هو، والبيع بعد كده بياخد من الأقدم.
-                fifoCost.AddLayer(
-                    update.Item.Id,
-                    warehouseId,
-                    update.TotalQuantity,
-                    update.TotalCost / update.TotalQuantity,
-                    request.InvoiceDate,
-                    "PurchaseReceipt",
-                    invoice.Id,
-                    number);
             }
 
             invoice.SetPayment(request.PaidAmount);
@@ -275,4 +292,5 @@ public sealed class CreatePurchaseInvoiceCommandHandler(
         return dto;
     }
 }
+
 
