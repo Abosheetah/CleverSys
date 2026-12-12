@@ -30,6 +30,7 @@ public sealed class DbSeeder
         await EnsureWriteOffAccountAsync(ct);
         await EnsureSalesTaxAndReturnsAccountsAsync(ct);
         await EnsureFinanceDefaultsAsync(ct);
+        await EnsureOpeningBalanceAccountAsync(ct);
         await EnsureFinanceDefaultLinksAsync(ct);
         await EnsureAccountingPeriodSettingAsync(ct);
         await EnsureAdminUserAsync(ct);
@@ -182,6 +183,34 @@ public sealed class DbSeeder
     /// الحسابات الافتراضية المعتمدة في الترحيل التلقائي — تُرصد من مخطط الحسابات المثبت
     /// (النقدية، البنوك، ذمم العملاء...). يُنشأ الصف مرة واحدة فقط.
     /// </summary>
+    /// <summary>
+    /// يضمن وجود حساب الأرصدة الافتتاحية وربطه بالإعدادات — يعمل على قاعدة موجودة
+    /// (ترقية) مش بس على قاعدة جديدة، لأن EnsureAccounts بيرجع فوراً لو فيه حسابات.
+    /// </summary>
+    private async Task EnsureOpeningBalanceAccountAsync(CancellationToken ct)
+    {
+        var opening = _context.Accounts.FirstOrDefault(a => a.Code == "3003");
+        if (opening is null)
+        {
+            var equity = _context.Accounts.FirstOrDefault(a => a.Code == "3000");
+            if (equity is null)
+            {
+                return;
+            }
+
+            opening = Account.Create("3003", "أرصدة افتتاحية", AccountType.Equity, equity.Id);
+            _context.Accounts.Add(opening);
+            await _context.SaveChangesAsync(ct);
+        }
+
+        var defaults = _context.FinanceDefaults.FirstOrDefault();
+        if (defaults is not null && defaults.OpeningBalanceAccountId is null)
+        {
+            defaults.SetOpeningBalanceAccount(opening.Id);
+            await _context.SaveChangesAsync(ct);
+        }
+    }
+
     private async Task EnsureFinanceDefaultsAsync(CancellationToken ct)
     {
         if (_context.FinanceDefaults.Any())
