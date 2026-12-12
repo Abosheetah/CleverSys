@@ -31,5 +31,8 @@ internal static class ItemMapper
             s.AvailableQuantity,
             s.IsBelowDangerLevel)).ToList(),
         item.IsWeighed,
-        item.WeightCode);
+        item.WeightCode,
+        item.AverageCost,
+        item.LastPurchaseCost,
+        item.LastPurchaseAt);
 }

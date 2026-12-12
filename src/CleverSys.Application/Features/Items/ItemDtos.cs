@@ -39,7 +39,10 @@ public sealed record ItemDto(
     List<ItemBarcodeDto> Barcodes,
     List<ItemStockDto> Stocks,
     bool IsWeighed = false,
-    string? WeightCode = null);
+    string? WeightCode = null,
+    decimal AverageCost = 0m,
+    decimal LastPurchaseCost = 0m,
+    DateTime? LastPurchaseAt = null);
 
 public sealed record ItemListItemDto(
     Guid Id,
@@ -55,7 +58,8 @@ public sealed record ItemListItemDto(
     decimal TotalAvailable,
     bool IsBelowDangerLevel,
     bool IsWeighed = false,
-    bool IsActive = true);
+    bool IsActive = true,
+    decimal AverageCost = 0m);
 
 /// <summary>
 /// Exact barcode resolution: the matched item plus the unit the barcode belongs
@@ -70,3 +74,4 @@ public sealed record BarcodeLookupResult(
     string? VariantDescription = null,
     decimal? UnitPriceOverride = null,
     decimal? QuantityOverride = null);
+

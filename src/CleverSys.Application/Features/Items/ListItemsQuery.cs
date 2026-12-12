@@ -82,7 +82,8 @@ public sealed class ListItemsQueryHandler(IRepository<Item> items)
                 i.Stocks.Sum(s => s.AvailableQuantity),
                 i.Stocks.Count > 0 && i.Stocks.Any(s => s.Quantity <= s.DangerQuantity),
                 i.IsWeighed,
-                i.IsActive)).ToList(),
+                i.IsActive,
+                i.AverageCost)).ToList(),
             request.Page,
             request.PageSize,
             totalCount);
@@ -90,3 +91,4 @@ public sealed class ListItemsQueryHandler(IRepository<Item> items)
         return Result<PagedResult<ItemListItemDto>>.Success(result);
     }
 }
+
