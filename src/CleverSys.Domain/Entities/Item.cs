@@ -204,11 +204,15 @@ public class Item : AuditableEntity
         }
 
         var totalQuantity = quantityOnHandBefore + receivedQuantity;
+        // صنف عنده رصيد ومتوسط تكلفته لسه صفر (رصيد افتتاحي، أو صنف اتعمل قبل ميزة التكلفة):
+        // بنبدأ من تكلفة الشراء المسجلة على الصنف بدل الصفر، عشان الرصيد الموجود
+        // ما يسحبش المتوسط لتحت مع أول فاتورة شراء.
+        var currentCost = EffectiveAverageCost();
 
         AverageCost = totalQuantity <= 0
             ? unitCost
             : Math.Round(
-                ((quantityOnHandBefore * AverageCost) + (receivedQuantity * unitCost)) / totalQuantity,
+                ((quantityOnHandBefore * currentCost) + (receivedQuantity * unitCost)) / totalQuantity,
                 4,
                 MidpointRounding.AwayFromZero);
 
@@ -241,10 +245,48 @@ public class Item : AuditableEntity
             return;
         }
 
-        var recalculated = ((quantityOnHandBefore * AverageCost) - (returnedQuantity * unitCost)) / remaining;
+        var currentCost = EffectiveAverageCost();
+        var recalculated = ((quantityOnHandBefore * currentCost) - (returnedQuantity * unitCost)) / remaining;
 
         AverageCost = Math.Round(Math.Max(0m, recalculated), 4, MidpointRounding.AwayFromZero);
 
+        SyncUnitPurchaseCosts();
+        Touch();
+    }
+
+    /// <summary>
+    /// أساس التكلفة الحالي للصنف: المتوسط لو اتحسب قبل كده، وإلا تكلفة الشراء المسجلة
+    /// على الصنف، وإلا تكلفة الوحدة الأساسية. بيحمي من حساب رصيد موجود بتكلفة صفر.
+    /// </summary>
+    private decimal EffectiveAverageCost()
+    {
+        if (AverageCost > 0m)
+        {
+            return AverageCost;
+        }
+
+        if (PurchaseUnitCost > 0m)
+        {
+            return PurchaseUnitCost;
+        }
+
+        var baseUnit = Units.FirstOrDefault(u => u.ConversionFactor == 1m);
+        return baseUnit is { PurchaseCost: > 0m } ? baseUnit.PurchaseCost : 0m;
+    }
+
+    /// <summary>
+    /// يبدأ متوسط التكلفة من تكلفة الشراء لما يكون للصنف رصيد افتتاحي.
+    /// الرصيد الافتتاحي جزء من المخزون، فلازم يكون له وزن في المتوسط من أول لحظة،
+    /// بدل ما يفضل صفر لحد أول فاتورة شراء.
+    /// </summary>
+    public void SeedAverageCostFromOpeningStock(decimal openingQuantity)
+    {
+        if (openingQuantity <= 0m || AverageCost > 0m || PurchaseUnitCost <= 0m)
+        {
+            return;
+        }
+
+        AverageCost = PurchaseUnitCost;
         SyncUnitPurchaseCosts();
         Touch();
     }
@@ -491,3 +533,4 @@ public class Item : AuditableEntity
 
     private ICollection<ItemWarehouseStock> eagerGetStocks() => Stocks;
 }
+
