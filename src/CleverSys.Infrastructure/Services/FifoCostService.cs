@@ -16,15 +16,28 @@ public sealed class FifoCostService(AppDbContext context) : IFifoCostService
         DateTime receivedAt,
         string sourceType,
         Guid? sourceId = null,
-        string? reference = null)
+        string? reference = null,
+        string? lotNumber = null,
+        DateOnly? productionDate = null,
+        DateOnly? expiryDate = null)
     {
         if (quantity <= 0m)
         {
             return;
         }
 
-        context.InventoryCostLayers.Add(
-            InventoryCostLayer.Create(itemId, warehouseId, receivedAt, quantity, unitCost, sourceType, sourceId, reference));
+        context.InventoryCostLayers.Add(InventoryCostLayer.Create(
+            itemId,
+            warehouseId,
+            receivedAt,
+            quantity,
+            unitCost,
+            sourceType,
+            sourceId,
+            reference,
+            lotNumber,
+            productionDate,
+            expiryDate));
     }
 
     public async Task<Result<decimal>> ConsumeAsync(
@@ -45,7 +58,10 @@ public sealed class FifoCostService(AppDbContext context) : IFifoCostService
 
         var layers = await context.InventoryCostLayers
             .Where(l => l.ItemId == itemId && l.WarehouseId == warehouseId && l.RemainingQuantity > 0m)
-            .OrderBy(l => l.ReceivedAt)
+            // الأقرب انتهاءً أولاً (FEFO)، وبعدين الأقدم استلاماً للطبقات اللي بلا صلاحية.
+            .OrderBy(l => l.ExpiryDate == null)
+            .ThenBy(l => l.ExpiryDate)
+            .ThenBy(l => l.ReceivedAt)
             .ThenBy(l => l.Id)
             .ToListAsync(ct);
 
