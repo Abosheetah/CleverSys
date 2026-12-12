@@ -173,6 +173,10 @@ public sealed class CreatePurchaseReturnCommandHandler(
                 }
 
                 var baseQuantity = quantity * unit.ConversionFactor;
+
+                // عكس الكمية المرتجعة على متوسط التكلفة قبل خصمها من الرصيد.
+                item.ReversePurchaseCost(stock.Quantity, baseQuantity, unit.PurchaseCost);
+
                 item.AdjustStock(
                     warehouseId.Value,
                     -baseQuantity,
