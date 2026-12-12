@@ -1,0 +1,215 @@
+@page "/reports/expiry"
+@using MediatR
+@using CleverSys.Application.Abstractions
+@using CleverSys.Domain.Enums
+@using CleverSys.Application.Features.Lookups
+@using CleverSys.Application.Features.Reports
+@using CleverSys.Shared
+@inject ISender Mediator
+@inject ICurrentUser CurrentUser
+
+<PageTitle>تواريخ الصلاحية</PageTitle>
+
+<div class="content">
+    <div class="page-head">
+        <div>
+            <h1 class="page-title">تواريخ الصلاحية واللوط</h1>
+            <p class="page-desc">الدفعات اللي لسه ليها رصيد: المنتهية واللي هتنتهي خلال المدة المختارة، وقيمة الفلوس فيها.</p>
+        </div>
+        <a class="btn btn-outline" href="reports" style="font-size:13px; padding:8px 14px">التقارير ←</a>
+    </div>
+
+    @if (!allowed)
+    {
+        <div class="app-card">
+            <div class="section-title">غير مسموح</div>
+            <p class="page-desc">قيمة المخزون والصلاحية متاحة للأدمن أو المالك فقط.</p>
+        </div>
+    }
+    else
+    {
+        <div class="app-card">
+            <div class="section-title">التصفية</div>
+            <div class="form-row" style="display:flex; gap:10px; align-items:end; flex-wrap:wrap">
+                <label class="field">هتنتهي خلال
+                    <select class="form-control" @bind="withinDays">
+                        <option value="30">30 يوم</option>
+                        <option value="60">60 يوم</option>
+                        <option value="90">90 يوم</option>
+                    </select>
+                </label>
+                <label class="field">التصنيف الرئيسي
+                    <select class="form-control" @bind="mainCategoryId">
+                        <option value="">كل التصنيفات</option>
+                        @foreach (var c in categories)
+                        {
+                            <option value="@c.Id">@c.Name</option>
+                        }
+                    </select>
+                </label>
+                <button class="btn btn-primary" disabled="@busy" @onclick="LoadReport">عرض</button>
+                @if (errorMsg != null)
+                {
+                    <span class="form-msg text-danger">@errorMsg</span>
+                }
+            </div>
+        </div>
+
+        <div class="app-card" style="margin-top:10px">
+            <div class="section-title">ملخص</div>
+            <div style="display:flex; gap:24px; flex-wrap:wrap">
+                <div>
+                    <div class="page-desc">منتهي الصلاحية</div>
+                    <div style="font-size:20px; font-weight:600; color:var(--danger)">@((report?.ExpiredValue ?? 0m).ToString("N2")) ج.م.</div>
+                    <div class="page-desc">@((report?.ExpiredCount ?? 0)) دفعة</div>
+                </div>
+                <div>
+                    <div class="page-desc">هينتهي خلال @withinDays يوم</div>
+                    <div style="font-size:20px; font-weight:600">@((report?.ExpiringValue ?? 0m).ToString("N2")) ج.م.</div>
+                    <div class="page-desc">@((report?.ExpiringCount ?? 0)) دفعة</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="app-card" style="margin-top:10px">
+            <div class="section-title">الدفعات</div>
+            <div style="overflow-x:auto">
+                <table class="table table-hover">
+                    <thead>
+                        <tr>
+                            <th>الصنف</th>
+                            <th>اللوط</th>
+                            <th>الانتهاء</th>
+                            <th>باقي</th>
+                            <th>الرصيد</th>
+                            <th>التكلفة</th>
+                            <th>القيمة</th>
+                            <th>الحالة</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (busy && report is null)
+                        {
+                            <tr>
+                                <td colspan="8" class="text-center" style="padding:28px">جارِ التحميل…</td>
+                            </tr>
+                        }
+                        else if (report is null || report.Rows.Count == 0)
+                        {
+                            <tr>
+                                <td colspan="8" class="text-center" style="padding:28px">
+                                مفيش دفعات منتهية أو قرب تنتهي في المدة المختارة.
+                            </td>
+                            </tr>
+                        }
+                        else
+                        {
+                            @foreach (var row in report.Rows)
+                            {
+                                <tr>
+                                    <td>
+                                        <div>@row.Name</div>
+                                        <div class="page-desc" style="font-size:12px">@row.Code</div>
+                                    </td>
+                                    <td>@(string.IsNullOrWhiteSpace(row.LotNumber) ? "—" : row.LotNumber)</td>
+                                    <td>@row.ExpiryDate.ToString("dd/MM/yyyy")</td>
+                                    <td class="num">@row.DaysLeft</td>
+                                    <td class="num">@row.RemainingQuantity.ToString("N2")</td>
+                                    <td class="num">@row.UnitCost.ToString("N2")</td>
+                                    <td class="num">@row.StockValue.ToString("N2")</td>
+                                    <td>
+                                        @if (row.IsExpired)
+                                        {
+                                            <span class="badge text-danger">منتهي</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge">قرب ينتهي</span>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                    @if (report is not null && report.Rows.Count > 0)
+                    {
+                        <tfoot>
+                            <tr>
+                                <td colspan="6">الإجماليات — @report.Rows.Count دفعة</td>
+                                <td class="num">@report.Rows.Sum(r => r.StockValue).ToString("N2")</td>
+                                <td></td>
+                            </tr>
+                        </tfoot>
+                    }
+                </table>
+            </div>
+            <div class="report-note">
+                الأيام السالبة معناها إن الدفعة منتهية. القيمة = الرصيد المتبقي × تكلفة الدفعة.
+                الصلاحية بتتسجل مع الاستلام: من بند فاتورة الشراء، ولو مش مكتوبة بتتاخد صلاحية الصنف.
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private int withinDays = 30;
+    private Guid? mainCategoryId;
+    private List<LookupOptionDto> categories = new();
+    private ExpiryReportDto? report;
+    private string? errorMsg;
+    private bool busy;
+    private bool allowed;
+
+    protected override async Task OnInitializedAsync()
+    {
+        allowed = CurrentUser.HasPermission(SystemPermission.ViewItemCost);
+        if (!allowed)
+        {
+            return;
+        }
+
+        try
+        {
+            var lookups = await Mediator.Send(new GetLookupsQuery());
+            if (lookups.IsSuccess && lookups.Value is { } lookupsData)
+            {
+                categories = lookupsData.Categories;
+            }
+        }
+        catch
+        {
+            // قائمة التصنيفات اختيارية.
+        }
+
+        await LoadReport();
+    }
+
+    private async Task LoadReport()
+    {
+        busy = true;
+        errorMsg = null;
+
+        try
+        {
+            var result = await Mediator.Send(new GetExpiryReportQuery(withinDays, mainCategoryId));
+            if (result.IsSuccess && result.Value is { } value)
+            {
+                report = value;
+            }
+            else
+            {
+                errorMsg = result.Error;
+                report = null;
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMsg = "حدث خطأ أثناء تحميل التقرير: " + ex.Message;
+            report = null;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+}
