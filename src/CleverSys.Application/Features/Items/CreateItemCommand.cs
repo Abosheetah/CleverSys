@@ -173,6 +173,10 @@ public sealed class CreateItemCommandHandler(
         foreach (var stock in request.InitialStocks)
         {
             item.AddStock(stock.WarehouseId, stock.OpeningQuantity, stock.DangerQuantity);
+
+            // الرصيد الافتتاحي جزء من المخزون، فمتوسط التكلفة بيبدأ بتكلفة الشراء
+            // بدل ما يفضل صفر لحد أول فاتورة شراء.
+            item.SeedAverageCostFromOpeningStock(stock.OpeningQuantity);
         }
 
         items.Add(item);
