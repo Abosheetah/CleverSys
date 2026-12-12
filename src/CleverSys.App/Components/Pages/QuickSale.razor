@@ -2,6 +2,7 @@
 @using MediatR
 @using CleverSys.Application.Features.CompanyProfile
 @using CleverSys.Application.Features.Items
+@using CleverSys.Application.Abstractions
 @using CleverSys.Application.Features.Lookups
 @using CleverSys.Application.Features.Printing
 @using CleverSys.Application.Features.Sales
@@ -12,6 +13,7 @@
 @implements IDisposable
 @inject ISender Mediator
 @inject IBarcodeScannerService BarcodeScanner
+@inject ICurrentUser CurrentUser
 
 <PageTitle>نقطة البيع السريعة</PageTitle>
 
@@ -132,6 +134,13 @@
                                 </div>
                                 <button class="tl-remove" @onclick="() => RemoveLine(line)">×</button>
                             </div>
+                            @if (canViewCost && line.BatchDate is { } batchDate)
+                            {
+                                <div class="tl-batch" style="font-size:11px;color:#6b7280;margin:2px 0 4px">
+                                    الدفعة: شراء @batchDate.ToString("dd/MM") بسعر @line.BatchCost.ToString("N2")
+                                    — التكلفة المتحركة @((line.BatchCost * line.Qty).ToString("N2"))
+                                </div>
+                            }
                             <div class="tl-body">
                                 <select class="form-control tl-unit" @onchange="(e) => ChangeUnit(line, e.Value?.ToString() ?? string.Empty)">
                                     @foreach (var u in line.Units)
@@ -201,9 +210,15 @@
         public Guid ItemUnitId;
         public decimal Qty = 1m;
         public decimal UnitPrice;
+
+        // بيانات الدفعة اللي البيع هيمسكها (للأدمن بس)
+        public DateTime? BatchDate;
+        public decimal BatchCost;
+        public decimal BatchRemaining;
     }
 
     private bool loading = true;
+    private bool canViewCost;
     private ElementReference searchInput;
     private string search = string.Empty;
     private List<ItemListItemDto> products = new();
@@ -250,6 +265,9 @@
         {
             customers.AddRange(custRes.Value.Items);
         }
+
+        // التكلفة والدفعة تظهر للأدمن/المالك بس.
+        canViewCost = CurrentUser.HasPermission(SystemPermission.ViewItemCost);
 
         await LoadItems();
         loading = false;
@@ -381,7 +399,7 @@
             return;
         }
 
-        var error = UpsertLine(res.Value.Item, res.Value.ItemUnitId, code, res.Value.VariantDescription);
+        var error = await UpsertLine(res.Value.Item, res.Value.ItemUnitId, code, res.Value.VariantDescription);
         if (error is not null)
         {
             barcode = code;
@@ -437,7 +455,7 @@
             return;
         }
 
-        saveError = UpsertLine(res.Value, null);
+        saveError = await UpsertLine(res.Value, null);
         await FocusSearchBox();
     }
 
@@ -446,7 +464,7 @@
     /// variant is already there. Returns an error message when the item cannot
     /// be sold, otherwise null.
     /// </summary>
-    private string? UpsertLine(ItemDto item, Guid? preferredUnitId, string? scannedBarcode = null, string? variantDescription = null)
+    private async Task<string?> UpsertLine(ItemDto item, Guid? preferredUnitId, string? scannedBarcode = null, string? variantDescription = null)
     {
         // Distinct variants of one item (e.g. two flavours that share stock and
         // price) stay on separate ticket lines; re-scanning the same variant
@@ -480,6 +498,19 @@
             ItemUnitId = unit.Id,
             UnitPrice = unit.FinalSellingPrice ?? unit.DefaultSellingPrice,
         });
+
+        // للأدمن بس: الدفعة اللي البيع هيمسكها من المخزون وتكلفتها.
+        var created = lines[^1];
+        if (canViewCost && Guid.TryParse(warehouseId, out var wid))
+        {
+            var batch = await Mediator.Send(new GetItemBatchQuery(item.Id, wid));
+            if (batch.IsSuccess && batch.Value is { } info)
+            {
+                created.BatchDate = info.ReceivedAt;
+                created.BatchCost = info.UnitCost;
+                created.BatchRemaining = info.RemainingQuantity;
+            }
+        }
 
         return null;
     }
