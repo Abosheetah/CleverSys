@@ -22,6 +22,8 @@ public class AppDbContext : DbContext
     public DbSet<ItemBarcode> ItemBarcodes => Set<ItemBarcode>();
     public DbSet<ItemUnit> ItemUnits => Set<ItemUnit>();
     public DbSet<ItemWarehouseStock> ItemWarehouseStocks => Set<ItemWarehouseStock>();
+    public DbSet<InventoryCostLayer> InventoryCostLayers => Set<InventoryCostLayer>();
+    public DbSet<InventoryCostConsumption> InventoryCostConsumptions => Set<InventoryCostConsumption>();
     public DbSet<StockMovement> StockMovements => Set<StockMovement>();
 
     public DbSet<Category> Categories => Set<Category>();
@@ -160,3 +162,4 @@ public class AppDbContext : DbContext
         }
     }
 }
+
