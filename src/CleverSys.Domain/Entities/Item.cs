@@ -25,6 +25,13 @@ public class Item : AuditableEntity
     public decimal DefaultSellingPrice { get; private set; }
     public decimal? FinalSellingPrice { get; private set; }
 
+    /// <summary>متوسط التكلفة المرجّح للوحدة الأساسية — يتحدّث تلقائياً من فواتير الشراء.</summary>
+    public decimal AverageCost { get; private set; }
+
+    /// <summary>آخر سعر شراء للوحدة الأساسية، وتاريخه.</summary>
+    public decimal LastPurchaseCost { get; private set; }
+    public DateTime? LastPurchaseAt { get; private set; }
+
     public DateOnly? ProductionDate { get; private set; }
     public DateOnly? ExpiryDate { get; private set; }
     public string? Notes { get; private set; }
@@ -169,6 +176,86 @@ public class Item : AuditableEntity
         DefaultSellingPrice = defaultSellingPrice;
         FinalSellingPrice = finalSellingPrice;
         Touch();
+    }
+
+    /// <summary>
+    /// يحدّث متوسط التكلفة المرجّح بعد استلام كمية من فاتورة شراء.
+    /// كل الحسابات بالوحدة الأساسية للصنف.
+    /// </summary>
+    public void ApplyPurchaseCost(
+        decimal quantityOnHandBefore,
+        decimal receivedQuantity,
+        decimal unitCost,
+        DateTime at)
+    {
+        if (receivedQuantity <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(receivedQuantity), "الكمية المستلمة يجب أن تكون أكبر من صفر.");
+        }
+
+        if (unitCost < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(unitCost), "التكلفة لا يمكن أن تكون سالبة.");
+        }
+
+        if (quantityOnHandBefore < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(quantityOnHandBefore), "الرصيد قبل الاستلام لا يمكن أن يكون سالباً.");
+        }
+
+        var totalQuantity = quantityOnHandBefore + receivedQuantity;
+
+        AverageCost = totalQuantity <= 0
+            ? unitCost
+            : Math.Round(
+                ((quantityOnHandBefore * AverageCost) + (receivedQuantity * unitCost)) / totalQuantity,
+                4,
+                MidpointRounding.AwayFromZero);
+
+        LastPurchaseCost = unitCost;
+        LastPurchaseAt = at;
+
+        SyncUnitPurchaseCosts();
+        Touch();
+    }
+
+    /// <summary>
+    /// يعكس كمية مرتجعة من فاتورة شراء على متوسط التكلفة.
+    /// لو الرصيد بعد الخصم صفر أو أقل، المتوسط يفضل زي ما هو.
+    /// </summary>
+    public void ReversePurchaseCost(decimal quantityOnHandBefore, decimal returnedQuantity, decimal unitCost)
+    {
+        if (returnedQuantity <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(returnedQuantity), "الكمية المرتجعة يجب أن تكون أكبر من صفر.");
+        }
+
+        if (unitCost < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(unitCost), "التكلفة لا يمكن أن تكون سالبة.");
+        }
+
+        var remaining = quantityOnHandBefore - returnedQuantity;
+        if (remaining <= 0)
+        {
+            return;
+        }
+
+        var recalculated = ((quantityOnHandBefore * AverageCost) - (returnedQuantity * unitCost)) / remaining;
+
+        AverageCost = Math.Round(Math.Max(0m, recalculated), 4, MidpointRounding.AwayFromZero);
+
+        SyncUnitPurchaseCosts();
+        Touch();
+    }
+
+    /// <summary>يزامن تكلفة كل وحدة مع متوسط تكلفة الوحدة الأساسية.</summary>
+    private void SyncUnitPurchaseCosts()
+    {
+        foreach (var unit in Units)
+        {
+            unit.SyncPurchaseCostFromAverage(AverageCost);
+        }
     }
 
     public void SetActive(bool isActive)
