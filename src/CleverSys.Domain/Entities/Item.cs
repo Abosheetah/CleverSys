@@ -292,6 +292,41 @@ public class Item : AuditableEntity
     }
 
     /// <summary>
+    /// يضم كمية داخلة للمخزون (رصيد افتتاحي أو زيادة جرد) لمتوسط التكلفة بالوزن الصح،
+    /// من غير ما يلمس آخر سعر شراء — لأنها مش فاتورة شراء.
+    /// </summary>
+    public void ApplyStockAdditionCost(decimal quantityOnHandBefore, decimal addedQuantity, decimal unitCost)
+    {
+        if (addedQuantity <= 0m)
+        {
+            throw new ArgumentOutOfRangeException(nameof(addedQuantity), "الكمية المضافة يجب أن تكون أكبر من صفر.");
+        }
+
+        if (unitCost < 0m)
+        {
+            throw new ArgumentOutOfRangeException(nameof(unitCost), "التكلفة لا يمكن أن تكون سالبة.");
+        }
+
+        if (quantityOnHandBefore < 0m)
+        {
+            throw new ArgumentOutOfRangeException(nameof(quantityOnHandBefore), "الرصيد قبل الإضافة لا يمكن أن يكون سالباً.");
+        }
+
+        var totalQuantity = quantityOnHandBefore + addedQuantity;
+        var currentCost = EffectiveAverageCost();
+
+        AverageCost = totalQuantity <= 0
+            ? unitCost
+            : Math.Round(
+                ((quantityOnHandBefore * currentCost) + (addedQuantity * unitCost)) / totalQuantity,
+                4,
+                MidpointRounding.AwayFromZero);
+
+        SyncUnitPurchaseCosts();
+        Touch();
+    }
+
+    /// <summary>
     /// يزامن تكلفة كل وحدة مع آخر سعر شراء للوحدة الأساسية.
     /// مش مع المتوسط: المتوسط قيمة محاسبية، أما سعر الوحدة فهو اللي بيتعبّى افتراضيًا
     /// في سطر فاتورة الشراء الجاي، ولازم يبقى آخر سعر شراء فعلي.
