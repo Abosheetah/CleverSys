@@ -4128,6 +4128,19 @@ namespace CleverSys.Infrastructure.Persistence.Migrations
                         b.Navigation("Item");
                     });
 
+                modelBuilder.Entity("CleverSys.Domain.Entities.InventoryCostConsumption", b =>
+                    {
+                        b.HasOne("CleverSys.Domain.Entities.InventoryCostLayer", "Layer")
+                            .WithMany()
+                            .HasForeignKey("LayerId")
+                            .OnDelete(DeleteBehavior.Restrict)
+                            .IsRequired();
+
+                        b.Navigation("Layer");
+                    });
+
+                modelBuilder.Entity("CleverSys.Domain.Entities.InventoryCostLayer", b =>
+                    {
                         b.HasOne("CleverSys.Domain.Entities.Item", "Item")
                             .WithMany()
                             .HasForeignKey("ItemId")
@@ -4140,11 +4153,10 @@ namespace CleverSys.Infrastructure.Persistence.Migrations
                             .OnDelete(DeleteBehavior.Restrict)
                             .IsRequired();
 
-                        b.HasOne("CleverSys.Domain.Entities.InventoryCostLayer", "Layer")
-                            .WithMany()
-                            .HasForeignKey("LayerId")
-                            .OnDelete(DeleteBehavior.Restrict)
-                            .IsRequired();
+                        b.Navigation("Item");
+
+                        b.Navigation("Warehouse");
+                    });
 
                 modelBuilder.Entity("CleverSys.Domain.Entities.Item", b =>
                     {
@@ -4858,3 +4870,4 @@ namespace CleverSys.Infrastructure.Persistence.Migrations
             }
         }
     }
+
