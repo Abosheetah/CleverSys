@@ -138,7 +138,15 @@
                             {
                                 <div class="tl-batch" style="font-size:11px;color:#6b7280;margin:2px 0 4px">
                                     الدفعة: شراء @batchDate.ToString("dd/MM") بسعر @line.BatchCost.ToString("N2")
-                                    — التكلفة المتحركة @((line.BatchCost * line.Qty).ToString("N2"))
+                                    @if (line.BatchExpiry is { } batchExpiry)
+                                    {
+                                        <span> — تنتهي @batchExpiry.ToString("dd/MM/yyyy")</span>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(line.BatchLot))
+                                    {
+                                        <span> — لوط @line.BatchLot</span>
+                                    }
+                                    <span> — التكلفة المتحركة @((line.BatchCost * line.Qty).ToString("N2"))</span>
                                 </div>
                             }
                             <div class="tl-body">
@@ -215,6 +223,8 @@
         public DateTime? BatchDate;
         public decimal BatchCost;
         public decimal BatchRemaining;
+        public DateOnly? BatchExpiry;
+        public string? BatchLot;
     }
 
     private bool loading = true;
@@ -509,6 +519,8 @@
                 created.BatchDate = info.ReceivedAt;
                 created.BatchCost = info.UnitCost;
                 created.BatchRemaining = info.RemainingQuantity;
+                created.BatchExpiry = info.ExpiryDate;
+                created.BatchLot = info.LotNumber;
             }
         }
 
