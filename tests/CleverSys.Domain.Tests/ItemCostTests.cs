@@ -220,4 +220,37 @@ public sealed class ItemCostTests
         // (20 × 5.25 − 10 × 5.5) ÷ 10 = 5
         Assert.Equal(5m, item.AverageCost);
     }
+
+    [Fact]
+    public void ApplyStockAdditionCost_OnEmptyStock_SetsCostToTypedCost()
+    {
+        var item = NewItem();
+
+        item.ApplyStockAdditionCost(quantityOnHandBefore: 0m, addedQuantity: 10m, unitCost: 6.5m);
+
+        Assert.Equal(6.5m, item.AverageCost);
+        Assert.Equal(0m, item.LastPurchaseCost);
+        Assert.Null(item.LastPurchaseAt);
+    }
+
+    [Fact]
+    public void ApplyStockAdditionCost_WithExistingStock_WeightsTheBalance()
+    {
+        var item = NewItem(5m);
+
+        item.ApplyStockAdditionCost(quantityOnHandBefore: 10m, addedQuantity: 10m, unitCost: 5.5m);
+
+        Assert.Equal(5.25m, item.AverageCost);
+    }
+
+    [Fact]
+    public void ApplyStockAdditionCost_DoesNotChangeLastPurchasePrice()
+    {
+        var item = NewItem(5m);
+        item.ApplyPurchaseCost(quantityOnHandBefore: 0m, receivedQuantity: 10m, unitCost: 5.5m, at: new DateTime(2026, 12, 12));
+
+        item.ApplyStockAdditionCost(quantityOnHandBefore: 10m, addedQuantity: 5m, unitCost: 9m);
+
+        Assert.Equal(5.5m, item.LastPurchaseCost);
+    }
 }
