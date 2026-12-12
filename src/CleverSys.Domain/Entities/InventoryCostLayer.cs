@@ -27,6 +27,15 @@ public class InventoryCostLayer : Entity
     public Guid? SourceId { get; private set; }
     public string? Reference { get; private set; }
 
+    /// <summary>رقم اللوط/التشغيلة اللي جاءت منها الكمية (اختياري).</summary>
+    public string? LotNumber { get; private set; }
+
+    /// <summary>تاريخ إنتاج اللوط (اختياري).</summary>
+    public DateOnly? ProductionDate { get; private set; }
+
+    /// <summary>تاريخ انتهاء الصلاحية — الطبقة الأقرب انتهاءً بتتصرف الأول.</summary>
+    public DateOnly? ExpiryDate { get; private set; }
+
     protected InventoryCostLayer()
     {
     }
@@ -39,7 +48,10 @@ public class InventoryCostLayer : Entity
         decimal unitCost,
         string sourceType,
         Guid? sourceId,
-        string? reference)
+        string? reference,
+        string? lotNumber,
+        DateOnly? productionDate,
+        DateOnly? expiryDate)
     {
         ItemId = itemId;
         WarehouseId = warehouseId;
@@ -50,6 +62,9 @@ public class InventoryCostLayer : Entity
         SourceType = sourceType;
         SourceId = sourceId;
         Reference = reference;
+        LotNumber = lotNumber;
+        ProductionDate = productionDate;
+        ExpiryDate = expiryDate;
     }
 
     public static InventoryCostLayer Create(
@@ -60,7 +75,10 @@ public class InventoryCostLayer : Entity
         decimal unitCost,
         string sourceType,
         Guid? sourceId = null,
-        string? reference = null)
+        string? reference = null,
+        string? lotNumber = null,
+        DateOnly? productionDate = null,
+        DateOnly? expiryDate = null)
     {
         if (quantity <= 0m)
         {
@@ -74,7 +92,23 @@ public class InventoryCostLayer : Entity
 
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceType);
 
-        return new InventoryCostLayer(itemId, warehouseId, receivedAt, quantity, unitCost, sourceType.Trim(), sourceId, reference);
+        if (expiryDate.HasValue && productionDate.HasValue && expiryDate < productionDate)
+        {
+            throw new ArgumentOutOfRangeException(nameof(expiryDate), "تاريخ الانتهاء لا يمكن أن يسبق تاريخ الإنتاج.");
+        }
+
+        return new InventoryCostLayer(
+            itemId,
+            warehouseId,
+            receivedAt,
+            quantity,
+            unitCost,
+            sourceType.Trim(),
+            sourceId,
+            reference,
+            string.IsNullOrWhiteSpace(lotNumber) ? null : lotNumber.Trim(),
+            productionDate,
+            expiryDate);
     }
 
     /// <summary>يستهلك من الطبقة ويرجّع الكمية اللي اتخصمت فعلاً (مش أكتر من المتبقي).</summary>
@@ -104,3 +138,4 @@ public class InventoryCostLayer : Entity
 
     public bool IsDepleted => RemainingQuantity <= 0m;
 }
+
