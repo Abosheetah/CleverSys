@@ -53,7 +53,8 @@ public sealed class CreateSalesInvoiceCommandHandler(
     INumberGenerator numberGenerator,
     ICurrentUser currentUser,
     IPostingService postingService,
-    IAccountDefaultsService accountDefaults)
+    IAccountDefaultsService accountDefaults,
+    IFifoCostService fifoCost)
     : IRequestHandler<CreateSalesInvoiceCommand, Result<SalesInvoiceDto>>
 {
     public async Task<Result<SalesInvoiceDto>> Handle(CreateSalesInvoiceCommand request, CancellationToken ct)
@@ -153,7 +154,27 @@ public sealed class CreateSalesInvoiceCommandHandler(
                 }
 
                 invoice.AddItem(line.ItemId, line.ItemUnitId, line.Quantity, line.DefaultPrice, line.FinalPrice, line.DiscountAmount, line.ScannedBarcode, line.VariantDescription);
-                totalCogs += line.Quantity * unit.PurchaseCost;
+                var createdLine = invoice.Items.Last();
+
+                // تكلفة البند من طبقات الوارد أولاً صادر أولاً (أقدم دفعة أولاً)،
+                // وبنربط الاستهلاك بسطر الفاتورة عشان المرتجع يرجّع لنفس الطبقة.
+                var cogs = await fifoCost.ConsumeAsync(
+                    item.Id,
+                    warehouseId,
+                    baseQuantity,
+                    unit.PurchaseCost,
+                    "SalesIssue",
+                    request.InvoiceDate,
+                    invoice.Id,
+                    createdLine.Id,
+                    ct);
+
+                if (!cogs.IsSuccess)
+                {
+                    return Result<SalesInvoiceDto>.Failure(cogs.Error!);
+                }
+
+                totalCogs += cogs.Value;
                 resolvedLines.Add((item, unit, stock, baseQuantity));
             }
 
@@ -276,3 +297,4 @@ public sealed class CreateSalesInvoiceCommandHandler(
         return dto;
     }
 }
+
