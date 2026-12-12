@@ -130,6 +130,12 @@
                             <div style="font-size:11.5px; color:var(--text-muted); margin-top:4px">
                                 @HintText(line)
                             </div>
+                            @* اللوط والصلاحية اختياريين — لو سبتهم فاضيين بتتاخد صلاحية الصنف. *@
+                            <div style="display:flex; gap:6px; margin-top:4px; flex-wrap:wrap">
+                                <input class="form-control" style="max-width:140px; font-size:12px" placeholder="رقم اللوط" @bind="line.LotNumber" @bind:event="oninput" />
+                                <input class="form-control" style="max-width:150px; font-size:12px" type="date" @bind="line.ProductionDate" />
+                                <input class="form-control" style="max-width:150px; font-size:12px" type="date" @bind="line.ExpiryDate" />
+                            </div>
                         </div>
                     }
                     @if (!lines.Any())
@@ -177,6 +183,11 @@
         public decimal UnitCost;
         public decimal LastPurchaseCost;
         public decimal ItemPurchaseCost;
+
+        // اللوط والصلاحية (اختياري) — بيتسجلوا على دفعة الاستلام.
+        public string? LotNumber;
+        public DateOnly? ProductionDate;
+        public DateOnly? ExpiryDate;
     }
 
     private bool loading = true;
@@ -424,7 +435,10 @@
                         l.ItemUnitId,
                         l.Qty,
                         l.UnitCost,
-                        0m))
+                        0m,
+                        l.LotNumber,
+                        l.ProductionDate,
+                        l.ExpiryDate))
                     .ToList(),
                 AllowInactiveItems: _allowInactive);
 
@@ -444,4 +458,5 @@
         }
     }
 }
+
 
