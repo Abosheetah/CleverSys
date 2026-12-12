@@ -134,6 +134,7 @@ public sealed class DbSeeder
         // حقوق الملكية
         var capital = CreateChild("3001", "رأس المال", AccountType.Equity, equity);
         var retained = CreateChild("3002", "الأرباح المحتجزة", AccountType.Equity, equity);
+        var openingBalances = CreateChild("3003", "أرصدة افتتاحية", AccountType.Equity, equity);
 
         // الإيرادات
         var sales = CreateChild("4001", "مبيعات", AccountType.Revenue, revenue);
@@ -147,7 +148,7 @@ public sealed class DbSeeder
             assets, liabilities, equity, revenue, expenses, cogs,
             cash, bank, receivables, inventory,
             payables, installmentsPayable,
-            capital, retained,
+            capital, retained, openingBalances,
             sales, salesDiscount, otherIncome,
             opex);
 
@@ -197,6 +198,7 @@ public sealed class DbSeeder
         var opex = _context.Accounts.FirstOrDefault(a => a.Code == "5001");
         var writeOff = _context.Accounts.FirstOrDefault(a => a.Code == "5002");
         var cogs = _context.Accounts.FirstOrDefault(a => a.Code == "6000");
+        var openingBalances = _context.Accounts.FirstOrDefault(a => a.Code == "3003");
 
         if (cash is null || bank is null || receivables is null || inventory is null
             || payables is null || sales is null || opex is null || writeOff is null || cogs is null)
@@ -206,7 +208,8 @@ public sealed class DbSeeder
 
         _context.FinanceDefaults.Add(FinanceDefault.Create(
             cash.Id, bank.Id, receivables.Id, payables.Id,
-            sales.Id, cogs.Id, inventory.Id, opex.Id, writeOff.Id));
+            sales.Id, cogs.Id, inventory.Id, opex.Id, writeOff.Id,
+            openingBalanceAccountId: openingBalances?.Id));
 
         await _context.SaveChangesAsync(ct);
     }
