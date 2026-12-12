@@ -1,0 +1,228 @@
+@page "/reports/dead-stock"
+@using MediatR
+@using CleverSys.Application.Abstractions
+@using CleverSys.Domain.Enums
+@using CleverSys.Application.Features.Lookups
+@using CleverSys.Application.Features.Reports
+@using CleverSys.Shared
+@inject ISender Mediator
+@inject ICurrentUser CurrentUser
+
+<PageTitle>تقرير الركود</PageTitle>
+
+<div class="content">
+    <div class="page-head">
+        <div>
+            <h1 class="page-title">تقرير الركود</h1>
+            <p class="page-desc">الأصناف اللي ليها رصيد ومش بتتحرك خلال الفترة، وقيمة الفلوس الواقفة فيها.</p>
+        </div>
+        <a class="btn btn-outline" href="reports" style="font-size:13px; padding:8px 14px">التقارير ←</a>
+    </div>
+
+    @if (!allowed)
+    {
+        <div class="app-card">
+            <div class="section-title">غير مسموح</div>
+            <p class="page-desc">قيمة المخزون والركود متاحة للأدمن أو المالك فقط.</p>
+        </div>
+    }
+    else
+    {
+        <div class="app-card">
+            <div class="section-title">التصفية</div>
+            <div class="form-row" style="display:flex; gap:10px; align-items:end; flex-wrap:wrap">
+                <label class="field">الفترة
+                    <select class="form-control" @bind="periodDays">
+                        <option value="30">آخر 30 يوم</option>
+                        <option value="60">آخر 60 يوم</option>
+                        <option value="90">آخر 90 يوم</option>
+                        <option value="180">آخر 180 يوم</option>
+                    </select>
+                </label>
+                <label class="field">التصنيف الرئيسي
+                    <select class="form-control" @bind="mainCategoryId">
+                        <option value="">كل التصنيفات</option>
+                        @foreach (var c in categories)
+                        {
+                            <option value="@c.Id">@c.Name</option>
+                        }
+                    </select>
+                </label>
+                <button class="btn btn-primary" disabled="@busy" @onclick="LoadReport">عرض</button>
+                @if (errorMsg != null)
+                {
+                    <span class="form-msg text-danger">@errorMsg</span>
+                }
+            </div>
+        </div>
+
+        <div class="app-card" style="margin-top:10px">
+            <div class="section-title">ملخص</div>
+            <div style="display:flex; gap:24px; flex-wrap:wrap">
+                <div>
+                    <div class="page-desc">قيمة المخزون كله</div>
+                    <div style="font-size:20px; font-weight:600">@((report?.TotalStockValue ?? 0m).ToString("N2")) ج.م.</div>
+                </div>
+                <div>
+                    <div class="page-desc">راكد (مفيش مبيعات)</div>
+                    <div style="font-size:20px; font-weight:600; color:var(--danger)">@((report?.DeadValue ?? 0m).ToString("N2")) ج.م.</div>
+                    <div class="page-desc">@((report?.DeadCount ?? 0)) صنف</div>
+                </div>
+                <div>
+                    <div class="page-desc">بطيء (مبيعات أقل من 20% من الرصيد)</div>
+                    <div style="font-size:20px; font-weight:600">@((report?.SlowValue ?? 0m).ToString("N2")) ج.م.</div>
+                    <div class="page-desc">@((report?.SlowCount ?? 0)) صنف</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="app-card" style="margin-top:10px">
+            <div class="section-title">أعلى الأصناف بالقيمة</div>
+            <div style="overflow-x:auto">
+                <table class="table table-hover">
+                    <thead>
+                        <tr>
+                            <th>الصنف</th>
+                            <th>التصنيف</th>
+                            <th>الرصيد</th>
+                            <th>التكلفة</th>
+                            <th>قيمة الرصيد</th>
+                            <th>آخر بيع</th>
+                            <th>الحالة</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (busy && report is null)
+                        {
+                            <tr>
+                                <td colspan="7" class="text-center" style="padding:28px">جارِ التحميل…</td>
+                            </tr>
+                        }
+                        else if (report is null || report.Rows.Count == 0)
+                        {
+                            <tr>
+                                <td colspan="7" class="text-center" style="padding:28px">
+                                مفيش أصناف راكدة في الفترة المختارة.
+                            </td>
+                            </tr>
+                        }
+                        else
+                        {
+                            @foreach (var row in report.Rows)
+                            {
+                                <tr>
+                                    <td>
+                                        <div>@row.Name</div>
+                                        <div class="page-desc" style="font-size:12px">@row.Code</div>
+                                    </td>
+                                    <td>@(row.CategoryName ?? "—")</td>
+                                    <td class="num">@row.QuantityOnHand.ToString("N2")</td>
+                                    <td class="num">@row.UnitCost.ToString("N2")</td>
+                                    <td class="num">@row.StockValue.ToString("N2")</td>
+                                    <td>
+                                        @if (row.LastSoldAt is { } lastSold)
+                                        {
+                                            <span>@lastSold.ToString("dd/MM/yyyy")</span>
+                                            <span class="page-desc" style="font-size:12px">(@row.DaysSinceLastSale يوم)</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="page-desc">مباعش قبل كده</span>
+                                        }
+                                    </td>
+                                    <td>
+                                        @if (row.IsDead)
+                                        {
+                                            <span class="badge text-danger">راكد</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge">بطيء</span>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                    @if (report is not null && report.Rows.Count > 0)
+                    {
+                        <tfoot>
+                            <tr>
+                                <td colspan="4">الإجماليات — @report.Rows.Count صنف</td>
+                                <td class="num">@report.Rows.Sum(r => r.StockValue).ToString("N2")</td>
+                                <td colspan="2"></td>
+                            </tr>
+                        </tfoot>
+                    }
+                </table>
+            </div>
+            <div class="report-note">
+                راكد = ليه رصيد ومفيش عليه أي مبيعات في الفترة. بطيء = اتباع منه أقل من 20% من الرصيد الحالي.
+                القيمة = الرصيد × تكلفة الصنف (متوسط التكلفة، ولو صفر بنستخدم سعر آخر شراء).
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private int periodDays = 90;
+    private Guid? mainCategoryId;
+    private List<LookupOptionDto> categories = new();
+    private DeadStockReportDto? report;
+    private string? errorMsg;
+    private bool busy;
+    private bool allowed;
+
+    protected override async Task OnInitializedAsync()
+    {
+        allowed = CurrentUser.HasPermission(SystemPermission.ViewItemCost);
+        if (!allowed)
+        {
+            return;
+        }
+
+        try
+        {
+            var lookups = await Mediator.Send(new GetLookupsQuery());
+            if (lookups.IsSuccess && lookups.Value is { } lookupsData)
+            {
+                categories = lookupsData.Categories;
+            }
+        }
+        catch
+        {
+            // قائمة التصنيفات اختيارية.
+        }
+
+        await LoadReport();
+    }
+
+    private async Task LoadReport()
+    {
+        busy = true;
+        errorMsg = null;
+
+        try
+        {
+            var result = await Mediator.Send(new GetDeadStockReportQuery(periodDays, mainCategoryId));
+            if (result.IsSuccess && result.Value is { } value)
+            {
+                report = value;
+            }
+            else
+            {
+                errorMsg = result.Error;
+                report = null;
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMsg = "حدث خطأ أثناء تحميل التقرير: " + ex.Message;
+            report = null;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+}
