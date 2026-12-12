@@ -63,6 +63,7 @@ public sealed class CreateInventoryAdjustmentCommandHandler(
     IRepository<Warehouse> warehouses,
     IRepository<Item> items,
     IRepository<InventoryAdjustment> adjustments,
+    IRepository<ItemWarehouseStock> warehouseStocks,
     IUnitOfWork unitOfWork,
     INumberGenerator numberGenerator,
     ICurrentUser currentUser,
@@ -120,7 +121,10 @@ public sealed class CreateInventoryAdjustmentCommandHandler(
             var stock = item.Stocks.FirstOrDefault(s => s.WarehouseId == request.WarehouseId);
             if (stock is null)
             {
-                return Result<InventoryAdjustmentDto>.Failure($"الصنف «{item.Name}» غير مسجّل في المخزن المحدد.");
+                // الصنف ممكن يكون جديد ولسه مش متسجل في المخزن: بنفتح له رصيد صفر
+                // قبل التسوية، عشان الرصيد الافتتاحي يتحسب صح من أول مرة.
+                stock = item.AddStock(request.WarehouseId);
+                warehouseStocks.Add(stock);
             }
 
             if (isNegative && line.Quantity > stock.AvailableQuantity)
@@ -279,4 +283,5 @@ public sealed class CreateInventoryAdjustmentCommandHandler(
         return Result<InventoryAdjustmentDto>.Success(dto);
     }
 }
+
 
