@@ -135,4 +135,89 @@ public sealed class ItemCostTests
         Assert.Throws<ArgumentOutOfRangeException>(() =>
             item.ReversePurchaseCost(10m, 0m, 10m));
     }
+
+    [Fact]
+    public void ApplyPurchaseCost_WithOpeningStock_UsesPurchaseCostAsStartingAverage()
+    {
+        // سيناريو محمد: صنف رصيده الافتتاحي 10 بتكلفة 5، وفاتورة شراء 10 بسعر 5.5.
+        // المتوقع (10 × 5 + 10 × 5.5) ÷ 20 = 5.25
+        var item = NewItem(5m);
+
+        item.ApplyPurchaseCost(quantityOnHandBefore: 10m, receivedQuantity: 10m, unitCost: 5.5m, at: new DateTime(2026, 12, 12));
+
+        Assert.Equal(5.25m, item.AverageCost);
+        Assert.Equal(5.5m, item.LastPurchaseCost);
+    }
+
+    [Fact]
+    public void ApplyPurchaseCost_WithExistingStockAndZeroAverage_FallsBackToPurchaseCost()
+    {
+        // صنف عنده رصيد ومتوسطه لسه صفر: لازم يبدأ من تكلفة الشراء، مش من صفر.
+        var item = NewItem(4m);
+
+        item.ApplyPurchaseCost(quantityOnHandBefore: 6m, receivedQuantity: 2m, unitCost: 8m, at: new DateTime(2026, 12, 12));
+
+        // (6 × 4 + 2 × 8) ÷ 8 = 5
+        Assert.Equal(5m, item.AverageCost);
+    }
+
+    [Fact]
+    public void SeedAverageCostFromOpeningStock_SetsAverageToPurchaseCost()
+    {
+        var item = NewItem(5m);
+
+        item.SeedAverageCostFromOpeningStock(openingQuantity: 10m);
+
+        Assert.Equal(5m, item.AverageCost);
+    }
+
+    [Fact]
+    public void SeedAverageCostFromOpeningStock_WithZeroQuantity_KeepsAverageZero()
+    {
+        var item = NewItem(5m);
+
+        item.SeedAverageCostFromOpeningStock(openingQuantity: 0m);
+
+        Assert.Equal(0m, item.AverageCost);
+    }
+
+    [Fact]
+    public void SeedAverageCostFromOpeningStock_KeepsUnitPurchaseCostAsTyped()
+    {
+        var item = NewItem(5m);
+        item.AddUnit(PieceUnitId, conversionFactor: 1m, purchaseCost: 7m, defaultSellingPrice: 100m);
+
+        item.SeedAverageCostFromOpeningStock(openingQuantity: 10m);
+
+        Assert.Equal(5m, item.AverageCost);
+        Assert.Equal(7m, item.Units.Single().PurchaseCost);
+    }
+
+    [Fact]
+    public void ApplyPurchaseCost_UnitCostFollowsLastPurchasePrice_NotAverage()
+    {
+        // سطر فاتورة شراء جديد لازم يبدأ بآخر سعر شراء (5.5)، مش بالمتوسط (5.25).
+        var item = NewItem(5m);
+        item.AddUnit(PieceUnitId, conversionFactor: 1m, purchaseCost: 5m, defaultSellingPrice: 100m);
+        item.SeedAverageCostFromOpeningStock(openingQuantity: 10m);
+
+        item.ApplyPurchaseCost(quantityOnHandBefore: 10m, receivedQuantity: 10m, unitCost: 5.5m, at: new DateTime(2026, 12, 12));
+
+        Assert.Equal(5.25m, item.AverageCost);
+        Assert.Equal(5.5m, item.LastPurchaseCost);
+        Assert.Equal(5.5m, item.Units.Single().PurchaseCost);
+    }
+
+    [Fact]
+    public void ReversePurchaseCost_WithSeededAverage_KeepsWeightedBalance()
+    {
+        var item = NewItem(5m);
+        item.SeedAverageCostFromOpeningStock(openingQuantity: 10m);
+        item.ApplyPurchaseCost(quantityOnHandBefore: 10m, receivedQuantity: 10m, unitCost: 5.5m, at: new DateTime(2026, 12, 12));
+
+        item.ReversePurchaseCost(quantityOnHandBefore: 20m, returnedQuantity: 10m, unitCost: 5.5m);
+
+        // (20 × 5.25 − 10 × 5.5) ÷ 10 = 5
+        Assert.Equal(5m, item.AverageCost);
+    }
 }
