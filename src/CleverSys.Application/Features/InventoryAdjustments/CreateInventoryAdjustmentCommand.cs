@@ -67,6 +67,7 @@ public sealed class CreateInventoryAdjustmentCommandHandler(
     INumberGenerator numberGenerator,
     ICurrentUser currentUser,
     IPostingService postingService,
+    IFifoCostService fifoCost,
     IAccountDefaultsService accountDefaults)
     : IRequestHandler<CreateInventoryAdjustmentCommand, Result<InventoryAdjustmentDto>>
 {
@@ -170,6 +171,37 @@ public sealed class CreateInventoryAdjustmentCommandHandler(
                 if (delta > 0m)
                 {
                     item.ApplyStockAdditionCost(quantityOnHandBefore, quantity, unitCost);
+
+                    // الكمية الداخلة بتفتح طبقة تكلفة بسعرها هي.
+                    fifoCost.AddLayer(
+                        item.Id,
+                        request.WarehouseId,
+                        quantity,
+                        unitCost,
+                        request.AdjustmentDate,
+                        request.AdjustmentType.ToString(),
+                        adjustment.Id,
+                        number);
+                }
+                else
+                {
+                    // الكمية الخارجة بتتخصم من أقدم الطبقات، والقيمة المحاسبية
+                    // بتفضل زي ما هي على سطر التسوية.
+                    var consumed = await fifoCost.ConsumeAsync(
+                        item.Id,
+                        request.WarehouseId,
+                        quantity,
+                        unitCost,
+                        request.AdjustmentType.ToString(),
+                        request.AdjustmentDate,
+                        adjustment.Id,
+                        null,
+                        ct);
+
+                    if (!consumed.IsSuccess)
+                    {
+                        return Result<InventoryAdjustmentDto>.Failure(consumed.Error!);
+                    }
                 }
             }
 
@@ -247,3 +279,4 @@ public sealed class CreateInventoryAdjustmentCommandHandler(
         return Result<InventoryAdjustmentDto>.Success(dto);
     }
 }
+
