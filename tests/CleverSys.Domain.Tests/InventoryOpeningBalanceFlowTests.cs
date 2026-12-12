@@ -33,7 +33,7 @@ public sealed class InventoryOpeningBalanceFlowTests
         Assert.Equal(0m, stock.AvailableQuantity);
 
         item.AdjustStock(WarehouseId, 12m, StockMovementType.Opening, reference: "ADJ-0001");
-        item.ApplyStockAdditionCost(quantityOnHandBefore: 0m, quantity: 12m, unitCost: 7.25m);
+        item.ApplyStockAdditionCost(quantityOnHandBefore: 0m, addedQuantity: 12m, unitCost: 7.25m);
 
         Assert.Equal(12m, item.Stocks.Single().Quantity);
         Assert.Equal(7.25m, item.AverageCost);
@@ -48,3 +48,4 @@ public sealed class InventoryOpeningBalanceFlowTests
         Assert.Throws<InvalidOperationException>(() => item.AddStock(WarehouseId));
     }
 }
+
