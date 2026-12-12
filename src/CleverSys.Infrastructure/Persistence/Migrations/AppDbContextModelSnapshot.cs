@@ -978,6 +978,9 @@ namespace CleverSys.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("ModifiedBy")
                         .HasColumnType("nvarchar(max)");
+                    b.Property<Guid?>("OpeningBalanceAccountId")
+                        .HasColumnType("uniqueidentifier");
+
 
                     b.Property<Guid?>("OutputTaxAccountId")
                         .HasColumnType("uniqueidentifier");
@@ -1008,6 +1011,7 @@ namespace CleverSys.Infrastructure.Persistence.Migrations
                     b.HasIndex("ExpenseAccountId");
 
                     b.HasIndex("InventoryAccountId");
+                    b.HasIndex("OpeningBalanceAccountId");
 
                     b.HasIndex("OutputTaxAccountId");
 
@@ -3887,6 +3891,10 @@ namespace CleverSys.Infrastructure.Persistence.Migrations
                     b.HasOne("CleverSys.Domain.Entities.Account", "InventoryAccount")
                         .WithMany()
                         .HasForeignKey("InventoryAccountId");
+                    b.HasOne("CleverSys.Domain.Entities.Account", "OpeningBalanceAccount")
+                        .WithMany()
+                        .HasForeignKey("OpeningBalanceAccountId");
+
 
                     b.HasOne("CleverSys.Domain.Entities.Account", "OutputTaxAccount")
                         .WithMany()
@@ -4706,4 +4714,5 @@ namespace CleverSys.Infrastructure.Persistence.Migrations
         }
     }
 }
+
 
