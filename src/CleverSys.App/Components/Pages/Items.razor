@@ -124,7 +124,9 @@
                                 <span class="octi octi-barcode"></span>
                             </button>
                         </div>
-                        @* تكلفة الصنف وهامشه — بتتحدّث أوتوماتيك من فواتير الشراء *@
+                        @* تكلفة الصنف وهامشه — للأدمن/المالك بس، وبتتحدّث من فواتير الشراء *@
+                        @if (CanViewCost())
+                        {
                         <div class="cost-strip">
                             <div class="cost-cell">
                                 <span class="cost-label">متوسط التكلفة</span>
@@ -135,6 +137,7 @@
                                 <span class="cost-value @(HasAverageCost(item) ? "" : "muted")">@MarginText(item)</span>
                             </div>
                         </div>
+                        }
                     </div>
                 }
             </div>
@@ -282,6 +285,8 @@
 
     // تكلفة الصنف بتتحسب من فواتير الشراء، فلو لسه ما اتشراش بنقول «غير محدّثة»
     // بدل ما نعرض صفر أو هامش 100%.
+    private bool CanViewCost() => CurrentUser.HasPermission(SystemPermission.ViewItemCost);
+
     private static bool HasAverageCost(ItemListItemDto item) => item.AverageCost > 0m;
 
     private static string CostText(ItemListItemDto item) =>

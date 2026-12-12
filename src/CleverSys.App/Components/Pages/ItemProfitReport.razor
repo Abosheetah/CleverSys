@@ -1,9 +1,12 @@
 @page "/reports/item-profit"
 @using MediatR
+@using CleverSys.Application.Abstractions
+@using CleverSys.Domain.Enums
 @using CleverSys.Application.Features.Lookups
 @using CleverSys.Application.Features.Reports
 @using CleverSys.Shared
 @inject ISender Mediator
+@inject ICurrentUser CurrentUser
 
 <PageTitle>ربح وهامش الصنف</PageTitle>
 
@@ -16,6 +19,15 @@
         <a class="btn btn-outline" href="reports" style="font-size:13px; padding:8px 14px">التقارير ←</a>
     </div>
 
+    @if (!allowed)
+    {
+        <div class="app-card">
+            <div class="section-title">غير مسموح</div>
+            <p class="page-desc">تكلفة الصنف وهامشه متاحين للأدمن أو المالك فقط.</p>
+        </div>
+    }
+    else
+    {
     <div class="app-card">
         <div class="section-title">التصفية</div>
         <div class="form-row" style="display:flex; gap:10px; align-items:end; flex-wrap:wrap">
@@ -107,6 +119,7 @@
         </div>
         <div class="report-note">التكلفة بمتوسط تكلفة الصنف الحالي — مش تكلفة تاريخ البيع.</div>
     </div>
+    }
 </div>
 
 @code {
@@ -117,9 +130,16 @@
     private ItemProfitReportDto? report;
     private string? errorMsg;
     private bool busy;
+    private bool allowed;
 
     protected override async Task OnInitializedAsync()
     {
+        allowed = CurrentUser.HasPermission(SystemPermission.ViewItemCost);
+        if (!allowed)
+        {
+            return;
+        }
+
         try
         {
             var lookups = await Mediator.Send(new GetLookupsQuery());

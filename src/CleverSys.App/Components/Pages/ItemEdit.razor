@@ -127,7 +127,9 @@
                 </div>
             </div>
 
-            @* تكلفة الصنف الحقيقية — قراءة فقط، بتتحدّث من فواتير الشراء بس *@
+            @* تكلفة الصنف الحقيقية — قراءة فقط، للأدمن/المالك بس، وبتتحدّث من فواتير الشراء *@
+            @if (CanViewCost())
+            {
             <div class="form-grid" style="margin-top:16px">
                 <div class="form-field">
                     <label for="average-cost">متوسط التكلفة (قراءة فقط)</label>
@@ -150,6 +152,7 @@
                 <span>الهامش = (سعر البيع − متوسط التكلفة) ÷ سعر البيع</span>
                 <b>@MarginText()</b>
             </div>
+            }
         </div>
 
         @* —— الجزء 2: وحدات الصنف —— *@
@@ -343,6 +346,8 @@
 
     private string UnitDisplayName(UnitRow row) =>
         _units.FirstOrDefault(u => row.UnitOfMeasureId is { } id && u.Id == id)?.Name ?? row.UnitName;
+
+    private bool CanViewCost() => CurrentUser.HasPermission(SystemPermission.ViewItemCost);
 
     private string AverageCostText() => _averageCost > 0m ? _averageCost.ToString("N2") : "غير محدّثة";
 
