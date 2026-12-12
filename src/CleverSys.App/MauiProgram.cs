@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using CleverSys.App.Services;
 using CleverSys.App.Services.BarcodeScanning;
 using CleverSys.Application;
@@ -69,6 +69,54 @@ public static class MauiProgram
         catch (Exception ex)
         {
             Debug.WriteLine($"[CleverSys] شاشة تهيئة قاعدة البيانات: {ex.Message}");
+
+            // نسجّل السبب في نفس ملف اللوج اللي الواجهة بتستخدمه،
+            // عشان يفضل موجود بعد ما البرنامج يتقفل.
+            Services.Diagnostics.AppLog.Write("db-init", ex);
+
+            // ونعرض للمستخدم سبب الفشل مرة واحدة بدل الشاشة العامة.
+            await ShowDatabaseInitErrorAsync(ex).ConfigureAwait(false);
+        }
+    }
+
+    private static bool _dbInitErrorShown;
+
+    private static async Task ShowDatabaseInitErrorAsync(Exception ex)
+    {
+        if (_dbInitErrorShown)
+        {
+            return;
+        }
+
+        _dbInitErrorShown = true;
+
+        try
+        {
+            // التهيئة بتجري على خيط خلفية وقت الإقلاع، فممكن النافذة
+            // تكون لسه ما اتفتحتش — بنستناها شوية قبل ما نستسلم.
+            var page = Microsoft.Maui.Controls.Application.Current?.Windows.FirstOrDefault()?.Page;
+            for (var attempt = 0; attempt < 20 && page is null; attempt++)
+            {
+                await Task.Delay(500).ConfigureAwait(false);
+                page = Microsoft.Maui.Controls.Application.Current?.Windows.FirstOrDefault()?.Page;
+            }
+
+            if (page is null)
+            {
+                return;
+            }
+
+            var logPath = Path.Combine(Path.GetTempPath(), "cleverapp.err.log");
+            var message = $"التطبيق مش قادر يجهّز قاعدة البيانات.\n\n{ex.Message}\n\nالتفاصيل في: {logPath}";
+
+            await MainThread.InvokeOnMainThreadAsync(() =>
+                page.DisplayAlert("تعذر تهيئة قاعدة البيانات", message, "حسناً")).ConfigureAwait(false);
+        }
+        catch (Exception alertEx)
+        {
+            // فشل عرض الرسالة مش المفروض يعطّل الإقلاع، واللوج موجود في كل الأحوال.
+            Debug.WriteLine($"[CleverSys] تعذر عرض رسالة خطأ التهيئة: {alertEx.Message}");
         }
     }
 }
+
