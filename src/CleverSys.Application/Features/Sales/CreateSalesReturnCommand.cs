@@ -37,6 +37,7 @@ public sealed class CreateSalesReturnCommandHandler(
     INumberGenerator numberGenerator,
     ICurrentUser currentUser,
     IPostingService postingService,
+    IFifoCostService fifoCost,
     IAccountDefaultsService accountDefaults)
     : IRequestHandler<CreateSalesReturnCommand, Result<SalesReturnDto>>
 {
@@ -148,7 +149,22 @@ public sealed class CreateSalesReturnCommandHandler(
                     return Result<SalesReturnDto>.Failure($"الصنف {line.Item.Name} غير متواجد في المخزن المحدد.");
                 }
 
-                totalCost += unit.PurchaseCost * quantity;
+                // التكلفة المرتجعة بترجع للطبقة الأصلية اللي البيع خصم منها،
+                // عشان الرصيد والتكلفة يفضلوا مظبوطين بعد كل مرتجع.
+                var restored = await fifoCost.RestoreAsync(
+                    line.ItemId,
+                    warehouseId.Value,
+                    line.Id,
+                    baseQuantity,
+                    unit.PurchaseCost,
+                    ct);
+
+                if (!restored.IsSuccess)
+                {
+                    return Result<SalesReturnDto>.Failure(restored.Error!);
+                }
+
+                totalCost += restored.Value;
 
                 item.AdjustStock(
                     warehouseId.Value,
