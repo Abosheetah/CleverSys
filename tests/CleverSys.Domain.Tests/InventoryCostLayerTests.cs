@@ -140,6 +140,44 @@ public sealed class InventoryCostLayerTests
     }
 
     [Fact]
+    public void Create_WithLotAndExpiry_KeepsThem()
+    {
+        var layer = InventoryCostLayer.Create(
+            ItemId,
+            WarehouseId,
+            SecondReceipt,
+            4m,
+            6m,
+            "PurchaseReceipt",
+            null,
+            "PUR-1",
+            " L-77 ",
+            new DateOnly(2026, 11, 1),
+            new DateOnly(2027, 3, 1));
+
+        Assert.Equal("L-77", layer.LotNumber);
+        Assert.Equal(new DateOnly(2026, 11, 1), layer.ProductionDate);
+        Assert.Equal(new DateOnly(2027, 3, 1), layer.ExpiryDate);
+    }
+
+    [Fact]
+    public void Create_WithExpiryBeforeProduction_Throws()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => InventoryCostLayer.Create(
+            ItemId,
+            WarehouseId,
+            SecondReceipt,
+            4m,
+            6m,
+            "PurchaseReceipt",
+            null,
+            null,
+            "L-1",
+            new DateOnly(2027, 1, 1),
+            new DateOnly(2026, 12, 1)));
+    }
+
+    [Fact]
     public void Consumption_RemembersTheSalesLine_SoReturnsFindTheLayer()
     {
         var layer = NewLayer(10m, 5.50m, FirstReceipt);
