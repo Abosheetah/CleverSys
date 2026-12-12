@@ -17,7 +17,10 @@ public interface IFifoCostService
         DateTime receivedAt,
         string sourceType,
         Guid? sourceId = null,
-        string? reference = null);
+        string? reference = null,
+        string? lotNumber = null,
+        DateOnly? productionDate = null,
+        DateOnly? expiryDate = null);
 
     /// <summary>
     /// يستهلك كمية من أقدم الطبقات ويرجّع إجمالي تكلفتها.
