@@ -43,9 +43,13 @@ public sealed class ItemCostPersistenceIntegrationTests(TestFixture fixture)
         var units = scope.ServiceProvider.GetRequiredService<IRepository<UnitOfMeasure>>();
         var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
 
+        var piece = await units.Query().FirstAsync(u => u.Name == "قطعة");
         var carton = await units.Query().FirstAsync(u => u.Name == "كرتونة");
 
         var item = Item.Create($"ITM-COST-{Guid.NewGuid():N}", "صنف تكلفة 2", 0m, 100m);
+
+        // أول وحدة للصنف لازم تكون الأساسية بمعامل تحويل = 1، والكرتونة بعدها بمعامل 12.
+        item.AddUnit(piece.Id, conversionFactor: 1m, purchaseCost: 0m, defaultSellingPrice: 100m);
         item.AddUnit(carton.Id, conversionFactor: 12m, purchaseCost: 0m, defaultSellingPrice: 1200m);
         items.Add(item);
         await unitOfWork.SaveChangesAsync();
@@ -59,3 +63,4 @@ public sealed class ItemCostPersistenceIntegrationTests(TestFixture fixture)
         Assert.Equal(120m, cartonUnit.PurchaseCost);
     }
 }
+
