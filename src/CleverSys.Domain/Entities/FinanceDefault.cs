@@ -117,7 +117,8 @@ public class FinanceDefault : AuditableEntity
         Guid? expenseAccountId,
         Guid? writeOffAccountId,
         Guid? outputTaxAccountId,
-        Guid? salesReturnsAccountId)
+        Guid? salesReturnsAccountId,
+        Guid? openingBalanceAccountId = null)
     {
         CashAccountId = cashAccountId;
         BankAccountId = bankAccountId;
@@ -130,6 +131,7 @@ public class FinanceDefault : AuditableEntity
         WriteOffAccountId = writeOffAccountId;
         OutputTaxAccountId = outputTaxAccountId;
         SalesReturnsAccountId = salesReturnsAccountId;
+        OpeningBalanceAccountId = openingBalanceAccountId;
         Touch();
 
         return this;
