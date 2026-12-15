@@ -1,6 +1,8 @@
 name: tests
 
 on:
+  push:
+    branches: [ feature/item-cost-average ]
   workflow_dispatch:
 
 jobs:
