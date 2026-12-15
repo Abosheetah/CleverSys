@@ -11,7 +11,7 @@ namespace CleverSys.ComponentTests.Pages;
 public class AccountsChartTests
 {
     [Fact]
-    public void AccountsChart_Loading_ShowsLoadingCard()
+    public async Task AccountsChart_Loading_ShowsLoadingCard()
     {
         var gate = new TaskCompletionSource<Result<List<AccountListItemDto>>>(TaskCreationOptions.RunContinuationsAsynchronously);
         var (ctx, sender, _) = ComponentTestFactory.Create(
@@ -22,7 +22,12 @@ public class AccountsChartTests
         Assert.Contains("جارِ التحميل…", cut.Find(".empty-card").TextContent);
 
         gate.SetResult(Result<List<AccountListItemDto>>.Success(new List<AccountListItemDto>()));
-        cut.WaitForAssertion(() => Assert.NotNull(cut.Find(".chart-tree")));
+        for (var pass = 0; pass < 3; pass++)
+        {
+            await cut.InvokeAsync(() => Task.CompletedTask);
+        }
+
+        Assert.NotNull(cut.Find(".chart-tree"));
     }
 
     [Fact]
