@@ -80,7 +80,7 @@ public class LoginTests
     }
 
     [Fact]
-    public void Login_BusyWhileSubmitting_ShowsPendingTextAndDisablesButton()
+    public async Task Login_BusyWhileSubmitting_ShowsPendingTextAndDisablesButton()
     {
         var delayGate = new TaskCompletionSource<Result<SessionDto>>(TaskCreationOptions.RunContinuationsAsynchronously);
         var (ctx, sender, _) = ComponentTestFactory.Create(
@@ -90,12 +90,23 @@ public class LoginTests
 
         cut.Find(".field input").Input("admin");
         cut.Find("input[type=password]").Input("123");
-        cut.Find("button.btn").Click();
-        cut.WaitForAssertion(() => Assert.Contains("جارٍ الدخول…", cut.Find("button.btn").TextContent));
+
+        // الضغط بيرجّع بعد أول await في الهاندلر (busy=true اتحدد قبلها)، والرسم بيتحجز في طابور الـ dispatcher.
+        // بنفرّغ الطابور بنفسه بدل ما نستنى بالوقت — الفحص مش معتمد على توقيت الجهاز.
+        var click = cut.Find("button.btn").ClickAsync();
+        await cut.InvokeAsync(() => Task.CompletedTask);
+
+        Assert.Contains("جارٍ الدخول…", cut.Find("button.btn").TextContent);
         Assert.NotNull(cut.Find("button.btn").GetAttribute("disabled"));
 
         delayGate.SetResult(Result<SessionDto>.Success(new SessionDto(Guid.NewGuid(), "admin", "Admin", UserRole.Admin, (long)SystemPermission.All)));
-        cut.WaitForAssertion(() => Assert.Null(cut.Find("button.btn").GetAttribute("disabled")));
+
+        // بنستنى انتهاء الهاندلر نفسه (مش polling بمهلة زمنية)، مع حاجز يمنع تعليق الاختبار لو البيئة ما شغّلتش الاستكمال.
+        var finished = await Task.WhenAny(click, Task.Delay(TimeSpan.FromSeconds(30)));
+        Assert.True(ReferenceEquals(finished, click), "الهاندلر ما خلصش خلال 30 ثانية — استكمال الـ dispatcher مش بيشتغل في البيئة دي.");
+
+        await cut.InvokeAsync(() => Task.CompletedTask);
+        Assert.Null(cut.Find("button.btn").GetAttribute("disabled"));
     }
 
     [Fact]
@@ -109,3 +120,4 @@ public class LoginTests
         sender.Verify(m => m.Send(It.IsAny<LoginCommand>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 }
+
