@@ -52,11 +52,21 @@ public class EscPosReceiptEncoderTests
     }
 
     [Fact]
-    public void Encode_ReplacesCharactersOutsideTheCodePage()
+    public void Encode_ReplacesCharactersOutsideTheCodePageWithQuestionMark()
     {
-        var bytes = _encoder.Encode("😀");
+        // حرف CJK مش موجود في CP1256 → بديل '?' واحد
+        var bytes = _encoder.Encode("漢");
 
         Assert.Equal(new byte[] { 0x3F }, bytes.Skip(5).ToArray());
+    }
+
+    [Fact]
+    public void Encode_EmitsOneReplacementPerUtf16CodeUnit()
+    {
+        // الإيموجي زوج بديل (2 code units) → بديلين
+        var bytes = _encoder.Encode("😀");
+
+        Assert.Equal(new byte[] { 0x3F, 0x3F }, bytes.Skip(5).ToArray());
     }
 
     [Fact]
