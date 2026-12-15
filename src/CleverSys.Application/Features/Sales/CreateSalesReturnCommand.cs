@@ -157,6 +157,8 @@ public sealed class CreateSalesReturnCommandHandler(
                     line.Id,
                     baseQuantity,
                     unit.PurchaseCost,
+                    "SalesReturn",
+                    salesReturn.ReturnDate,
                     ct);
 
                 if (!restored.IsSuccess)
