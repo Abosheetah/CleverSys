@@ -11,7 +11,7 @@ namespace CleverSys.ComponentTests.Pages;
 public class ReportsTests
 {
     [Fact]
-    public void Reports_Loading_ShowsLoadingCard()
+    public async Task Reports_Loading_ShowsLoadingCard()
     {
         var gate = new TaskCompletionSource<Result<DashboardDto>>(TaskCreationOptions.RunContinuationsAsynchronously);
         var (ctx, sender, _) = ComponentTestFactory.Create(
@@ -22,7 +22,12 @@ public class ReportsTests
         Assert.Contains("جارِ التحميل…", cut.Find(".empty-card").TextContent);
 
         gate.SetResult(Result<DashboardDto>.Success(TestData.Dashboard()));
-        cut.WaitForAssertion(() => Assert.NotNull(cut.Find(".kpi-strip")));
+        for (var pass = 0; pass < 3; pass++)
+        {
+            await cut.InvokeAsync(() => Task.CompletedTask);
+        }
+
+        Assert.NotNull(cut.Find(".kpi-strip"));
     }
 
     [Fact]
