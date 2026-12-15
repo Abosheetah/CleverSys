@@ -2,7 +2,7 @@ name: tests
 
 on:
   push:
-    branches: [ feature/item-cost-average ]
+    branches: [ feature/item-cost-average, feature/thermal-print-transport ]
   workflow_dispatch:
 
 jobs:
@@ -100,3 +100,4 @@ jobs:
 
       - name: Component tests
         run: dotnet test tests/CleverSys.ComponentTests/CleverSys.ComponentTests.csproj
+
