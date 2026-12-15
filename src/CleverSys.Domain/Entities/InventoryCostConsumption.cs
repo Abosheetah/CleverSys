@@ -77,5 +77,32 @@ public class InventoryCostConsumption : Entity
         return new InventoryCostConsumption(layerId, itemId, warehouseId, quantity, unitCost, sourceType.Trim(), sourceId, sourceLineId, consumedAt);
     }
 
+    /// <summary>
+    /// حركة إرجاع عكسية (مرتجع بيع): بترجّع كمية لطبقة التكلفة اللي البيع خصم منها.
+    /// الكمية بتتخزن بالسالب عشان صافي السطر = الاستهلاك ناقص المرتجعات،
+    /// وده اللي بيخلي المرتجع الجزئي المتكرر يعرف يرجّع المتبقي بس.
+    /// </summary>
+    public static InventoryCostConsumption CreateReversal(
+        Guid layerId,
+        Guid itemId,
+        Guid warehouseId,
+        decimal quantity,
+        decimal unitCost,
+        string sourceType,
+        DateTime occurredAt,
+        Guid? sourceId = null,
+        Guid? sourceLineId = null)
+    {
+        if (quantity <= 0m)
+        {
+            throw new ArgumentOutOfRangeException(nameof(quantity), "كمية الإرجاع يجب أن تكون أكبر من صفر.");
+        }
+
+        ArgumentException.ThrowIfNullOrWhiteSpace(sourceType);
+
+        return new InventoryCostConsumption(
+            layerId, itemId, warehouseId, -quantity, unitCost, sourceType.Trim(), sourceId, sourceLineId, occurredAt);
+    }
+
     public void MarkRestored() => IsRestored = true;
 }
