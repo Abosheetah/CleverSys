@@ -47,7 +47,40 @@ public sealed class TestFixture : IAsyncLifetime
     private static string MasterConn =>
         $"Server={ServerName};Database=master;Trusted_Connection=True;TrustServerCertificate=True;Connect Timeout=15";
 
-    private const string DbName = "CleverSys_IntegrationTests";
+    private const string DefaultDbName = "CleverSys_IntegrationTests";
+    private const string CiDbNamePrefix = "CleverSys_IntegrationTests_CI_";
+
+    // في وضع CI لازم اسم قاعدة فريد بالبادئة دي — عشان الاختبارات ما تمسحش قاعدة مطوّر.
+    private static readonly bool IsCiMode =
+        !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("CLEVERSYS_TEST_SQL_SERVER"));
+
+    private static readonly string DbName = ResolveDbName();
+
+    private static string ResolveDbName()
+    {
+        var configured = Environment.GetEnvironmentVariable("CLEVERSYS_TEST_DB_NAME");
+        if (!IsCiMode)
+        {
+            return DefaultDbName;
+        }
+
+        var name = (configured ?? string.Empty).Trim();
+        if (!name.StartsWith(CiDbNamePrefix, StringComparison.Ordinal) || name.Length <= CiDbNamePrefix.Length)
+        {
+            throw new InvalidOperationException(
+                $"اسم قاعدة الاختبار في CI لازم يبدأ بـ {CiDbNamePrefix} — الاختبارات بتنشئ القاعدة وتمسحها.");
+        }
+
+        foreach (var ch in name)
+        {
+            if (!char.IsLetterOrDigit(ch) && ch != '_')
+            {
+                throw new InvalidOperationException("اسم قاعدة الاختبار لازم يكون حروف وأرقام وشرطة سفلية بس.");
+            }
+        }
+
+        return name;
+    }
 
     public ServiceProvider Services { get; private set; } = null!;
     public string ConnectionString { get; private set; } = null!;
