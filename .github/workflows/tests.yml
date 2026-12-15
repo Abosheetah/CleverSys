@@ -65,9 +65,9 @@ jobs:
           if ($startCode -ne 0) { Write-Host "start exit code: $startCode" }
 
           Write-Host "== state =="
-          $info = sqllocaldb info MSSQLLocalDB
-          $info | Write-Host
-          if ($info -notmatch 'Running') { throw "MSSQLLocalDB مش شغال: $info" }
+          $infoText = (sqllocaldb info MSSQLLocalDB | Out-String)
+          Write-Host $infoText
+          if ($infoText -notmatch 'State:\s+Running') { throw "MSSQLLocalDB مش شغال" }
 
       - name: Integration tests
         run: dotnet test tests/CleverSys.IntegrationTests/CleverSys.IntegrationTests.csproj --logger "console;verbosity=normal"
