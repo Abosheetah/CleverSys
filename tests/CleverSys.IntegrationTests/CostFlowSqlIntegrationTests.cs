@@ -163,7 +163,8 @@ public sealed class CostFlowSqlIntegrationTests(TestFixture fixture)
 
         var handler = new GetItemProfitReportQueryHandler(
             new Repository<SalesInvoiceItem>(context),
-            new Repository<InventoryCostConsumption>(context));
+            new Repository<InventoryCostConsumption>(context),
+            new Repository<SalesReturnItem>(context));
 
         var result = await handler.Handle(
             new GetItemProfitReportQuery(new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 31)),
