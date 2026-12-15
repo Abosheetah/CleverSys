@@ -23,7 +23,9 @@ public sealed record ItemProfitRowDto(
 
 /// <summary>
 /// ربح الأصناف خلال فترة — الإيراد والتكلفة والربح والهامش لكل صنف.
-/// التكلفة بتتحسب بمتوسط تكلفة الصنف الحالي، والكميات بالوحدة الأساسية.
+/// التكلفة بتتحسب من حركات التكلفة المسجلة وقت البيع نفسه (FIFO/FEFO)،
+/// مش من متوسط تكلفة الصنف الحالي، عشان تقرير شهر قديم ما يتغيرش لما يشتري بسعر جديد.
+/// السطور اللي مالهاش حركة تكلفة (فواتير قبل ميزة التكلفة) بتاخد متوسط الصنف كاحتياطي.
 /// </summary>
 public sealed record ItemProfitReportDto(
     DateTime GeneratedOn,
@@ -39,7 +41,8 @@ public sealed record GetItemProfitReportQuery(DateOnly From, DateOnly To, Guid? 
     : IRequest<Result<ItemProfitReportDto>>;
 
 public sealed class GetItemProfitReportQueryHandler(
-    IRepository<SalesInvoiceItem> salesItems)
+    IRepository<SalesInvoiceItem> salesItems,
+    IRepository<InventoryCostConsumption> costMovements)
     : IRequestHandler<GetItemProfitReportQuery, Result<ItemProfitReportDto>>
 {
     public async Task<Result<ItemProfitReportDto>> Handle(GetItemProfitReportQuery request, CancellationToken ct)
@@ -61,6 +64,7 @@ public sealed class GetItemProfitReportQueryHandler(
                         && line.Invoice.InvoiceDate < toExclusive)
             .Select(line => new
             {
+                line.Id,
                 line.ItemId,
                 line.Item.Code,
                 line.Item.Name,
@@ -75,13 +79,31 @@ public sealed class GetItemProfitReportQueryHandler(
             .Where(x => request.MainCategoryId == null || x.MainCategoryId == request.MainCategoryId)
             .ToListAsync(ct);
 
+        // تكلفة البند = تكلفة الكميات اللي خرجت من طبقات المخزون وقت البيع.
+        // بناخد حركات البيع الأصلية بس (SalesIssue) — المرتجعات بتتعامل في تقريرها
+        // وقيدها المحاسبي، فالتقرير ده إيراده وتكلفته الاتنين إجمالي البيع.
+        var soldCosts = await costMovements.Query()
+            .AsNoTracking()
+            .Where(c => c.SourceType == "SalesIssue"
+                        && c.SourceLineId != null
+                        && c.ConsumedAt >= from
+                        && c.ConsumedAt < toExclusive)
+            .Select(c => new { c.SourceLineId, Cost = c.Quantity * c.UnitCost })
+            .ToListAsync(ct);
+
+        var costByLine = soldCosts
+            .GroupBy(x => x.SourceLineId!.Value)
+            .ToDictionary(g => g.Key, g => g.Sum(x => x.Cost));
+
         var rows = lines
             .GroupBy(x => new { x.ItemId, x.Code, x.Name, x.UnitName })
             .Select(g =>
             {
                 var quantity = g.Sum(x => x.BaseQuantity);
                 var revenue = g.Sum(x => (x.FinalPrice * x.Quantity) - x.DiscountAmount);
-                var cost = g.Sum(x => x.BaseQuantity * x.AverageCost);
+                var cost = g.Sum(x => costByLine.TryGetValue(x.Id, out var recorded)
+                    ? recorded
+                    : x.BaseQuantity * x.AverageCost);
                 var profit = revenue - cost;
                 var margin = revenue > 0m
                     ? Math.Round(profit / revenue * 100m, 2, MidpointRounding.AwayFromZero)
