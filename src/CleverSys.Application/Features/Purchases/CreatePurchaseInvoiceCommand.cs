@@ -43,6 +43,12 @@ public sealed class CreatePurchaseInvoiceCommandValidator : AbstractValidator<Cr
         {
             item.RuleFor(x => x.Quantity).GreaterThan(0).WithMessage("الكمية يجب أن تكون أكبر من صفر.");
             item.RuleFor(x => x.UnitCost).GreaterThanOrEqualTo(0);
+            item.RuleFor(x => x.DiscountAmount)
+                .GreaterThanOrEqualTo(0)
+                .WithMessage("خصم السطر لا يمكن أن يكون سالبًا.");
+            item.RuleFor(x => x.DiscountAmount)
+                .LessThanOrEqualTo(x => x.Quantity * x.UnitCost)
+                .WithMessage("خصم السطر أكبر من قيمة السطر.");
         });
     }
 }
@@ -132,7 +138,16 @@ public sealed class CreatePurchaseInvoiceCommandHandler(
                 }
 
                 var baseQuantity = line.Quantity * unit.ConversionFactor;
-                var baseUnitCost = line.UnitCost / unit.ConversionFactor;
+
+                // خصم السطر بيقلل تكلفة الشراء الفعلية، فطبقة التكلفة ومتوسط التكلفة
+                // بيتحسبوا من صافي السطر — نفس المبلغ اللي بيتسجل في المخزون بالقيد.
+                var netLineTotal = (line.Quantity * line.UnitCost) - line.DiscountAmount;
+                if (netLineTotal < 0m)
+                {
+                    return Result<PurchaseInvoiceDto>.Failure($"خصم السطر أكبر من قيمة السطر في الصنف «{item.Name}».");
+                }
+
+                var baseUnitCost = netLineTotal / baseQuantity;
 
                 if (costUpdates.TryGetValue(item.Id, out var accumulated))
                 {

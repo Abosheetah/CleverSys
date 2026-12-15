@@ -2,7 +2,7 @@ name: tests
 
 on:
   push:
-    branches: [ feature/item-cost-average ]
+    branches: [ feature/item-cost-average, feature/cost-decisions ]
   workflow_dispatch:
 
 jobs:

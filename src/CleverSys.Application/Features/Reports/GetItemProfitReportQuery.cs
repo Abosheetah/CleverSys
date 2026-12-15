@@ -8,7 +8,8 @@ using Microsoft.EntityFrameworkCore;
 namespace CleverSys.Application.Features.Reports;
 
 /// <summary>
-/// صف في تقرير ربح الأصناف — صنف واحد خلال الفترة.
+/// صف في تقرير ربح الأصناف — صنف واحد خلال الفترة:
+/// إجمالي البيع، المرتجعات في نفس الفترة، والصافي بعد المرتجعات.
 /// </summary>
 public sealed record ItemProfitRowDto(
     Guid ItemId,
@@ -19,12 +20,21 @@ public sealed record ItemProfitRowDto(
     decimal Revenue,
     decimal Cost,
     decimal Profit,
-    decimal MarginPercent);
+    decimal MarginPercent,
+    decimal ReturnsQuantity,
+    decimal ReturnsRevenue,
+    decimal ReturnsCost,
+    decimal NetRevenue,
+    decimal NetCost,
+    decimal NetProfit,
+    decimal NetMarginPercent);
 
 /// <summary>
-/// ربح الأصناف خلال فترة — الإيراد والتكلفة والربح والهامش لكل صنف.
+/// ربح الأصناف خلال فترة — إجمالي البيع والمرتجعات والصافي بعد المرتجعات.
 /// التكلفة بتتحسب من حركات التكلفة المسجلة وقت البيع نفسه (FIFO/FEFO)،
 /// مش من متوسط تكلفة الصنف الحالي، عشان تقرير شهر قديم ما يتغيرش لما يشتري بسعر جديد.
+/// المرتجعات بتتخصم من الإيراد والتكلفة مع بعض في الفترة اللي رجعت فيها،
+/// وبتتعرض في أعمدة لوحدها عشان الإجمالي يفضل ظاهر.
 /// السطور اللي مالهاش حركة تكلفة (فواتير قبل ميزة التكلفة) بتاخد متوسط الصنف كاحتياطي.
 /// </summary>
 public sealed record ItemProfitReportDto(
@@ -35,6 +45,14 @@ public sealed record ItemProfitReportDto(
     decimal TotalCost,
     decimal TotalProfit,
     decimal OverallMarginPercent,
+    decimal TotalReturnsQuantity,
+    decimal TotalReturnsRevenue,
+    decimal TotalReturnsCost,
+    decimal TotalReturnsProfit,
+    decimal TotalNetRevenue,
+    decimal TotalNetCost,
+    decimal TotalNetProfit,
+    decimal OverallNetMarginPercent,
     List<ItemProfitRowDto> Rows);
 
 public sealed record GetItemProfitReportQuery(DateOnly From, DateOnly To, Guid? MainCategoryId = null)
@@ -42,7 +60,8 @@ public sealed record GetItemProfitReportQuery(DateOnly From, DateOnly To, Guid? 
 
 public sealed class GetItemProfitReportQueryHandler(
     IRepository<SalesInvoiceItem> salesItems,
-    IRepository<InventoryCostConsumption> costMovements)
+    IRepository<InventoryCostConsumption> costMovements,
+    IRepository<SalesReturnItem> returnItems)
     : IRequestHandler<GetItemProfitReportQuery, Result<ItemProfitReportDto>>
 {
     public async Task<Result<ItemProfitReportDto>> Handle(GetItemProfitReportQuery request, CancellationToken ct)
@@ -79,53 +98,104 @@ public sealed class GetItemProfitReportQueryHandler(
             .Where(x => request.MainCategoryId == null || x.MainCategoryId == request.MainCategoryId)
             .ToListAsync(ct);
 
-        // تكلفة البند = تكلفة الكميات اللي خرجت من طبقات المخزون وقت البيع.
-        // بناخد حركات البيع الأصلية بس (SalesIssue) — المرتجعات بتتعامل في تقريرها
-        // وقيدها المحاسبي، فالتقرير ده إيراده وتكلفته الاتنين إجمالي البيع.
-        var soldCosts = await costMovements.Query()
+        // حركات التكلفة في الفترة: البيع (SalesIssue) والمرتجع (SalesReturn بكمية سالبة على نفس سطر البيع).
+        var costRows = await costMovements.Query()
             .AsNoTracking()
-            .Where(c => c.SourceType == "SalesIssue"
-                        && c.SourceLineId != null
+            .Where(c => (c.SourceType == "SalesIssue" || c.SourceType == "SalesReturn")
                         && c.ConsumedAt >= from
                         && c.ConsumedAt < toExclusive)
-            .Select(c => new { c.SourceLineId, Cost = c.Quantity * c.UnitCost })
+            .Select(c => new { c.SourceLineId, c.ItemId, c.SourceType, Cost = c.Quantity * c.UnitCost })
             .ToListAsync(ct);
 
-        var costByLine = soldCosts
+        var costByLine = costRows
+            .Where(c => c.SourceType == "SalesIssue" && c.SourceLineId != null)
             .GroupBy(x => x.SourceLineId!.Value)
             .ToDictionary(g => g.Key, g => g.Sum(x => x.Cost));
 
-        var rows = lines
-            .GroupBy(x => new { x.ItemId, x.Code, x.Name, x.UnitName })
-            .Select(g =>
+        // المرتجع مسجل بكمية سالبة، فتكلفته المرتجعة = سالب مجموع التكلفة.
+        var returnsCostByItem = costRows
+            .Where(c => c.SourceType == "SalesReturn")
+            .GroupBy(x => x.ItemId)
+            .ToDictionary(g => g.Key, g => -g.Sum(x => x.Cost));
+
+        // مرتجعات الفترة بسطرها وصنفها — عشان الصنف اللي رجع بس في الفترة يظهر كمان.
+        var returnLines = await returnItems.Query()
+            .AsNoTracking()
+            .Where(x => x.SalesReturn != null
+                        && !x.SalesReturn.IsDeleted
+                        && x.SalesReturn.ReturnDate >= from
+                        && x.SalesReturn.ReturnDate < toExclusive)
+            .Select(x => new
             {
-                var quantity = g.Sum(x => x.BaseQuantity);
-                var revenue = g.Sum(x => (x.FinalPrice * x.Quantity) - x.DiscountAmount);
-                var cost = g.Sum(x => costByLine.TryGetValue(x.Id, out var recorded)
-                    ? recorded
-                    : x.BaseQuantity * x.AverageCost);
-                var profit = revenue - cost;
-                var margin = revenue > 0m
-                    ? Math.Round(profit / revenue * 100m, 2, MidpointRounding.AwayFromZero)
-                    : 0m;
-
-                return new ItemProfitRowDto(
-                    g.Key.ItemId,
-                    g.Key.Code,
-                    g.Key.Name,
-                    g.Key.UnitName,
-                    quantity,
-                    revenue,
-                    cost,
-                    profit,
-                    margin);
+                x.ItemId,
+                x.Item.Code,
+                x.Item.Name,
+                UnitName = x.ItemUnit.UnitOfMeasure.Name,
+                BaseQuantity = x.Quantity * x.ItemUnit.ConversionFactor,
+                x.LineTotal,
+                x.Item.MainCategoryId
             })
-            .OrderByDescending(r => r.Profit)
-            .ToList();
+            .Where(x => request.MainCategoryId == null || x.MainCategoryId == request.MainCategoryId)
+            .ToListAsync(ct);
 
-        var totalRevenue = rows.Sum(r => r.Revenue);
-        var totalCost = rows.Sum(r => r.Cost);
+        var salesByItem = lines.GroupBy(x => x.ItemId).ToDictionary(g => g.Key, g => g.ToList());
+        var returnsByItem = returnLines.GroupBy(x => x.ItemId).ToDictionary(g => g.Key, g => g.ToList());
+
+        var rows = new List<ItemProfitRowDto>();
+        foreach (var itemId in salesByItem.Keys.Union(returnsByItem.Keys))
+        {
+            var sales = salesByItem.TryGetValue(itemId, out var soldLines) ? soldLines : null;
+            var returns = returnsByItem.TryGetValue(itemId, out var returnedLines) ? returnedLines : null;
+
+            var quantity = sales?.Sum(x => x.BaseQuantity) ?? 0m;
+            var revenue = sales?.Sum(x => (x.FinalPrice * x.Quantity) - x.DiscountAmount) ?? 0m;
+            var cost = sales?.Sum(x => costByLine.TryGetValue(x.Id, out var recorded)
+                ? recorded
+                : x.BaseQuantity * x.AverageCost) ?? 0m;
+
+            var returnsQuantity = returns?.Sum(x => x.BaseQuantity) ?? 0m;
+            var returnsRevenue = returns?.Sum(x => x.LineTotal) ?? 0m;
+            var returnsCost = returnsCostByItem.TryGetValue(itemId, out var itemReturnsCost) ? itemReturnsCost : 0m;
+
+            var profit = revenue - cost;
+            var netRevenue = revenue - returnsRevenue;
+            var netCost = cost - returnsCost;
+            var netProfit = netRevenue - netCost;
+
+            var code = sales is { Count: > 0 } ? sales[0].Code : returns![0].Code;
+            var name = sales is { Count: > 0 } ? sales[0].Name : returns![0].Name;
+            var unitName = sales is { Count: > 0 } ? sales[0].UnitName : returns![0].UnitName;
+
+            rows.Add(new ItemProfitRowDto(
+                itemId,
+                code,
+                name,
+                unitName,
+                quantity,
+                revenue,
+                cost,
+                profit,
+                Margin(profit, revenue),
+                returnsQuantity,
+                returnsRevenue,
+                returnsCost,
+                netRevenue,
+                netCost,
+                netProfit,
+                Margin(netProfit, netRevenue)));
+        }
+
+        var ordered = rows.OrderByDescending(r => r.NetProfit).ToList();
+
+        var totalRevenue = ordered.Sum(r => r.Revenue);
+        var totalCost = ordered.Sum(r => r.Cost);
         var totalProfit = totalRevenue - totalCost;
+        var totalReturnsQuantity = ordered.Sum(r => r.ReturnsQuantity);
+        var totalReturnsRevenue = ordered.Sum(r => r.ReturnsRevenue);
+        var totalReturnsCost = ordered.Sum(r => r.ReturnsCost);
+        var totalNetRevenue = ordered.Sum(r => r.NetRevenue);
+        var totalNetCost = ordered.Sum(r => r.NetCost);
+        var totalNetProfit = totalNetRevenue - totalNetCost;
 
         return Result<ItemProfitReportDto>.Success(new ItemProfitReportDto(
             DateTime.Now,
@@ -134,10 +204,20 @@ public sealed class GetItemProfitReportQueryHandler(
             totalRevenue,
             totalCost,
             totalProfit,
-            totalRevenue > 0m
-                ? Math.Round(totalProfit / totalRevenue * 100m, 2, MidpointRounding.AwayFromZero)
-                : 0m,
-            rows));
+            Margin(totalProfit, totalRevenue),
+            totalReturnsQuantity,
+            totalReturnsRevenue,
+            totalReturnsCost,
+            totalReturnsRevenue - totalReturnsCost,
+            totalNetRevenue,
+            totalNetCost,
+            totalNetProfit,
+            Margin(totalNetProfit, totalNetRevenue),
+            ordered));
     }
-}
 
+    private static decimal Margin(decimal profit, decimal revenue)
+        => revenue > 0m
+            ? Math.Round(profit / revenue * 100m, 2, MidpointRounding.AwayFromZero)
+            : 0m;
+}
