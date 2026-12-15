@@ -13,8 +13,39 @@ namespace CleverSys.IntegrationTests;
 
 public sealed class TestFixture : IAsyncLifetime
 {
-    private const string MasterConn =
-        "Server=localhost\\SQLEXPRESS;Database=master;Trusted_Connection=True;TrustServerCertificate=True;Connect Timeout=15";
+    // سيرفر الاختبار: افتراضياً SQL Express المحلي على جهاز المطوّر، وبيتغيّر في CI
+    // عن طريق متغير البيئة CLEVERSYS_TEST_SQL_SERVER (مثلاً (localdb)\MSSQLLocalDB).
+    private static readonly string ServerName = ResolveServerName();
+
+    private static string ResolveServerName()
+    {
+        var configured = Environment.GetEnvironmentVariable("CLEVERSYS_TEST_SQL_SERVER");
+        if (string.IsNullOrWhiteSpace(configured))
+        {
+            return @"localhost\SQLEXPRESS";
+        }
+
+        // حماية: الاختبارات بتنشئ وتمسح قاعدة ثابتة الاسم، فممنوع تتوجه لسيرفر بعيد.
+        // مسموح بس LocalDB أو سيرفر محلي على نفس الجهاز.
+        var normalized = configured.Trim();
+        var isLocal =
+            normalized.Contains("(localdb)", StringComparison.OrdinalIgnoreCase)
+            || normalized.StartsWith("localhost", StringComparison.OrdinalIgnoreCase)
+            || normalized.StartsWith(@".\", StringComparison.OrdinalIgnoreCase)
+            || normalized.StartsWith("(local)", StringComparison.OrdinalIgnoreCase)
+            || normalized.Equals(".", StringComparison.OrdinalIgnoreCase);
+
+        if (!isLocal)
+        {
+            throw new InvalidOperationException(
+                "CLEVERSYS_TEST_SQL_SERVER لازم يكون LocalDB أو سيرفر محلي — الاختبارات بتنشئ وتمسح قاعدة بيانات.");
+        }
+
+        return normalized;
+    }
+
+    private static string MasterConn =>
+        $"Server={ServerName};Database=master;Trusted_Connection=True;TrustServerCertificate=True;Connect Timeout=15";
 
     private const string DbName = "CleverSys_IntegrationTests";
 
@@ -39,7 +70,7 @@ END;",
         }
 
         ConnectionString =
-            $"Server=localhost\\SQLEXPRESS;Database={DbName};Trusted_Connection=True;TrustServerCertificate=True;Connect Timeout=30";
+            $"Server={ServerName};Database={DbName};Trusted_Connection=True;TrustServerCertificate=True;Connect Timeout=30";
 
         var services = new ServiceCollection();
         services.AddLogging();
