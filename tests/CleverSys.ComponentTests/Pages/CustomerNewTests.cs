@@ -97,7 +97,7 @@ public class CustomerNewTests
     }
 
     [Fact]
-    public void CustomerNew_SaveWhileBusy_ShowsSavingState()
+    public async Task CustomerNew_SaveWhileBusy_ShowsSavingState()
     {
         var gate = new TaskCompletionSource<Result<CustomerDto>>(TaskCreationOptions.RunContinuationsAsynchronously);
         var (ctx, sender, _) = ComponentTestFactory.Create(
@@ -113,10 +113,20 @@ public class CustomerNewTests
         cut.Find("input[placeholder=\"مثال: أحمد\"]").TriggerEvent("oninput", new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = "أحمد" });
         cut.Find(".form-actions button").Click();
 
-        cut.WaitForAssertion(() => Assert.Equal("جارٍ الحفظ…", cut.Find(".form-actions button").TextContent));
+        for (var pass = 0; pass < 3; pass++)
+        {
+            await cut.InvokeAsync(() => Task.CompletedTask);
+        }
+
+        Assert.Equal("جارٍ الحفظ…", cut.Find(".form-actions button").TextContent);
         Assert.NotNull(cut.Find(".form-actions button").GetAttribute("disabled"));
 
         gate.SetResult(Result<CustomerDto>.Success(TestData.CustomerDto()));
-        cut.WaitForAssertion(() => Assert.Null(cut.Find(".form-actions button").GetAttribute("disabled")));
+        for (var pass = 0; pass < 3; pass++)
+        {
+            await cut.InvokeAsync(() => Task.CompletedTask);
+        }
+
+        Assert.Null(cut.Find(".form-actions button").GetAttribute("disabled"));
     }
 }
