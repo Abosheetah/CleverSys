@@ -1,8 +1,6 @@
 name: tests
 
 on:
-  push:
-    branches: [ feature/item-cost-average ]
   workflow_dispatch:
 
 jobs:
@@ -30,9 +28,10 @@ jobs:
     runs-on: windows-latest
 
     env:
-      # الاختبارات بتنشئ قاعدة CleverSys_IntegrationTests وتمسحها في كل تشغيل.
-      # LocalDB نسخة معزولة على نفس الرَنَّر، مفيش أي اتصال بأي قاعدة حقيقية.
+      # قاعدة فريدة لكل تشغيل على LocalDB الخاص بالرَنَّر.
+      # مفيش أي اتصال بأي قاعدة حقيقية، والاسم متولّد من رقم التشغيل.
       CLEVERSYS_TEST_SQL_SERVER: '(localdb)\MSSQLLocalDB'
+      CLEVERSYS_TEST_DB_NAME: 'CleverSys_IntegrationTests_CI_${{ github.run_id }}'
 
     steps:
       - name: Checkout
@@ -46,15 +45,27 @@ jobs:
       - name: Prepare LocalDB
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
+
+          Write-Host "== sqllocaldb version =="
           sqllocaldb info
+          if ($LASTEXITCODE -ne 0) { throw "sqllocaldb غير موجود على الرَنَّر" }
+
           if (-not (sqllocaldb info MSSQLLocalDB 2>$null)) {
-            sqllocaldb create MSSQLLocalDB
+            Write-Host "== creating MSSQLLocalDB =="
+            sqllocaldb create MSSQLLocalDB -s
+            if ($LASTEXITCODE -ne 0) { throw "فشل إنشاء MSSQLLocalDB" }
           }
+
+          Write-Host "== starting MSSQLLocalDB =="
           sqllocaldb start MSSQLLocalDB
-          if ($LASTEXITCODE -ne 0) {
-            Write-Host "start returned $LASTEXITCODE (already running?)"
-          }
-          sqllocaldb info MSSQLLocalDB
+          $startCode = $LASTEXITCODE
+          if ($startCode -ne 0) { Write-Host "start exit code: $startCode" }
+
+          Write-Host "== state =="
+          $info = sqllocaldb info MSSQLLocalDB
+          $info | Write-Host
+          if ($info -notmatch 'Running') { throw "MSSQLLocalDB مش شغال: $info" }
 
       - name: Integration tests
-        run: dotnet test tests/CleverSys.IntegrationTests/CleverSys.IntegrationTests.csproj
+        run: dotnet test tests/CleverSys.IntegrationTests/CleverSys.IntegrationTests.csproj --logger "console;verbosity=normal"
