@@ -64,6 +64,7 @@ public sealed class CreatePurchaseReturnCommandHandler(
     INumberGenerator numberGenerator,
     ICurrentUser currentUser,
     IPostingService postingService,
+    IFifoCostService fifoCost,
     IAccountDefaultsService accountDefaults)
     : IRequestHandler<CreatePurchaseReturnCommand, Result<PurchaseReturnDto>>
 {
@@ -174,7 +175,27 @@ public sealed class CreatePurchaseReturnCommandHandler(
 
                 var baseQuantity = quantity * unit.ConversionFactor;
 
-                // عكس الكمية المرتجعة على متوسط التكلفة قبل خصمها من الرصيد.
+                // مرتجع الشراء لازم يخرج من طبقات الفاتورة نفسها، وإلا الكمية بترجع للمورد
+                // والطبقة القديمة بتفضل بكاملها، فالبيع بعدها بياخد تكلفة قديمة وربح غلط.
+                var consumed = await fifoCost.ConsumeFromPurchaseAsync(
+                    item.Id,
+                    warehouseId.Value,
+                    invoice.Id,
+                    baseQuantity,
+                    unit.PurchaseCost,
+                    "PurchaseReturn",
+                    purchaseReturn.ReturnDate,
+                    purchaseReturn.Id,
+                    line.Id,
+                    ct);
+
+                if (!consumed.IsSuccess)
+                {
+                    return Result<PurchaseReturnDto>.Failure(consumed.Error!);
+                }
+
+                // متوسط التكلفة بيتعكس بسعر الفاتورة نفسه (اللي المورد بيداين عليه)،
+                // مش بتكلفة الطبقة: القيمة المحاسبية والكميات الفيزيائية بعدّين منفصلين.
                 item.ReversePurchaseCost(stock.Quantity, baseQuantity, unit.PurchaseCost);
 
                 item.AdjustStock(
