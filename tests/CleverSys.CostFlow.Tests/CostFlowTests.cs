@@ -235,7 +235,8 @@ public sealed class CostFlowTests
 
         var handler = new GetItemProfitReportQueryHandler(
             new Repository<SalesInvoiceItem>(context),
-            new Repository<InventoryCostConsumption>(context));
+            new Repository<InventoryCostConsumption>(context),
+            new Repository<SalesReturnItem>(context));
 
         var result = await handler.Handle(
             new GetItemProfitReportQuery(new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 31)),
@@ -246,6 +247,81 @@ public sealed class CostFlowTests
         Assert.Equal(200m, row.Revenue);
         Assert.Equal(20m, row.Cost);
         Assert.Equal(180m, row.Profit);
+    }
+
+    [Fact]
+    public async Task ProfitReport_ShowsReturnsSeparately_AndSubtractsThemFromProfit()
+    {
+        using var context = NewContext();
+        var fifo = new FifoCostService(context);
+
+        var piece = UnitOfMeasure.Create("قطعة", "ق", isBaseUnit: true);
+        context.UnitOfMeasures.Add(piece);
+
+        var item = Item.Create("ITM-RET-PROFIT", "صنف مرتجع", 10m, 100m);
+        var itemUnit = item.AddUnit(piece.Id, 1m, 10m, 100m);
+        context.Items.Add(item);
+        await context.SaveChangesAsync();
+
+        var invoice = SalesInvoice.Create(
+            "SI-RET-1", new DateTime(2026, 12, 2, 10, 0, 0), null, WarehouseId, PaymentType.Cash);
+        invoice.AddItem(item.Id, itemUnit.Id, 10m, 100m, 100m);
+        invoice.MarkPosted();
+        context.SalesInvoices.Add(invoice);
+        await context.SaveChangesAsync();
+
+        var salesLine = invoice.Items.Single();
+
+        fifo.AddLayer(item.Id, WarehouseId, 10m, 6m, new DateTime(2026, 12, 1), "PurchaseReceipt", Guid.NewGuid());
+        await context.SaveChangesAsync();
+
+        var soldCost = await fifo.ConsumeAsync(
+            item.Id, WarehouseId, 10m, 6m, "SalesIssue", invoice.InvoiceDate, invoice.Id, salesLine.Id);
+        Assert.Equal(60m, soldCost.Value);
+        await context.SaveChangesAsync();
+
+        // مرتجع ٢ وحدات في نفس الفترة بسعر البيع نفسه.
+        var salesReturn = SalesReturn.Create(
+            "SR-RET-1", invoice.Id, WarehouseId, null, PaymentType.Cash, null, new DateTime(2026, 12, 5));
+        salesReturn.AddItem(salesLine.Id, item.Id, itemUnit.Id, 2m, 100m);
+        context.SalesReturns.Add(salesReturn);
+        await context.SaveChangesAsync();
+
+        var restored = await fifo.RestoreAsync(
+            item.Id, WarehouseId, salesLine.Id, 2m, 6m, "SalesReturn", salesReturn.ReturnDate);
+        Assert.Equal(12m, restored.Value);
+        await context.SaveChangesAsync();
+
+        var handler = new GetItemProfitReportQueryHandler(
+            new Repository<SalesInvoiceItem>(context),
+            new Repository<InventoryCostConsumption>(context),
+            new Repository<SalesReturnItem>(context));
+
+        var result = await handler.Handle(
+            new GetItemProfitReportQuery(new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 31)),
+            CancellationToken.None);
+
+        Assert.True(result.IsSuccess, result.Error);
+        var report = result.Value!;
+        var row = report.Rows.Single();
+
+        // إجمالي البيع زي الأول.
+        Assert.Equal(1000m, row.Revenue);
+        Assert.Equal(60m, row.Cost);
+        Assert.Equal(940m, row.Profit);
+
+        // المرتجع ظاهر في أعمدة لوحدها.
+        Assert.Equal(2m, row.ReturnsQuantity);
+        Assert.Equal(200m, row.ReturnsRevenue);
+        Assert.Equal(12m, row.ReturnsCost);
+
+        // والصافي بعد المرتجعات.
+        Assert.Equal(800m, row.NetRevenue);
+        Assert.Equal(48m, row.NetCost);
+        Assert.Equal(752m, row.NetProfit);
+        Assert.Equal(800m, report.TotalNetRevenue);
+        Assert.Equal(752m, report.TotalNetProfit);
+        Assert.Equal(200m, report.TotalReturnsRevenue);
     }
 
     [Fact]
@@ -271,7 +347,8 @@ public sealed class CostFlowTests
 
         var handler = new GetItemProfitReportQueryHandler(
             new Repository<SalesInvoiceItem>(context),
-            new Repository<InventoryCostConsumption>(context));
+            new Repository<InventoryCostConsumption>(context),
+            new Repository<SalesReturnItem>(context));
 
         var result = await handler.Handle(
             new GetItemProfitReportQuery(new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 31)),
