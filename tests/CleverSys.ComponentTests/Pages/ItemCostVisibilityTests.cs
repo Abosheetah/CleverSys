@@ -31,9 +31,12 @@ public class ItemCostVisibilityTests
     private static ItemProfitReportDto ProfitReport() =>
         new(DateTime.UtcNow, new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 15),
             200m, 120m, 80m, 40m,
+            1m, 20m, 12m, 8m,
+            180m, 108m, 72m, 40m,
             new List<ItemProfitRowDto>
             {
-                new(Guid.NewGuid(), "1001", "شامبو", "قطعة", 10m, 200m, 120m, 80m, 40m),
+                new(Guid.NewGuid(), "1001", "شامبو", "قطعة", 10m, 200m, 120m, 80m, 40m,
+                    1m, 20m, 12m, 180m, 108m, 72m, 40m),
             });
 
     [Fact]
@@ -98,11 +101,20 @@ public class ItemCostVisibilityTests
         cut.WaitForAssertion(() => Assert.Single(cut.FindAll("tbody tr")));
 
         var cells = cut.Find("tbody tr").QuerySelectorAll("td").Select(td => td.TextContent.Trim()).ToList();
-        Assert.Equal(7, cells.Count);
+        Assert.Equal(14, cells.Count);
         Assert.Contains("شامبو", cells[0]);
         Assert.Equal("120.00", cells[4]);
         Assert.Equal("80.00", cells[5]);
         Assert.Equal("40.0%", cells[6]);
+
+        // المرتجعات في أعمدة لوحدها، والصافي بعدها.
+        Assert.Equal("1.00", cells[7]);
+        Assert.Equal("20.00", cells[8]);
+        Assert.Equal("12.00", cells[9]);
+        Assert.Equal("180.00", cells[10]);
+        Assert.Equal("108.00", cells[11]);
+        Assert.Equal("72.00", cells[12]);
+        Assert.Equal("40.0%", cells[13]);
     }
 
     [Fact]
