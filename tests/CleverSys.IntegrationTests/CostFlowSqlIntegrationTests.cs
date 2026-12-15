@@ -79,7 +79,8 @@ public sealed class CostFlowSqlIntegrationTests(TestFixture fixture)
             .Where(c => c.SourceLineId == salesLineId)
             .ToListAsync();
         Assert.Equal(3, movements.Count);
-        Assert.Equal(10m, movements.Sum(m => m.Quantity));
+        // صافي الحركات = صفر: الكمية اتستهلكت ١٠ واترجع منها ٤ ثم ٦.
+        Assert.Equal(0m, movements.Sum(m => m.Quantity));
     }
 
     [Fact]
