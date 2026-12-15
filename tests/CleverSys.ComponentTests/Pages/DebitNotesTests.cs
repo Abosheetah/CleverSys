@@ -254,7 +254,7 @@ public class DebitNotesTests
     }
 
     [Fact]
-    public void DebitNotes_Reverse_Confirmed_SendsReverseAndShowsSuccess()
+    public async Task DebitNotes_Reverse_Confirmed_SendsReverseAndShowsSuccess()
     {
         var (ctx, sender, _) = ComponentTestFactory.Create(sender: s => WithData(s, new List<SalesDebitNoteListItemDto>
         {
@@ -267,13 +267,18 @@ public class DebitNotesTests
 
         cut.FindAll("button.btn-sm.btn-outline")[0].Click();
 
-        cut.WaitForAssertion(() => Assert.Contains("تم عكس إشعار المدين DN-001 بإنشاء إشعار الدائن المقابل CN-500.", cut.Markup));
+        for (var pass = 0; pass < 3; pass++)
+        {
+            await cut.InvokeAsync(() => Task.CompletedTask);
+        }
+
+        Assert.Contains("تم عكس إشعار المدين DN-001 بإنشاء إشعار الدائن المقابل CN-500.", cut.Markup);
         ctx.JSInterop.VerifyInvoke("confirm");
         sender.Verify(m => m.Send(It.IsAny<ReverseDebitNoteCommand>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
-    public void DebitNotes_Reverse_Cancelled_DoesNotSendReverse()
+    public async Task DebitNotes_Reverse_Cancelled_DoesNotSendReverse()
     {
         var (ctx, sender, _) = ComponentTestFactory.Create(sender: s => WithData(s, new List<SalesDebitNoteListItemDto>
         {
@@ -284,7 +289,12 @@ TestData.DebitNoteListItem("DN-001", customerName: "علي"),
         using var cut = ctx.Render<CleverSys.App.Components.Pages.DebitNotes>();
 
         cut.FindAll("button.btn-sm.btn-outline")[1].Click();
-        cut.WaitForAssertion(() => Assert.Contains("DN-001", cut.Markup));
+        for (var pass = 0; pass < 3; pass++)
+        {
+            await cut.InvokeAsync(() => Task.CompletedTask);
+        }
+
+        Assert.Contains("DN-001", cut.Markup);
         sender.Verify(m => m.Send(It.IsAny<ReverseDebitNoteCommand>(), It.IsAny<CancellationToken>()), Times.Never);
         Assert.DoesNotContain("تم عكس إشعار المدين", cut.Markup);
     }
