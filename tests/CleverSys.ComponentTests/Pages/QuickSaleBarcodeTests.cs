@@ -190,7 +190,12 @@ public class QuickSaleBarcodeTests
             await Task.WhenAll(first, second);
         });
 
-        cut.WaitForAssertion(() => Assert.Equal(2, cut.FindAll(".ticket-line").Count));
+        for (var pass = 0; pass < 3; pass++)
+        {
+            await cut.InvokeAsync(() => Task.CompletedTask);
+        }
+
+        Assert.Equal(2, cut.FindAll(".ticket-line").Count);
         sender.Verify(
             m => m.Send(It.Is<FindItemByBarcodeQuery>(q => q.Barcode == "6291001234567"), It.IsAny<CancellationToken>()),
             Times.Once);
