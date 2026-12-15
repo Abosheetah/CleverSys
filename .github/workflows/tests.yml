@@ -1,0 +1,60 @@
+name: tests
+
+on:
+  push:
+    branches: [ feature/item-cost-average ]
+  workflow_dispatch:
+
+jobs:
+  unit-tests:
+    name: Unit tests (Windows)
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Domain tests
+        run: dotnet test tests/CleverSys.Domain.Tests/CleverSys.Domain.Tests.csproj
+
+      - name: Cost flow tests
+        run: dotnet test tests/CleverSys.CostFlow.Tests/CleverSys.CostFlow.Tests.csproj
+
+  sql-integration:
+    name: SQL integration on disposable LocalDB (Windows)
+    runs-on: windows-latest
+
+    env:
+      # الاختبارات بتنشئ قاعدة CleverSys_IntegrationTests وتمسحها في كل تشغيل.
+      # LocalDB نسخة معزولة على نفس الرَنَّر، مفيش أي اتصال بأي قاعدة حقيقية.
+      CLEVERSYS_TEST_SQL_SERVER: '(localdb)\MSSQLLocalDB'
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Prepare LocalDB
+        shell: pwsh
+        run: |
+          sqllocaldb info
+          if (-not (sqllocaldb info MSSQLLocalDB 2>$null)) {
+            sqllocaldb create MSSQLLocalDB
+          }
+          sqllocaldb start MSSQLLocalDB
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host "start returned $LASTEXITCODE (already running?)"
+          }
+          sqllocaldb info MSSQLLocalDB
+
+      - name: Integration tests
+        run: dotnet test tests/CleverSys.IntegrationTests/CleverSys.IntegrationTests.csproj
