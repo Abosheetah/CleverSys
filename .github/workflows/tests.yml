@@ -70,4 +70,14 @@ jobs:
           if ($infoText -notmatch 'State:\s+Running') { throw "MSSQLLocalDB مش شغال" }
 
       - name: Integration tests
-        run: dotnet test tests/CleverSys.IntegrationTests/CleverSys.IntegrationTests.csproj --logger "console;verbosity=normal"
+        shell: pwsh
+        run: |
+          dotnet test tests/CleverSys.IntegrationTests/CleverSys.IntegrationTests.csproj --logger "console;verbosity=normal" 2>&1 | Tee-Object -FilePath integration.log
+          $code = $LASTEXITCODE
+          $failed = Select-String -Path integration.log -Pattern '^\s*Failed\s+CleverSys\.' | ForEach-Object { $_.Line.Trim() }
+          if ($failed) {
+            foreach ($f in $failed) { Write-Host "::error::$f" }
+          } else {
+            Write-Host "مفيش اختبارات فاشلة"
+          }
+          exit $code
