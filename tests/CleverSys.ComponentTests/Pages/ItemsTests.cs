@@ -28,7 +28,7 @@ public class ItemsTests
     }
 
     [Fact]
-    public void Items_InitialLoading_ShowsLoadingState()
+    public async Task Items_InitialLoading_ShowsLoadingState()
     {
         var gate = new TaskCompletionSource<Result<PagedResult<ItemListItemDto>>>(TaskCreationOptions.RunContinuationsAsynchronously);
         var (ctx, sender, _) = ComponentTestFactory.Create(
@@ -41,8 +41,19 @@ public class ItemsTests
 
         Assert.Contains("جارِ التحميل…", cut.Find(".empty-state").TextContent);
 
-        gate.SetResult(Result<PagedResult<ItemListItemDto>>.Success(TestData.PageOf(new List<ItemListItemDto>())));
-        cut.WaitForAssertion(() => Assert.NotNull(cut.Find(".item-grid")));
+        // بنكمل العملية جوه الـ dispatcher وبنفرّغ طابور الرسم بنفسه — من غير أي انتظار بمهلة زمنية.
+        await cut.InvokeAsync(() =>
+        {
+            gate.SetResult(Result<PagedResult<ItemListItemDto>>.Success(TestData.PageOf(new List<ItemListItemDto>())));
+            return Task.CompletedTask;
+        });
+
+        for (var pass = 0; pass < 3; pass++)
+        {
+            await cut.InvokeAsync(() => Task.CompletedTask);
+        }
+
+        Assert.NotNull(cut.Find(".item-grid"));
     }
 
     [Fact]
