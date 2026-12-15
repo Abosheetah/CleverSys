@@ -82,7 +82,7 @@ public class SupplierNewTests
     }
 
     [Fact]
-    public void SupplierNew_SaveWhileBusy_ShowsSavingState()
+    public async Task SupplierNew_SaveWhileBusy_ShowsSavingState()
     {
         var gate = new TaskCompletionSource<Result<SupplierDto>>(TaskCreationOptions.RunContinuationsAsynchronously);
         var (ctx, sender, _) = ComponentTestFactory.Create(
@@ -98,10 +98,20 @@ public class SupplierNewTests
         cut.Find("input[placeholder=\"مثال: أحمد\"]").TriggerEvent("oninput", new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = "مؤسسة الهدى" });
         cut.Find(".form-actions button").Click();
 
-        cut.WaitForAssertion(() => Assert.Equal("جارٍ الحفظ…", cut.Find(".form-actions button").TextContent));
+        for (var pass = 0; pass < 3; pass++)
+        {
+            await cut.InvokeAsync(() => Task.CompletedTask);
+        }
+
+        Assert.Equal("جارٍ الحفظ…", cut.Find(".form-actions button").TextContent);
         Assert.NotNull(cut.Find(".form-actions button").GetAttribute("disabled"));
 
         gate.SetResult(Result<SupplierDto>.Success(TestData.SupplierDto()));
-        cut.WaitForAssertion(() => Assert.Null(cut.Find(".form-actions button").GetAttribute("disabled")));
+        for (var pass = 0; pass < 3; pass++)
+        {
+            await cut.InvokeAsync(() => Task.CompletedTask);
+        }
+
+        Assert.Null(cut.Find(".form-actions button").GetAttribute("disabled"));
     }
 }

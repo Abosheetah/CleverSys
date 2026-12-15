@@ -1,0 +1,188 @@
+@page "/reports/item-profit"
+@using MediatR
+@using CleverSys.Application.Abstractions
+@using CleverSys.Domain.Enums
+@using CleverSys.Application.Features.Lookups
+@using CleverSys.Application.Features.Reports
+@using CleverSys.Shared
+@inject ISender Mediator
+@inject ICurrentUser CurrentUser
+
+<PageTitle>ربح وهامش الصنف</PageTitle>
+
+<div class="content">
+    <div class="page-head">
+        <div>
+            <h1 class="page-title">ربح وهامش الصنف</h1>
+            <p class="page-desc">إيراد وتكلفة وربح كل صنف في الفترة المختارة — التكلفة من حركات التكلفة المسجلة وقت البيع نفسه، والحركات القديمة اللي مالهاش تكلفة مسجلة بتاخد متوسط تكلفة الصنف.</p>
+        </div>
+        <a class="btn btn-outline" href="reports" style="font-size:13px; padding:8px 14px">التقارير ←</a>
+    </div>
+
+    @if (!allowed)
+    {
+        <div class="app-card">
+            <div class="section-title">غير مسموح</div>
+            <p class="page-desc">تكلفة الصنف وهامشه متاحين للأدمن أو المالك فقط.</p>
+        </div>
+    }
+    else
+    {
+    <div class="app-card">
+        <div class="section-title">التصفية</div>
+        <div class="form-row" style="display:flex; gap:10px; align-items:end; flex-wrap:wrap">
+            <label class="field">من تاريخ
+                <input class="form-control" type="date" @bind="from" />
+            </label>
+            <label class="field">إلى تاريخ
+                <input class="form-control" type="date" @bind="to" />
+            </label>
+            <label class="field">التصنيف الرئيسي
+                <select class="form-control" @bind="mainCategoryId">
+                    <option value="">كل التصنيفات</option>
+                    @foreach (var c in categories)
+                    {
+                        <option value="@c.Id">@c.Name</option>
+                    }
+                </select>
+            </label>
+            <button class="btn btn-primary" disabled="@busy" @onclick="LoadReport">عرض</button>
+            @if (errorMsg != null)
+            {
+                <span class="form-msg text-danger">@errorMsg</span>
+            }
+        </div>
+    </div>
+
+    <div class="app-card" style="margin-top:10px">
+        <div class="section-title">أصناف الفترة</div>
+        <div style="overflow-x:auto">
+            <table class="table table-hover">
+                <thead>
+                    <tr>
+                        <th>الصنف</th>
+                        <th>الوحدة</th>
+                        <th>الكمية</th>
+                        <th>الإيراد</th>
+                        <th>التكلفة</th>
+                        <th>الربح</th>
+                        <th>الهامش %</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (busy && report is null)
+                    {
+                        <tr>
+                            <td colspan="7" class="text-center" style="padding:28px">جارِ التحميل…</td>
+                        </tr>
+                    }
+                    else if (report is null || report.Rows.Count == 0)
+                    {
+                        <tr>
+                            <td colspan="7" class="text-center" style="padding:28px">
+                                لا توجد مبيعات في الفترة المختارة.
+                            </td>
+                        </tr>
+                    }
+                    else
+                    {
+                        @foreach (var row in report.Rows)
+                        {
+                            <tr>
+                                <td>
+                                    <span class="fw-700">@row.Name</span>
+                                    <span class="badge-muted">@row.Code</span>
+                                </td>
+                                <td>@row.UnitName</td>
+                                <td class="num">@row.QuantitySold.ToString("N2")</td>
+                                <td class="num">@row.Revenue.ToString("N2")</td>
+                                <td class="num">@row.Cost.ToString("N2")</td>
+                                <td class="num" style="color:var(--ok)">@row.Profit.ToString("N2")</td>
+                                <td class="num">@row.MarginPercent.ToString("N1")%</td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+                @if (report is not null && report.Rows.Count > 0)
+                {
+                    <tfoot>
+                        <tr>
+                            <td colspan="3">الإجماليات — @report.Rows.Count صنف</td>
+                            <td class="num">@report.TotalRevenue.ToString("N2")</td>
+                            <td class="num">@report.TotalCost.ToString("N2")</td>
+                            <td class="num" style="color:var(--ok)">@report.TotalProfit.ToString("N2")</td>
+                            <td class="num">@report.OverallMarginPercent.ToString("N1")%</td>
+                        </tr>
+                    </tfoot>
+                }
+            </table>
+        </div>
+        <div class="report-note">التكلفة بمتوسط تكلفة الصنف الحالي — مش تكلفة تاريخ البيع.</div>
+    </div>
+    }
+</div>
+
+@code {
+    private DateOnly from = DateOnly.FromDateTime(DateTime.Today.AddDays(-29));
+    private DateOnly to = DateOnly.FromDateTime(DateTime.Today);
+    private Guid? mainCategoryId;
+    private List<LookupOptionDto> categories = new();
+    private ItemProfitReportDto? report;
+    private string? errorMsg;
+    private bool busy;
+    private bool allowed;
+
+    protected override async Task OnInitializedAsync()
+    {
+        allowed = CurrentUser.HasPermission(SystemPermission.ViewItemCost);
+        if (!allowed)
+        {
+            return;
+        }
+
+        try
+        {
+            var lookups = await Mediator.Send(new GetLookupsQuery());
+            if (lookups.IsSuccess && lookups.Value is { } lookupsData)
+            {
+                categories = lookupsData.Categories;
+            }
+        }
+        catch
+        {
+            // قائمة التصنيفات اختيارية — التقرير بيعمل من غيرها.
+        }
+
+        await LoadReport();
+    }
+
+    private async Task LoadReport()
+    {
+        busy = true;
+        errorMsg = null;
+
+        try
+        {
+            var result = await Mediator.Send(new GetItemProfitReportQuery(from, to, mainCategoryId));
+            if (result.IsSuccess && result.Value is { } value)
+            {
+                report = value;
+            }
+            else
+            {
+                errorMsg = result.Error;
+                report = null;
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMsg = "حدث خطأ أثناء تحميل التقرير: " + ex.Message;
+            report = null;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+}
+

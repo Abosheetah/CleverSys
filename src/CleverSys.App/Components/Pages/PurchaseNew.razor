@@ -126,6 +126,16 @@
                                 <input class="form-control tl-price" type="number" step="any" @bind="line.UnitCost" @bind:event="oninput" />
                             </div>
                             <div class="money-total">@((line.Qty * line.UnitCost).ToString("N2")) ج.م.</div>
+                            @* تلميح للمقارنة بورقة المورد — آخر سعر شراء فعلي، ومتوسط التكلفة ما يظهرش هنا. *@
+                            <div style="font-size:11.5px; color:var(--text-muted); margin-top:4px">
+                                @HintText(line)
+                            </div>
+                            @* اللوط والصلاحية اختياريين — لو سبتهم فاضيين بتتاخد صلاحية الصنف. *@
+                            <div style="display:flex; gap:6px; margin-top:4px; flex-wrap:wrap">
+                                <input class="form-control" style="max-width:140px; font-size:12px" placeholder="رقم اللوط" @bind="line.LotNumber" @bind:event="oninput" />
+                                <input class="form-control" style="max-width:150px; font-size:12px" type="date" @bind="line.ProductionDate" />
+                                <input class="form-control" style="max-width:150px; font-size:12px" type="date" @bind="line.ExpiryDate" />
+                            </div>
                         </div>
                     }
                     @if (!lines.Any())
@@ -171,6 +181,13 @@
         public Guid ItemUnitId;
         public decimal Qty = 1m;
         public decimal UnitCost;
+        public decimal LastPurchaseCost;
+        public decimal ItemPurchaseCost;
+
+        // اللوط والصلاحية (اختياري) — بيتسجلوا على دفعة الاستلام.
+        public string? LotNumber;
+        public DateOnly? ProductionDate;
+        public DateOnly? ExpiryDate;
     }
 
     private bool loading = true;
@@ -265,8 +282,46 @@
             ItemName = item.Name,
             Units = item.Units,
             ItemUnitId = baseUnit.Id,
-            UnitCost = baseUnit.PurchaseCost,
+            UnitCost = DefaultPurchasePrice(item.LastPurchaseCost, baseUnit, item.PurchaseUnitCost),
+            LastPurchaseCost = item.LastPurchaseCost,
+            ItemPurchaseCost = item.PurchaseUnitCost,
         });
+    }
+
+    /// <summary>
+    /// السعر الافتراضي لسطر فاتورة الشراء: آخر سعر شراء فعلي للصنف، ولو مفيش شراء
+    /// اتسجل قبل كده نرجع لتكلفة الوحدة المسجلة، وبعدها لتكلفة شراء الصنف.
+    /// مش متوسط التكلفة: المتوسط قيمة محاسبية للتقارير، وسطر الشراء لازم يبدأ
+    /// بالسعر اللي بيتعامل بيه المورد. الحقل قابل للتعديل دايمًا، والقيمة
+    /// اللي المستخدم بيكتبها هي اللي بتتسجل في السطر والمتوسط بيتحسب منها بعد الحفظ.
+    /// </summary>
+    private static string HintText(PurchaseLine line)
+    {
+        if (line.LastPurchaseCost <= 0m)
+        {
+            return "أول شراء للصنف — السعر الافتراضي من تكلفة الصنف، وعدّله لو ورقة المورد مختلفة.";
+        }
+
+        var perUnit = Math.Round(line.LastPurchaseCost * UnitFactor(line), 4, MidpointRounding.AwayFromZero);
+        return $"آخر مرة اشتريت الصنف ده بـ {perUnit.ToString("N2")} ج.م.";
+    }
+
+    private static decimal UnitFactor(PurchaseLine line) =>
+        line.Units.FirstOrDefault(u => u.Id == line.ItemUnitId)?.ConversionFactor ?? 1m;
+
+    private static decimal DefaultPurchasePrice(decimal lastPurchaseCost, ItemUnitDto unit, decimal itemPurchaseCost)
+    {
+        if (lastPurchaseCost > 0m)
+        {
+            return Math.Round(lastPurchaseCost * unit.ConversionFactor, 4, MidpointRounding.AwayFromZero);
+        }
+
+        if (unit.PurchaseCost > 0m)
+        {
+            return unit.PurchaseCost;
+        }
+
+        return itemPurchaseCost;
     }
 
     private void ChangeUnit(PurchaseLine line, string unitIdValue)
@@ -277,7 +332,7 @@
             if (unit != null)
             {
                 line.ItemUnitId = unit.Id;
-                line.UnitCost = unit.PurchaseCost;
+                line.UnitCost = DefaultPurchasePrice(line.LastPurchaseCost, unit, line.ItemPurchaseCost);
             }
         }
     }
@@ -380,7 +435,10 @@
                         l.ItemUnitId,
                         l.Qty,
                         l.UnitCost,
-                        0m))
+                        0m,
+                        l.LotNumber,
+                        l.ProductionDate,
+                        l.ExpiryDate))
                     .ToList(),
                 AllowInactiveItems: _allowInactive);
 
@@ -400,3 +458,5 @@
         }
     }
 }
+
+

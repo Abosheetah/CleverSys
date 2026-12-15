@@ -30,7 +30,7 @@ public class StockTransfersTests
         });
 
     [Fact]
-    public void StockTransfers_Loading_ShowsLoadingCard()
+    public async Task StockTransfers_Loading_ShowsLoadingCard()
     {
         var gate = new TaskCompletionSource<Result<LookupsDto>>(TaskCreationOptions.RunContinuationsAsynchronously);
         var (ctx, sender, _) = ComponentTestFactory.Create(
@@ -46,7 +46,12 @@ public class StockTransfersTests
         Assert.Equal(0, cut.FindAll(".pos-shell").Count);
 
         gate.SetResult(Result<LookupsDto>.Success(TestData.Lookups()));
-        cut.WaitForAssertion(() => Assert.NotNull(cut.Find(".pos-shell")));
+        for (var pass = 0; pass < 3; pass++)
+        {
+            await cut.InvokeAsync(() => Task.CompletedTask);
+        }
+
+        Assert.NotNull(cut.Find(".pos-shell"));
     }
 
     [Fact]

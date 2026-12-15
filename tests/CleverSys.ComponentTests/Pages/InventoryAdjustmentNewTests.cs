@@ -25,7 +25,7 @@ public class InventoryAdjustmentNewTests
         sender.Returns<GetAdjustmentCatalogQuery, List<AdjustmentCatalogItemDto>>(catalog.ToList());
 
     [Fact]
-    public void InventoryAdjustmentNew_Loading_ShowsLoadingCard()
+    public async Task InventoryAdjustmentNew_Loading_ShowsLoadingCard()
     {
         var gate = new TaskCompletionSource<Result<LookupsDto>>(TaskCreationOptions.RunContinuationsAsynchronously);
         var (ctx, sender, _) = ComponentTestFactory.Create(
@@ -41,7 +41,12 @@ public class InventoryAdjustmentNewTests
         Assert.Equal(0, cut.FindAll(".pos-shell").Count);
 
         gate.SetResult(Result<LookupsDto>.Success(TestData.Lookups()));
-        cut.WaitForAssertion(() => Assert.NotNull(cut.Find(".pos-shell")));
+        for (var pass = 0; pass < 3; pass++)
+        {
+            await cut.InvokeAsync(() => Task.CompletedTask);
+        }
+
+        Assert.NotNull(cut.Find(".pos-shell"));
     }
 
     [Fact]
@@ -258,7 +263,7 @@ public class InventoryAdjustmentNewTests
     }
 
     [Fact]
-    public void InventoryAdjustmentNew_SaveWhileBusy_ShowsSavingStateAndDisablesButton()
+    public async Task InventoryAdjustmentNew_SaveWhileBusy_ShowsSavingStateAndDisablesButton()
     {
         var item = TestData.AdjustmentCatalogItem(available: 50m, purchaseCost: 10m);
         var gate = new TaskCompletionSource<Result<InventoryAdjustmentDto>>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -272,15 +277,29 @@ public class InventoryAdjustmentNewTests
         using var cut = ctx.Render<CleverSys.App.Components.Pages.InventoryAdjustmentNew>();
 
         cut.Find(".pos-card").Click();
-        cut.WaitForAssertion(() => Assert.NotNull(cut.Find(".ticket-line")));
+        for (var pass = 0; pass < 3; pass++)
+        {
+            await cut.InvokeAsync(() => Task.CompletedTask);
+        }
+
+        Assert.NotNull(cut.Find(".ticket-line"));
 
         cut.Find(".btn-sale").Click();
-        cut.WaitForAssertion(() => Assert.Equal("جارٍ الحفظ…", cut.Find(".btn-sale").TextContent));
+        for (var pass = 0; pass < 3; pass++)
+        {
+            await cut.InvokeAsync(() => Task.CompletedTask);
+        }
+
+        Assert.Equal("جارٍ الحفظ…", cut.Find(".btn-sale").TextContent);
         Assert.NotNull(cut.Find(".btn-sale").GetAttribute("disabled"));
 
         gate.SetResult(Result<InventoryAdjustmentDto>.Success(TestData.AdjustmentResult()));
-        cut.WaitForAssertion(() =>
-            Assert.Contains("تم ترحيل التسوية", cut.Find(".form-msg").TextContent));
+        for (var pass = 0; pass < 3; pass++)
+        {
+            await cut.InvokeAsync(() => Task.CompletedTask);
+        }
+
+        Assert.Contains("تم ترحيل التسوية", cut.Find(".form-msg").TextContent);
     }
 
     [Fact]

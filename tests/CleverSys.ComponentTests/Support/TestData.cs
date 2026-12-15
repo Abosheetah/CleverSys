@@ -376,8 +376,9 @@ public static class TestData
         decimal paid = 0m,
         DateTime? dueDate = null,
         bool? isPaid = null) =>
-        new(Guid.NewGuid(), sequence, dueDate ?? new DateTime(2026, 10, 1), amount, paid,
-            isPaid ?? paid >= amount, paid >= amount ? new DateTime(2026, 9, 15) : null);
+        // تاريخ الاستحقاق الافتراضي نسبي (مش ثابت) عشان الاختبارات ما تقعش لما التاريخ يعدي.
+        new(Guid.NewGuid(), sequence, dueDate ?? DateTime.Today.AddDays(15), amount, paid,
+            isPaid ?? paid >= amount, paid >= amount ? DateTime.Today.AddDays(-5) : null);
 
     public static InstallmentPlanDto InstallmentPlan(
         Guid? id = null,

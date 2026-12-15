@@ -126,6 +126,33 @@
                     <input id="notes" class="form-control" data-ignore-barcode="true" @bind="_notes" @bind:event="oninput" placeholder="أي تفاصيل إضافية" />
                 </div>
             </div>
+
+            @* تكلفة الصنف الحقيقية — قراءة فقط، للأدمن/المالك بس، وبتتحدّث من فواتير الشراء *@
+            @if (CanViewCost())
+            {
+            <div class="form-grid" style="margin-top:16px">
+                <div class="form-field">
+                    <label for="average-cost">متوسط التكلفة (قراءة فقط)</label>
+                    <input id="average-cost" class="form-control cost-readonly" value="@AverageCostText()" readonly />
+                    <div class="cost-note">محسوب من فواتير الشراء — مش بيتعدّل من هنا.</div>
+                </div>
+                <div class="form-field">
+                    <label for="last-purchase-cost">آخر سعر شراء (قراءة فقط)</label>
+                    <input id="last-purchase-cost" class="form-control cost-readonly" value="@LastPurchaseCostText()" readonly />
+                    <div class="cost-note">سعر آخر فاتورة شراء اتسجلت للصنف.</div>
+                </div>
+                <div class="form-field">
+                    <label for="last-purchase-at">تاريخ آخر شراء (قراءة فقط)</label>
+                    <input id="last-purchase-at" class="form-control cost-readonly" value="@LastPurchaseAtText()" readonly />
+                    <div class="cost-note">بيعرفك التكلفة قديمة ولا حديثة.</div>
+                </div>
+            </div>
+
+            <div class="margin-hint">
+                <span>الهامش = (سعر البيع − متوسط التكلفة) ÷ سعر البيع</span>
+                <b>@MarginText()</b>
+            </div>
+            }
         </div>
 
         @* —— الجزء 2: وحدات الصنف —— *@
@@ -269,6 +296,11 @@
     private bool _canDeactivate;
     private decimal _totalQuantity;
 
+    // متوسط التكلفة وآخر سعر شراء — قراءة فقط، مصدرها فواتير الشراء.
+    private decimal _averageCost;
+    private decimal _lastPurchaseCost;
+    private DateTime? _lastPurchaseAt;
+
     // يُقرآن من الصنف المُحمّل ويُعادان كما هما (لا توجد واجهة لهما في هذه الشاشة).
     private bool _isWeighed;
     private string? _weightCode;
@@ -315,6 +347,25 @@
     private string UnitDisplayName(UnitRow row) =>
         _units.FirstOrDefault(u => row.UnitOfMeasureId is { } id && u.Id == id)?.Name ?? row.UnitName;
 
+    private bool CanViewCost() => CurrentUser.HasPermission(SystemPermission.ViewItemCost);
+
+    private string AverageCostText() => _averageCost > 0m ? _averageCost.ToString("N2") : "غير محدّثة";
+
+    private string LastPurchaseCostText() => _lastPurchaseCost > 0m ? _lastPurchaseCost.ToString("N2") : "—";
+
+    private string LastPurchaseAtText() => _lastPurchaseAt?.ToString("dd/MM/yyyy") ?? "—";
+
+    private string MarginText()
+    {
+        if (_averageCost <= 0m || _sellPrice <= 0m)
+        {
+            return "—";
+        }
+
+        var margin = (_sellPrice - _averageCost) / _sellPrice * 100m;
+        return Math.Round(margin, 1, MidpointRounding.AwayFromZero).ToString("N1") + "%";
+    }
+
     protected override async Task OnInitializedAsync()
     {
         _canDeactivate = CurrentUser.HasPermission(SystemPermission.DeactivateItems);
@@ -356,6 +407,9 @@
             _totalQuantity = item.Stocks.Sum(s => s.Quantity);
             _isWeighed = item.IsWeighed;
             _weightCode = item.WeightCode;
+            _averageCost = item.AverageCost;
+            _lastPurchaseCost = item.LastPurchaseCost;
+            _lastPurchaseAt = item.LastPurchaseAt;
 
             foreach (var unit in item.Units)
             {
@@ -575,3 +629,4 @@
         }
     }
 }
+

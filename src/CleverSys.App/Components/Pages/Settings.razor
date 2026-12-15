@@ -400,6 +400,15 @@
                         }
                     </select>
                 </label>
+                <label class="field">الأرصدة الافتتاحية (حقوق ملكية / خصوم)
+                    <select class="form-control" @bind="fdOpeningBalanceId">
+                        <option value="">— بدون —</option>
+                        @foreach (var a in accounts.Where(a => a.AccountType is AccountType.Equity or AccountType.Liability))
+                        {
+                            <option value="@a.Id">@a.Code — @a.Name</option>
+                        }
+                    </select>
+                </label>
                 </div>
             <div class="form-actions">
                 <button class="btn btn-primary" disabled="@financeBusy" @onclick="SaveFinanceDefaults">@(financeBusy ? "…" : "حفظ الحسابات الافتراضية")</button>
@@ -590,6 +599,7 @@
     private string fdWriteOffId = "";
     private string fdOutputTaxId = "";
     private string fdSalesReturnsId = "";
+    private string fdOpeningBalanceId = "";
     private Dictionary<Guid, string> expenseTypeAccounts = new();
     private bool financeBusy;
     private string? financeMsg;
@@ -772,7 +782,8 @@
             Parse(fdExpenseId),
             Parse(fdWriteOffId),
             Parse(fdOutputTaxId),
-            Parse(fdSalesReturnsId)));
+            Parse(fdSalesReturnsId),
+            Parse(fdOpeningBalanceId)));
 
         if (res.IsSuccess)
         {
@@ -861,6 +872,7 @@
             fdWriteOffId = d.WriteOffId?.ToString() ?? "";
             fdOutputTaxId = d.OutputTaxId?.ToString() ?? "";
             fdSalesReturnsId = d.SalesReturnsId?.ToString() ?? "";
+            fdOpeningBalanceId = d.OpeningBalanceId?.ToString() ?? "";
         }
 
         var periodRes = await Sender.Send(new GetAccountingPeriodQuery());

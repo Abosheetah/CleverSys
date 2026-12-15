@@ -12,7 +12,8 @@ namespace CleverSys.Application.Features.InventoryAdjustments;
 
 public sealed record InventoryAdjustmentLineRequest(
     Guid ItemId,
-    decimal Quantity);
+    decimal Quantity,
+    decimal UnitCost = 0);
 
 public sealed record CreateInventoryAdjustmentCommand(
     Guid WarehouseId,
@@ -62,10 +63,12 @@ public sealed class CreateInventoryAdjustmentCommandHandler(
     IRepository<Warehouse> warehouses,
     IRepository<Item> items,
     IRepository<InventoryAdjustment> adjustments,
+    IRepository<ItemWarehouseStock> warehouseStocks,
     IUnitOfWork unitOfWork,
     INumberGenerator numberGenerator,
     ICurrentUser currentUser,
     IPostingService postingService,
+    IFifoCostService fifoCost,
     IAccountDefaultsService accountDefaults)
     : IRequestHandler<CreateInventoryAdjustmentCommand, Result<InventoryAdjustmentDto>>
 {
@@ -118,7 +121,10 @@ public sealed class CreateInventoryAdjustmentCommandHandler(
             var stock = item.Stocks.FirstOrDefault(s => s.WarehouseId == request.WarehouseId);
             if (stock is null)
             {
-                return Result<InventoryAdjustmentDto>.Failure($"الصنف «{item.Name}» غير مسجّل في المخزن المحدد.");
+                // الصنف ممكن يكون جديد ولسه مش متسجل في المخزن: بنفتح له رصيد صفر
+                // قبل التسوية، عشان الرصيد الافتتاحي يتحسب صح من أول مرة.
+                stock = item.AddStock(request.WarehouseId);
+                warehouseStocks.Add(stock);
             }
 
             if (isNegative && line.Quantity > stock.AvailableQuantity)
@@ -127,7 +133,8 @@ public sealed class CreateInventoryAdjustmentCommandHandler(
                     $"الكمية المطلوب إنقاصها للصنف «{item.Name}» تتجاوز المتاح في المخزن ({stock.AvailableQuantity:N0}).");
             }
 
-            resolved.Add((item, line.Quantity, baseUnit.PurchaseCost));
+            // تكلفة السطر اللي بيكتبها المستخدم هي الأساس؛ لو سابها صفر نرجع لتكلفة الوحدة.
+            resolved.Add((item, line.Quantity, line.UnitCost > 0m ? line.UnitCost : baseUnit.PurchaseCost));
         }
 
         var defaultsResult = await accountDefaults.GetAsync(ct);
@@ -158,7 +165,48 @@ public sealed class CreateInventoryAdjustmentCommandHandler(
                 adjustment.AddItem(item.Id, quantity, unitCost);
 
                 var delta = isNegative ? -quantity : quantity;
+                var stockBefore = item.Stocks.FirstOrDefault(s => s.WarehouseId == request.WarehouseId);
+                var quantityOnHandBefore = stockBefore?.Quantity ?? 0m;
+
                 item.AdjustStock(request.WarehouseId, delta, request.AdjustmentType, reference: number);
+
+                // أي كمية داخلة (رصيد افتتاحي أو زيادة جرد) جزء من المخزون، فلازم تدخل
+                // متوسط التكلفة بالوزن الصح: الرصيد قبل الحركة + الكمية الجديدة بسعرها.
+                if (delta > 0m)
+                {
+                    item.ApplyStockAdditionCost(quantityOnHandBefore, quantity, unitCost);
+
+                    // الكمية الداخلة بتفتح طبقة تكلفة بسعرها هي.
+                    fifoCost.AddLayer(
+                        item.Id,
+                        request.WarehouseId,
+                        quantity,
+                        unitCost,
+                        request.AdjustmentDate,
+                        request.AdjustmentType.ToString(),
+                        adjustment.Id,
+                        number);
+                }
+                else
+                {
+                    // الكمية الخارجة بتتخصم من أقدم الطبقات، والقيمة المحاسبية
+                    // بتفضل زي ما هي على سطر التسوية.
+                    var consumed = await fifoCost.ConsumeAsync(
+                        item.Id,
+                        request.WarehouseId,
+                        quantity,
+                        unitCost,
+                        request.AdjustmentType.ToString(),
+                        request.AdjustmentDate,
+                        adjustment.Id,
+                        null,
+                        ct);
+
+                    if (!consumed.IsSuccess)
+                    {
+                        return Result<InventoryAdjustmentDto>.Failure(consumed.Error!);
+                    }
+                }
             }
 
             if (adjustment.TotalValue <= 0)
@@ -166,8 +214,15 @@ public sealed class CreateInventoryAdjustmentCommandHandler(
                 return Result<InventoryAdjustmentDto>.Failure("قيمة التسوية يجب أن تكون أكبر من صفر.");
             }
 
+            if (request.AdjustmentType == StockMovementType.Opening && defaults.OpeningBalanceId is null)
+            {
+                return Result<InventoryAdjustmentDto>.Failure(
+                    "حساب الأرصدة الافتتاحية غير مضبوط في إعدادات المالية — اضبطه أولاً ثم أعد المحاولة.");
+            }
+
             var (debitId, creditId, typeLabel) = request.AdjustmentType switch
             {
+                StockMovementType.Opening => (defaults.InventoryId, defaults.OpeningBalanceId!.Value, "رصيد افتتاحي"),
                 StockMovementType.PositiveAdjustment => (defaults.InventoryId, defaults.CogsId, "زيادة المخزون"),
                 StockMovementType.NegativeAdjustment => (defaults.CogsId, defaults.InventoryId, "نقص المخزون"),
                 StockMovementType.Wastage => (defaults.WriteOffId, defaults.InventoryId, "بضاعة تالفة"),
@@ -228,3 +283,5 @@ public sealed class CreateInventoryAdjustmentCommandHandler(
         return Result<InventoryAdjustmentDto>.Success(dto);
     }
 }
+
+

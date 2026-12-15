@@ -23,7 +23,7 @@ public class ItemNewTests
     }
 
     [Fact]
-    public void ItemNew_InitialLoading_ShowsNoFormUntilLookupsLoad()
+    public async Task ItemNew_InitialLoading_ShowsNoFormUntilLookupsLoad()
     {
         var gate = new TaskCompletionSource<Result<LookupsDto>>(TaskCreationOptions.RunContinuationsAsynchronously);
         var (ctx, sender, _) = ComponentTestFactory.Create(
@@ -34,7 +34,12 @@ public class ItemNewTests
         Assert.Equal(0, cut.FindAll(".form-row-card").Count);
 
         gate.SetResult(Result<LookupsDto>.Success(TestData.Lookups()));
-        cut.WaitForAssertion(() => Assert.NotNull(cut.Find(".form-row-card")));
+        for (var pass = 0; pass < 3; pass++)
+        {
+            await cut.InvokeAsync(() => Task.CompletedTask);
+        }
+
+        Assert.NotNull(cut.Find(".form-row-card"));
     }
 
     [Fact]
@@ -178,7 +183,7 @@ public class ItemNewTests
     }
 
     [Fact]
-    public void ItemNew_SaveWhileBusy_ShowsSavingState()
+    public async Task ItemNew_SaveWhileBusy_ShowsSavingState()
     {
         var unitId = TestData.Lookups().Units[0].Id;
         var gate = new TaskCompletionSource<Result<ItemDto>>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -193,11 +198,21 @@ public class ItemNewTests
         FillRequired(cut, unitId);
         cut.Find(".actions-row button").Click();
 
-        cut.WaitForAssertion(() => Assert.Equal("جارِ الحفظ…", cut.Find(".actions-row button").TextContent));
+        for (var pass = 0; pass < 3; pass++)
+        {
+            await cut.InvokeAsync(() => Task.CompletedTask);
+        }
+
+        Assert.Equal("جارِ الحفظ…", cut.Find(".actions-row button").TextContent);
         Assert.NotNull(cut.Find(".actions-row button").GetAttribute("disabled"));
 
         gate.SetResult(Result<ItemDto>.Success(TestData.Item()));
-        cut.WaitForAssertion(() => Assert.Null(cut.Find(".actions-row button").GetAttribute("disabled")));
+        for (var pass = 0; pass < 3; pass++)
+        {
+            await cut.InvokeAsync(() => Task.CompletedTask);
+        }
+
+        Assert.Null(cut.Find(".actions-row button").GetAttribute("disabled"));
     }
 
     [Fact]

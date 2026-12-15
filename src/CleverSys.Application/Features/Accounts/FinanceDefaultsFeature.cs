@@ -1,5 +1,6 @@
 using CleverSys.Application.Abstractions;
 using CleverSys.Domain.Entities;
+using CleverSys.Domain.Enums;
 using CleverSys.Shared;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -17,7 +18,8 @@ public sealed record FinanceDefaultsDto(
     Guid? ExpenseId,
     Guid? WriteOffId,
     Guid? OutputTaxId,
-    Guid? SalesReturnsId);
+    Guid? SalesReturnsId,
+    Guid? OpeningBalanceId = null);
 
 public sealed record GetFinanceDefaultsQuery()
     : IRequest<Result<FinanceDefaultsDto>>;
@@ -31,7 +33,7 @@ public sealed class GetFinanceDefaultsQueryHandler(IRepository<FinanceDefault> d
 
         if (d is null)
         {
-            return Result<FinanceDefaultsDto>.Success(new FinanceDefaultsDto(null, null, null, null, null, null, null, null, null, null, null));
+            return Result<FinanceDefaultsDto>.Success(new FinanceDefaultsDto(null, null, null, null, null, null, null, null, null, null, null, null));
         }
 
         return Result<FinanceDefaultsDto>.Success(new FinanceDefaultsDto(
@@ -45,7 +47,8 @@ public sealed class GetFinanceDefaultsQueryHandler(IRepository<FinanceDefault> d
             d.ExpenseAccountId,
             d.WriteOffAccountId,
             d.OutputTaxAccountId,
-            d.SalesReturnsAccountId));
+            d.SalesReturnsAccountId,
+            d.OpeningBalanceAccountId));
     }
 }
 
@@ -60,11 +63,13 @@ public sealed record UpdateFinanceDefaultsCommand(
     Guid? ExpenseId,
     Guid? WriteOffId,
     Guid? OutputTaxId,
-    Guid? SalesReturnsId)
+    Guid? SalesReturnsId,
+    Guid? OpeningBalanceId = null)
     : IRequest<Result<FinanceDefaultsDto>>;
 
 public sealed class UpdateFinanceDefaultsCommandHandler(
     IRepository<FinanceDefault> defaults,
+    IRepository<Account> accounts,
     IUnitOfWork unitOfWork,
     ICurrentUser currentUser)
     : IRequestHandler<UpdateFinanceDefaultsCommand, Result<FinanceDefaultsDto>>
@@ -74,6 +79,26 @@ public sealed class UpdateFinanceDefaultsCommandHandler(
         if (!currentUser.IsAuthenticated || !currentUser.UserId.HasValue)
         {
             return Result<FinanceDefaultsDto>.Failure("يجب تسجيل الدخول أولاً.");
+        }
+
+        // الأرصدة الافتتاحية طرفها دائن في قيد المخزون، فلازم حساب حقوق ملكية أو خصوم —
+        // مش حساب مصروف أو إيراد أو أصل، وإلا القيد يطلع بمعنى محاسبي غلط.
+        if (request.OpeningBalanceId.HasValue)
+        {
+            var opening = await accounts.Query()
+                .AsNoTracking()
+                .FirstOrDefaultAsync(a => a.Id == request.OpeningBalanceId.Value && !a.IsDeleted, ct);
+
+            if (opening is null)
+            {
+                return Result<FinanceDefaultsDto>.Failure("حساب الأرصدة الافتتاحية المختار غير موجود.");
+            }
+
+            if (opening.AccountType is not (AccountType.Equity or AccountType.Liability))
+            {
+                return Result<FinanceDefaultsDto>.Failure(
+                    "حساب الأرصدة الافتتاحية لازم يكون من نوع حقوق ملكية أو خصوم.");
+            }
         }
 
         FinanceDefault d = await defaults.Query().FirstOrDefaultAsync(ct)
@@ -88,7 +113,8 @@ public sealed class UpdateFinanceDefaultsCommandHandler(
                 request.ExpenseId,
                 request.WriteOffId,
                 request.OutputTaxId,
-                request.SalesReturnsId));
+                request.SalesReturnsId,
+                request.OpeningBalanceId));
 
         if (d.Id != Guid.Empty)
         {
@@ -103,7 +129,8 @@ public sealed class UpdateFinanceDefaultsCommandHandler(
                 request.ExpenseId,
                 request.WriteOffId,
                 request.OutputTaxId,
-                request.SalesReturnsId);
+                request.SalesReturnsId,
+                request.OpeningBalanceId);
         }
 
         await unitOfWork.SaveChangesAsync(ct);
@@ -119,6 +146,8 @@ public sealed class UpdateFinanceDefaultsCommandHandler(
             d.ExpenseAccountId,
             d.WriteOffAccountId,
             d.OutputTaxAccountId,
-            d.SalesReturnsAccountId));
+            d.SalesReturnsAccountId,
+            d.OpeningBalanceAccountId));
     }
 }
+

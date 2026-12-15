@@ -71,11 +71,23 @@ public class PurchaseInvoice : AuditableEntity
         Guid itemUnitId,
         decimal quantity,
         decimal unitCost,
-        decimal discountAmount = 0)
+        decimal discountAmount = 0,
+        string? lotNumber = null,
+        DateOnly? productionDate = null,
+        DateOnly? expiryDate = null)
     {
         EnsureIsDraft();
 
-        var line = PurchaseInvoiceItem.Create(Id, itemId, itemUnitId, quantity, unitCost, discountAmount);
+        var line = PurchaseInvoiceItem.Create(
+            Id,
+            itemId,
+            itemUnitId,
+            quantity,
+            unitCost,
+            discountAmount,
+            lotNumber,
+            productionDate,
+            expiryDate);
         Items.Add(line);
         RecalculateTotals();
         Touch();
@@ -179,3 +191,4 @@ public class PurchaseInvoice : AuditableEntity
         }
     }
 }
+

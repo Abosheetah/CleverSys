@@ -14,7 +14,10 @@ public sealed record PurchaseLineRequest(
     Guid ItemUnitId,
     decimal Quantity,
     decimal UnitCost,
-    decimal DiscountAmount);
+    decimal DiscountAmount,
+    string? LotNumber = null,
+    DateOnly? ProductionDate = null,
+    DateOnly? ExpiryDate = null);
 
 public sealed record CreatePurchaseInvoiceCommand(
     DateTime InvoiceDate,
@@ -51,7 +54,8 @@ public sealed class CreatePurchaseInvoiceCommandHandler(
     INumberGenerator numberGenerator,
     ICurrentUser currentUser,
     IPostingService postingService,
-    IAccountDefaultsService accountDefaults)
+    IAccountDefaultsService accountDefaults,
+    IFifoCostService fifoCost)
     : IRequestHandler<CreatePurchaseInvoiceCommand, Result<PurchaseInvoiceDto>>
 {
     public async Task<Result<PurchaseInvoiceDto>> Handle(CreatePurchaseInvoiceCommand request, CancellationToken ct)
@@ -97,6 +101,10 @@ public sealed class CreatePurchaseInvoiceCommandHandler(
 
             var resolvedLines = new List<(Item Item, ItemUnit Unit, ItemWarehouseStock Stock, decimal BaseQuantity)>();
 
+            // تجميع تكلفة الشراء لكل صنف قبل أي تعديل على الرصيد،
+            // عشان الصنف اللي جاي في أكتر من سطر يتحسب مرة واحدة بالرصيد الأصلي.
+            var costUpdates = new Dictionary<Guid, (Item Item, decimal QuantityOnHandBefore, decimal TotalQuantity, decimal TotalCost)>();
+
             foreach (var line in request.Items)
             {
                 if (!itemLookup.TryGetValue(line.ItemId, out var item))
@@ -124,9 +132,58 @@ public sealed class CreatePurchaseInvoiceCommandHandler(
                 }
 
                 var baseQuantity = line.Quantity * unit.ConversionFactor;
+                var baseUnitCost = line.UnitCost / unit.ConversionFactor;
 
-                invoice.AddItem(line.ItemId, line.ItemUnitId, line.Quantity, line.UnitCost, line.DiscountAmount);
+                if (costUpdates.TryGetValue(item.Id, out var accumulated))
+                {
+                    costUpdates[item.Id] = (
+                        item,
+                        accumulated.QuantityOnHandBefore,
+                        accumulated.TotalQuantity + baseQuantity,
+                        accumulated.TotalCost + (baseQuantity * baseUnitCost));
+                }
+                else
+                {
+                    costUpdates[item.Id] = (item, stock.Quantity, baseQuantity, baseQuantity * baseUnitCost);
+                }
+
+                invoice.AddItem(
+                    line.ItemId,
+                    line.ItemUnitId,
+                    line.Quantity,
+                    line.UnitCost,
+                    line.DiscountAmount,
+                    line.LotNumber,
+                    line.ProductionDate,
+                    line.ExpiryDate);
+
+                // كل بند استلام بيفتح طبقة بسعره وبلوطه وصلاحيته،
+                // ولو البند مش محدد صلاحية بناخد صلاحية الصنف الافتراضية.
+                fifoCost.AddLayer(
+                    item.Id,
+                    warehouseId,
+                    baseQuantity,
+                    baseUnitCost,
+                    request.InvoiceDate,
+                    "PurchaseReceipt",
+                    invoice.Id,
+                    number,
+                    line.LotNumber,
+                    line.ProductionDate,
+                    line.ExpiryDate ?? item.ExpiryDate);
+
                 resolvedLines.Add((item, unit, stock, baseQuantity));
+            }
+
+            // متوسط التكلفة المرجّح لكل صنف مرة واحدة بعد تجميع كل سطوره.
+            foreach (var update in costUpdates.Values)
+            {
+                update.Item.ApplyPurchaseCost(
+                    update.QuantityOnHandBefore,
+                    update.TotalQuantity,
+                    update.TotalCost / update.TotalQuantity,
+                    request.InvoiceDate);
+
             }
 
             invoice.SetPayment(request.PaidAmount);
@@ -235,3 +292,5 @@ public sealed class CreatePurchaseInvoiceCommandHandler(
         return dto;
     }
 }
+
+

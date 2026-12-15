@@ -82,6 +82,7 @@
                             <option value="@StockMovementType.PositiveAdjustment">زيادة (فائض جرد)</option>
                             <option value="@StockMovementType.NegativeAdjustment">نقص (خسارة جرد)</option>
                             <option value="@StockMovementType.Wastage">بضاعة تالفة / هدر</option>
+                            <option value="@StockMovementType.Opening">رصيد افتتاحي (بداية تشغيل)</option>
                         </select>
                     </label>
                     <label class="field">المخزن
@@ -123,7 +124,8 @@
                                     <input class="form-control qty-input" type="number" step="any" min="0" @bind="line.Qty" @bind:event="oninput" />
                                     <button class="qty-btn" @onclick="() => StepQty(line, 1)">+</button>
                                 </div>
-                                <span class="tl-price" style="font-size:12px">@line.UnitCost.ToString("N2") ج.م.</span>
+                                <input class="form-control qty-input" type="number" step="any" min="0"
+                                       title="تكلفة الوحدة" @bind="line.UnitCost" @bind:event="oninput" />
                             </div>
                             <div class="money-total">@((line.Qty * line.UnitCost).ToString("N2")) ج.م.</div>
                         </div>
@@ -369,7 +371,7 @@ catch (Exception ex)
                 adjustmentType,
                 string.IsNullOrWhiteSpace(notes) ? null : notes.Trim(),
                 requestedLines
-                    .Select(l => new InventoryAdjustmentLineRequest(l.ItemId, l.Qty))
+                    .Select(l => new InventoryAdjustmentLineRequest(l.ItemId, l.Qty, l.UnitCost))
                     .ToList());
 
             var result = await Mediator.Send(request);
@@ -399,3 +401,4 @@ catch (Exception ex)
         _ => "warn",
     };
 }
+

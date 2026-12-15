@@ -37,7 +37,7 @@ public class QuickSaleTests
     }
 
     [Fact]
-    public void QuickSale_Loading_ShowsLoadingCard()
+    public async Task QuickSale_Loading_ShowsLoadingCard()
     {
         var gate = new TaskCompletionSource<Result<LookupsDto>>(TaskCreationOptions.RunContinuationsAsynchronously);
         var (ctx, sender, _) = ComponentTestFactory.Create(
@@ -52,7 +52,12 @@ public class QuickSaleTests
         Assert.Contains("جارِ التحميل…", cut.Find(".empty-card").TextContent);
 
         gate.SetResult(Result<LookupsDto>.Success(TestData.SingleWarehouse()));
-        cut.WaitForAssertion(() => Assert.NotNull(cut.Find(".pos-shell")));
+        for (var pass = 0; pass < 3; pass++)
+        {
+            await cut.InvokeAsync(() => Task.CompletedTask);
+        }
+
+        Assert.NotNull(cut.Find(".pos-shell"));
     }
 
     [Fact]

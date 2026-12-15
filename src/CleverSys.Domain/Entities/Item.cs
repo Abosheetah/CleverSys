@@ -25,6 +25,13 @@ public class Item : AuditableEntity
     public decimal DefaultSellingPrice { get; private set; }
     public decimal? FinalSellingPrice { get; private set; }
 
+    /// <summary>متوسط التكلفة المرجّح للوحدة الأساسية — يتحدّث تلقائياً من فواتير الشراء.</summary>
+    public decimal AverageCost { get; private set; }
+
+    /// <summary>آخر سعر شراء للوحدة الأساسية، وتاريخه.</summary>
+    public decimal LastPurchaseCost { get; private set; }
+    public DateTime? LastPurchaseAt { get; private set; }
+
     public DateOnly? ProductionDate { get; private set; }
     public DateOnly? ExpiryDate { get; private set; }
     public string? Notes { get; private set; }
@@ -169,6 +176,173 @@ public class Item : AuditableEntity
         DefaultSellingPrice = defaultSellingPrice;
         FinalSellingPrice = finalSellingPrice;
         Touch();
+    }
+
+    /// <summary>
+    /// يحدّث متوسط التكلفة المرجّح بعد استلام كمية من فاتورة شراء.
+    /// كل الحسابات بالوحدة الأساسية للصنف.
+    /// </summary>
+    public void ApplyPurchaseCost(
+        decimal quantityOnHandBefore,
+        decimal receivedQuantity,
+        decimal unitCost,
+        DateTime at)
+    {
+        if (receivedQuantity <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(receivedQuantity), "الكمية المستلمة يجب أن تكون أكبر من صفر.");
+        }
+
+        if (unitCost < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(unitCost), "التكلفة لا يمكن أن تكون سالبة.");
+        }
+
+        if (quantityOnHandBefore < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(quantityOnHandBefore), "الرصيد قبل الاستلام لا يمكن أن يكون سالباً.");
+        }
+
+        var totalQuantity = quantityOnHandBefore + receivedQuantity;
+        // صنف عنده رصيد ومتوسط تكلفته لسه صفر (رصيد افتتاحي، أو صنف اتعمل قبل ميزة التكلفة):
+        // بنبدأ من تكلفة الشراء المسجلة على الصنف بدل الصفر، عشان الرصيد الموجود
+        // ما يسحبش المتوسط لتحت مع أول فاتورة شراء.
+        var currentCost = EffectiveAverageCost();
+
+        AverageCost = totalQuantity <= 0
+            ? unitCost
+            : Math.Round(
+                ((quantityOnHandBefore * currentCost) + (receivedQuantity * unitCost)) / totalQuantity,
+                4,
+                MidpointRounding.AwayFromZero);
+
+        LastPurchaseCost = unitCost;
+        LastPurchaseAt = at;
+
+        SyncUnitPurchaseCosts();
+        Touch();
+    }
+
+    /// <summary>
+    /// يعكس كمية مرتجعة من فاتورة شراء على متوسط التكلفة.
+    /// لو الرصيد بعد الخصم صفر أو أقل، المتوسط يفضل زي ما هو.
+    /// </summary>
+    public void ReversePurchaseCost(decimal quantityOnHandBefore, decimal returnedQuantity, decimal unitCost)
+    {
+        if (returnedQuantity <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(returnedQuantity), "الكمية المرتجعة يجب أن تكون أكبر من صفر.");
+        }
+
+        if (unitCost < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(unitCost), "التكلفة لا يمكن أن تكون سالبة.");
+        }
+
+        var remaining = quantityOnHandBefore - returnedQuantity;
+        if (remaining <= 0)
+        {
+            return;
+        }
+
+        var currentCost = EffectiveAverageCost();
+        var recalculated = ((quantityOnHandBefore * currentCost) - (returnedQuantity * unitCost)) / remaining;
+
+        AverageCost = Math.Round(Math.Max(0m, recalculated), 4, MidpointRounding.AwayFromZero);
+
+        SyncUnitPurchaseCosts();
+        Touch();
+    }
+
+    /// <summary>
+    /// أساس التكلفة الحالي للصنف: المتوسط لو اتحسب قبل كده، وإلا تكلفة الشراء المسجلة
+    /// على الصنف، وإلا تكلفة الوحدة الأساسية. بيحمي من حساب رصيد موجود بتكلفة صفر.
+    /// </summary>
+    private decimal EffectiveAverageCost()
+    {
+        if (AverageCost > 0m)
+        {
+            return AverageCost;
+        }
+
+        if (PurchaseUnitCost > 0m)
+        {
+            return PurchaseUnitCost;
+        }
+
+        var baseUnit = Units.FirstOrDefault(u => u.ConversionFactor == 1m);
+        return baseUnit is { PurchaseCost: > 0m } ? baseUnit.PurchaseCost : 0m;
+    }
+
+    /// <summary>
+    /// يبدأ متوسط التكلفة من تكلفة الشراء لما يكون للصنف رصيد افتتاحي.
+    /// الرصيد الافتتاحي جزء من المخزون، فلازم يكون له وزن في المتوسط من أول لحظة،
+    /// بدل ما يفضل صفر لحد أول فاتورة شراء.
+    /// </summary>
+    public void SeedAverageCostFromOpeningStock(decimal openingQuantity)
+    {
+        if (openingQuantity <= 0m || AverageCost > 0m || PurchaseUnitCost <= 0m)
+        {
+            return;
+        }
+
+        AverageCost = PurchaseUnitCost;
+        SyncUnitPurchaseCosts();
+        Touch();
+    }
+
+    /// <summary>
+    /// يضم كمية داخلة للمخزون (رصيد افتتاحي أو زيادة جرد) لمتوسط التكلفة بالوزن الصح،
+    /// من غير ما يلمس آخر سعر شراء — لأنها مش فاتورة شراء.
+    /// </summary>
+    public void ApplyStockAdditionCost(decimal quantityOnHandBefore, decimal addedQuantity, decimal unitCost)
+    {
+        if (addedQuantity <= 0m)
+        {
+            throw new ArgumentOutOfRangeException(nameof(addedQuantity), "الكمية المضافة يجب أن تكون أكبر من صفر.");
+        }
+
+        if (unitCost < 0m)
+        {
+            throw new ArgumentOutOfRangeException(nameof(unitCost), "التكلفة لا يمكن أن تكون سالبة.");
+        }
+
+        if (quantityOnHandBefore < 0m)
+        {
+            throw new ArgumentOutOfRangeException(nameof(quantityOnHandBefore), "الرصيد قبل الإضافة لا يمكن أن يكون سالباً.");
+        }
+
+        var totalQuantity = quantityOnHandBefore + addedQuantity;
+        var currentCost = EffectiveAverageCost();
+
+        AverageCost = totalQuantity <= 0
+            ? unitCost
+            : Math.Round(
+                ((quantityOnHandBefore * currentCost) + (addedQuantity * unitCost)) / totalQuantity,
+                4,
+                MidpointRounding.AwayFromZero);
+
+        SyncUnitPurchaseCosts();
+        Touch();
+    }
+
+    /// <summary>
+    /// يزامن تكلفة كل وحدة مع آخر سعر شراء للوحدة الأساسية.
+    /// مش مع المتوسط: المتوسط قيمة محاسبية، أما سعر الوحدة فهو اللي بيتعبّى افتراضيًا
+    /// في سطر فاتورة الشراء الجاي، ولازم يبقى آخر سعر شراء فعلي.
+    /// لو مفيش شراء اتسجل قبل كده، تكلفة الوحدة اللي المستخدم كتبها بتفضل زي ما هي.
+    /// </summary>
+    private void SyncUnitPurchaseCosts()
+    {
+        if (LastPurchaseCost <= 0m)
+        {
+            return;
+        }
+
+        foreach (var unit in Units)
+        {
+            unit.SyncPurchaseCostFromBaseCost(LastPurchaseCost);
+        }
     }
 
     public void SetActive(bool isActive)
@@ -404,3 +578,4 @@ public class Item : AuditableEntity
 
     private ICollection<ItemWarehouseStock> eagerGetStocks() => Stocks;
 }
+

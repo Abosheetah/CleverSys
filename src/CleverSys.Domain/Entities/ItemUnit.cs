@@ -83,6 +83,21 @@ public class ItemUnit : AuditableEntity
         Touch();
     }
 
+    /// <summary>
+    /// يزامن تكلفة شراء الوحدة مع تكلفة الوحدة الأساسية (آخر سعر شراء).
+    /// التكلفة × معامل التحويل = تكلفة الوحدة (كرتونة، باكيت، ...).
+    /// </summary>
+    public void SyncPurchaseCostFromBaseCost(decimal costPerBaseUnit)
+    {
+        if (costPerBaseUnit < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(costPerBaseUnit), "التكلفة لا يمكن أن تكون سالبة.");
+        }
+
+        PurchaseCost = Math.Round(costPerBaseUnit * ConversionFactor, 4, MidpointRounding.AwayFromZero);
+        Touch();
+    }
+
     public void Update(
         decimal conversionFactor,
         decimal purchaseCost,
@@ -106,3 +121,4 @@ public class ItemUnit : AuditableEntity
         Touch();
     }
 }
+

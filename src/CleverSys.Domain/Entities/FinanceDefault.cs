@@ -36,6 +36,10 @@ public class FinanceDefault : AuditableEntity
     public Guid? SalesReturnsAccountId { get; private set; }
     public Account? SalesReturnsAccount { get; private set; }
 
+    /// <summary>حساب الأرصدة الافتتاحية (حقوق ملكية) — الطرف الدائن لقيد الرصيد الافتتاحي للمخزون.</summary>
+    public Guid? OpeningBalanceAccountId { get; private set; }
+    public Account? OpeningBalanceAccount { get; private set; }
+
     protected FinanceDefault()
     {
     }
@@ -51,7 +55,8 @@ public class FinanceDefault : AuditableEntity
         Guid? expenseAccountId,
         Guid? writeOffAccountId,
         Guid? outputTaxAccountId,
-        Guid? salesReturnsAccountId)
+        Guid? salesReturnsAccountId,
+        Guid? openingBalanceAccountId = null)
     {
         CashAccountId = cashAccountId;
         BankAccountId = bankAccountId;
@@ -64,6 +69,7 @@ public class FinanceDefault : AuditableEntity
         WriteOffAccountId = writeOffAccountId;
         OutputTaxAccountId = outputTaxAccountId;
         SalesReturnsAccountId = salesReturnsAccountId;
+        OpeningBalanceAccountId = openingBalanceAccountId;
     }
 
     public static FinanceDefault Create(
@@ -77,7 +83,8 @@ public class FinanceDefault : AuditableEntity
         Guid? expenseAccountId,
         Guid? writeOffAccountId,
         Guid? outputTaxAccountId = null,
-        Guid? salesReturnsAccountId = null)
+        Guid? salesReturnsAccountId = null,
+        Guid? openingBalanceAccountId = null)
         => new(
             cashAccountId,
             bankAccountId,
@@ -89,7 +96,15 @@ public class FinanceDefault : AuditableEntity
             expenseAccountId,
             writeOffAccountId,
             outputTaxAccountId,
-            salesReturnsAccountId);
+            salesReturnsAccountId,
+            openingBalanceAccountId);
+
+    /// <summary>يضبط حساب الأرصدة الافتتاحية على صف الإعدادات الموجود (للترقيات).</summary>
+    public void SetOpeningBalanceAccount(Guid? accountId)
+    {
+        OpeningBalanceAccountId = accountId;
+        Touch();
+    }
 
     public FinanceDefault Update(
         Guid? cashAccountId,
@@ -102,7 +117,8 @@ public class FinanceDefault : AuditableEntity
         Guid? expenseAccountId,
         Guid? writeOffAccountId,
         Guid? outputTaxAccountId,
-        Guid? salesReturnsAccountId)
+        Guid? salesReturnsAccountId,
+        Guid? openingBalanceAccountId = null)
     {
         CashAccountId = cashAccountId;
         BankAccountId = bankAccountId;
@@ -115,6 +131,7 @@ public class FinanceDefault : AuditableEntity
         WriteOffAccountId = writeOffAccountId;
         OutputTaxAccountId = outputTaxAccountId;
         SalesReturnsAccountId = salesReturnsAccountId;
+        OpeningBalanceAccountId = openingBalanceAccountId;
         Touch();
 
         return this;

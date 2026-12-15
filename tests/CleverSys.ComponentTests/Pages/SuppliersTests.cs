@@ -10,7 +10,7 @@ namespace CleverSys.ComponentTests.Pages;
 public class SuppliersTests
 {
     [Fact]
-    public void Suppliers_InitialLoading_ShowsLoadingCard()
+    public async Task Suppliers_InitialLoading_ShowsLoadingCard()
     {
         var gate = new TaskCompletionSource<Result<PagedResult<SupplierListItemDto>>>(TaskCreationOptions.RunContinuationsAsynchronously);
         var (ctx, sender, _) = ComponentTestFactory.Create(
@@ -21,7 +21,12 @@ public class SuppliersTests
         Assert.Contains("جارِ التحميل…", cut.Find(".empty-card").TextContent);
 
         gate.SetResult(Result<PagedResult<SupplierListItemDto>>.Success(TestData.PageOf(new List<SupplierListItemDto>())));
-        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("table")));
+        for (var pass = 0; pass < 3; pass++)
+        {
+            await cut.InvokeAsync(() => Task.CompletedTask);
+        }
+
+        Assert.NotNull(cut.Find("table"));
     }
 
     [Fact]

@@ -16,7 +16,7 @@ public class CategoriesTests
     }
 
     [Fact]
-    public void Categories_InitialLoading_ShowsLoadingCard()
+    public async Task Categories_InitialLoading_ShowsLoadingCard()
     {
         var gate = new TaskCompletionSource<Result<ListBaseDataListDto>>(TaskCreationOptions.RunContinuationsAsynchronously);
         var (ctx, sender, _) = ComponentTestFactory.Create(
@@ -27,7 +27,12 @@ public class CategoriesTests
         Assert.Contains("لو رجاءً…", cut.Find(".empty-card").TextContent);
 
         gate.SetResult(Result<ListBaseDataListDto>.Success(TestData.BaseData()));
-        cut.WaitForAssertion(() => Assert.NotNull(cut.Find(".mini-grid")));
+        for (var pass = 0; pass < 3; pass++)
+        {
+            await cut.InvokeAsync(() => Task.CompletedTask);
+        }
+
+        Assert.NotNull(cut.Find(".mini-grid"));
     }
 
     [Fact]
@@ -144,7 +149,7 @@ public class CategoriesTests
     }
 
     [Fact]
-    public void Categories_AddWhileBusy_DisablesButtonAndShowsProgress()
+    public async Task Categories_AddWhileBusy_DisablesButtonAndShowsProgress()
     {
         var gate = new TaskCompletionSource<Result<Guid>>(TaskCreationOptions.RunContinuationsAsynchronously);
         var (ctx, sender, _) = ComponentTestFactory.Create(
@@ -160,11 +165,21 @@ public class CategoriesTests
         cut.Find("input[placeholder=\"مثال: مواد غذائية\"]").Input("مشروبات");
         cut.Find(".form-actions button").Click();
 
-        cut.WaitForAssertion(() => Assert.Equal("…", cut.Find(".form-actions button").TextContent));
+        for (var pass = 0; pass < 3; pass++)
+        {
+            await cut.InvokeAsync(() => Task.CompletedTask);
+        }
+
+        Assert.Equal("…", cut.Find(".form-actions button").TextContent);
         Assert.NotNull(cut.Find(".form-actions button").GetAttribute("disabled"));
 
         gate.SetResult(Result<Guid>.Success(Guid.NewGuid()));
-        cut.WaitForAssertion(() => Assert.Contains("تمت إضافة التصنيف بنجاح.", cut.Markup));
+        for (var pass = 0; pass < 3; pass++)
+        {
+            await cut.InvokeAsync(() => Task.CompletedTask);
+        }
+
+        Assert.Contains("تمت إضافة التصنيف بنجاح.", cut.Markup);
         Assert.Null(cut.Find(".form-actions button").GetAttribute("disabled"));
     }
 }

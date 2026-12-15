@@ -20,10 +20,20 @@ namespace CleverSys.IntegrationTests;
 /// </summary>
 public sealed class PurgeDbFixture : IAsyncLifetime
 {
-    private const string MasterConn =
-        "Server=localhost\\SQLEXPRESS;Database=master;Trusted_Connection=True;TrustServerCertificate=True;Connect Timeout=15";
+    // بادئة إجبارية: أي اسم قاعدة مش بيبدأ بالبادئة دي بيترفض قبل أي اتصال،
+    // عشان الاختبارات دي بتمسح كل بيانات القاعدة اللي بتشتغل عليها.
+    private const string PurgeDbPrefix = "CleverSys_PurgeTests";
 
-    private const string DbName = "CleverSys_PurgeTests";
+    private const string DefaultServer = @"localhost\SQLEXPRESS";
+
+    // اسم القاعدة بيتولّد جوه الاختبار لكل تشغيل (مش ثابت ومش من البيئة)،
+    // والفحص مقفول: ممنوع نلمس أي قاعدة موجودة قبل كده.
+    private string? _server;
+    private string? _dbName;
+    private bool _created;
+
+    private string MasterConn =>
+        $"Server={_server};Database=master;Trusted_Connection=True;TrustServerCertificate=True;Connect Timeout=15";
 
     public ServiceProvider Services { get; private set; } = null!;
     public string ConnectionString { get; private set; } = null!;
@@ -31,22 +41,25 @@ public sealed class PurgeDbFixture : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
+        _server = ResolveServer();
+        _dbName = ResolveDbName();
+
         using (var master = new SqlConnection(MasterConn))
         {
             await master.OpenAsync();
-            using var drop = new SqlCommand(
-                $@"
-IF DB_ID('{DbName}') IS NOT NULL
-BEGIN
-    ALTER DATABASE [{DbName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE;
-    DROP DATABASE [{DbName}];
-END;",
+            using var exists = new SqlCommand(
+                $"SELECT CASE WHEN DB_ID('{_dbName}') IS NULL THEN 0 ELSE 1 END;",
                 master);
-            await drop.ExecuteNonQueryAsync();
+            var present = Convert.ToInt32(await exists.ExecuteScalarAsync() ?? 0);
+            if (present != 0)
+            {
+                throw new InvalidOperationException(
+                    $"قاعدة بالاسم {_dbName} موجودة بالفعل — الاختبار بيعمل قاعدة جديدة بس ومش بيمسح قاعدة موجودة. شغّل تاني وهيتولّد اسم جديد.");
+            }
         }
 
         ConnectionString =
-            $"Server=localhost\\SQLEXPRESS;Database={DbName};Trusted_Connection=True;TrustServerCertificate=True;Connect Timeout=30";
+            $"Server={_server};Database={_dbName};Trusted_Connection=True;TrustServerCertificate=True;Connect Timeout=30";
 
         var services = new ServiceCollection();
         services.AddLogging();
@@ -58,6 +71,9 @@ END;",
         var initializer = scope.ServiceProvider.GetRequiredService<IDatabaseInitializer>();
         await initializer.InitializeAsync();
 
+        // من هنا بس مسموح نمسح: القاعدة دي اللي التشغيل الحالي عملها.
+        _created = true;
+
         var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var admin = await context.Users.FirstAsync(u => u.Username == "admin");
         AdminUserId = admin.Id;
@@ -65,19 +81,81 @@ END;",
 
     public async Task DisposeAsync()
     {
-        await Services.DisposeAsync();
+        if (Services is not null)
+        {
+            await Services.DisposeAsync();
+        }
+
+        // بنمسح القاعدة اللي احنا عملناها بس؛ لو الفحص فشل أو القاعدة كانت موجودة أصلاً، مفيش أي لمس.
+        if (!_created || _server is null || _dbName is null)
+        {
+            return;
+        }
 
         using var master = new SqlConnection(MasterConn);
         await master.OpenAsync();
         using var cmd = new SqlCommand(
             $@"
-IF DB_ID('{DbName}') IS NOT NULL
+IF DB_ID('{_dbName}') IS NOT NULL
 BEGIN
-    ALTER DATABASE [{DbName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE;
-    DROP DATABASE [{DbName}];
+    ALTER DATABASE [{_dbName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE;
+    DROP DATABASE [{_dbName}];
 END;",
             master);
         await cmd.ExecuteNonQueryAsync();
+    }
+
+    // سيرفر الاختبار: افتراضياً SQL Express المحلي، وبيتغيّر في CI عن طريق
+    // CLEVERSYS_TEST_SQL_SERVER (مثلاً (localdb)\MSSQLLocalDB).
+    // فحص مقفول: أي سيرفر مش محلي بيترفض، لأن الاختبارات دي بتعمل قاعدة وتمسحها.
+    private static string ResolveServer()
+    {
+        var configured = Environment.GetEnvironmentVariable("CLEVERSYS_TEST_SQL_SERVER");
+        if (string.IsNullOrWhiteSpace(configured))
+        {
+            return DefaultServer;
+        }
+
+        var normalized = configured.Trim();
+        var isLocal =
+            normalized.Contains("(localdb)", StringComparison.OrdinalIgnoreCase)
+            || normalized.StartsWith("localhost", StringComparison.OrdinalIgnoreCase)
+            || normalized.StartsWith(@".\", StringComparison.OrdinalIgnoreCase)
+            || normalized.StartsWith("(local)", StringComparison.OrdinalIgnoreCase)
+            || normalized.Equals(".", StringComparison.OrdinalIgnoreCase);
+
+        if (isLocal)
+        {
+            return normalized;
+        }
+
+        throw new InvalidOperationException(
+            "اختبارات المسح بتعمل قاعدة وتمسحها، فمسموح بس LocalDB أو سيرفر محلي على نفس الجهاز. " +
+            "أي سيرفر بعيد مرفوض، ومفيش أي إعداد بيفتح الباب لده.");
+    }
+
+    // اسم قاعدة خاص بالمسح: فريد لكل تشغيل بمعرّف عشوائي، ومش بيتشارك مع قاعدة باقي الحزم أبدًا.
+    // وأي اسم مش مطابق لقواعد التسمية بيوقف التشغيل قبل أي اتصال.
+    private static string ResolveDbName()
+    {
+        // الاسم بيتولّد جوه الاختبار نفسه، ومفيش أي متغير بيئة بيوجّهه لقاعدة موجودة.
+        var name = $"{PurgeDbPrefix}_{DateTime.UtcNow:yyyyMMddHHmmss}_{Guid.NewGuid():N}";
+
+        if (!name.StartsWith(PurgeDbPrefix + "_", StringComparison.Ordinal) || name.Length <= PurgeDbPrefix.Length + 1)
+        {
+            throw new InvalidOperationException(
+                $"اسم قاعدة المسح لازم يبدأ بـ {PurgeDbPrefix}_ ويتضمن جزء فريد — الاختبارات بتنشئ القاعدة وتمسحها بالكامل.");
+        }
+
+        foreach (var ch in name)
+        {
+            if (!char.IsLetterOrDigit(ch) && ch != '_')
+            {
+                throw new InvalidOperationException("اسم قاعدة المسح لازم يكون حروف وأرقام وشرطة سفلية بس.");
+            }
+        }
+
+        return name;
     }
 
     public IServiceScope CreateScope()

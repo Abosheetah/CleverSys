@@ -58,13 +58,17 @@ public enum SystemPermission : long
     // تحويل المخزون بين المخازن (شحن/استلام مستند تحويل واحد في خطوتين)
     StockTransfers = 1 << 28,
 
+    // تكلفة الصنف وهامشه — للأدمن/المالك بس، مش للكاشير ولا أي مستخدم عادي
+    ViewItemCost = 1 << 30,
+
     All = QuickSale | Sales | Installments | Purchases | PurchaseReturns
         | Items | DeactivateItems | Categories | InventoryAdjustments | StockTransfers
         | Customers | CustomerLedger | CustomerPayments | DebitNotes | CreditNotes
         | Suppliers | SupplierPayments
         | Expenses | Accounts | AccountsChart | OpeningBalances
         | Shifts | Reports | Notifications
-        | Users | Permissions | Settings | CompanyProfile | ReceiptPrinting | BarcodePrinting,
+        | Users | Permissions | Settings | CompanyProfile | ReceiptPrinting | BarcodePrinting
+        | ViewItemCost,
 }
 
 public static class SystemPermissionPolicy
@@ -72,7 +76,8 @@ public static class SystemPermissionPolicy
     public static SystemPermission BasePermissions(UserRole role) => role switch
     {
         UserRole.Admin => SystemPermission.All,
-        UserRole.Manager => SystemPermission.All,
+        // المدير بياخد كل الصلاحيات ما عدا تكلفة الصنف وهامشه — دي للأدمن/المالك بس.
+        UserRole.Manager => SystemPermission.All & ~SystemPermission.ViewItemCost,
         UserRole.Cashier => SystemPermission.QuickSale | SystemPermission.Sales | SystemPermission.Installments
                           | SystemPermission.Items | SystemPermission.Categories | SystemPermission.InventoryAdjustments
                           | SystemPermission.StockTransfers
@@ -103,3 +108,4 @@ public static class SystemPermissionPolicy
     public static bool HasPermission(UserRole role, long permissionFlags, SystemPermission permission) =>
         role == UserRole.Admin || EffectivePermissions(role, permissionFlags).HasFlag(permission);
 }
+

@@ -124,6 +124,20 @@
                                 <span class="octi octi-barcode"></span>
                             </button>
                         </div>
+                        @* تكلفة الصنف وهامشه — للأدمن/المالك بس، وبتتحدّث من فواتير الشراء *@
+                        @if (CanViewCost())
+                        {
+                        <div class="cost-strip">
+                            <div class="cost-cell">
+                                <span class="cost-label">متوسط التكلفة</span>
+                                <span class="cost-value @(HasAverageCost(item) ? "" : "muted")">@CostText(item)</span>
+                            </div>
+                            <div class="cost-cell">
+                                <span class="cost-label">هامش الربح</span>
+                                <span class="cost-value @(HasAverageCost(item) ? "" : "muted")">@MarginText(item)</span>
+                            </div>
+                        </div>
+                        }
                     </div>
                 }
             </div>
@@ -268,4 +282,25 @@
 
     private static string AvatarGlyph(ItemListItemDto item) =>
         string.IsNullOrEmpty(item.Name) ? "؟" : item.Name[..1];
+
+    // تكلفة الصنف بتتحسب من فواتير الشراء، فلو لسه ما اتشراش بنقول «غير محدّثة»
+    // بدل ما نعرض صفر أو هامش 100%.
+    private bool CanViewCost() => CurrentUser.HasPermission(SystemPermission.ViewItemCost);
+
+    private static bool HasAverageCost(ItemListItemDto item) => item.AverageCost > 0m;
+
+    private static string CostText(ItemListItemDto item) =>
+        HasAverageCost(item) ? item.AverageCost.ToString("N2") : "غير محدّثة";
+
+    private static string MarginText(ItemListItemDto item)
+    {
+        if (!HasAverageCost(item) || item.DefaultSellingPrice <= 0m)
+        {
+            return "—";
+        }
+
+        var margin = (item.DefaultSellingPrice - item.AverageCost) / item.DefaultSellingPrice * 100m;
+        return Math.Round(margin, 1, MidpointRounding.AwayFromZero).ToString("N1") + "%";
+    }
 }
+

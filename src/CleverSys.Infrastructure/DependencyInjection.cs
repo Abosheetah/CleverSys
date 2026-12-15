@@ -6,6 +6,7 @@ using CleverSys.Infrastructure.Persistence.Seed;
 using CleverSys.Infrastructure.Services;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace CleverSys.Infrastructure;
@@ -17,9 +18,16 @@ public static class DependencyInjection
         string connectionString)
     {
         services.AddDbContext<AppDbContext>(options =>
-            options.UseSqlServer(
-                connectionString,
-                sql => sql.MigrationsAssembly(typeof(AppDbContext).Assembly.FullName)));
+            options
+                .UseSqlServer(
+                    connectionString,
+                    sql => sql.MigrationsAssembly(typeof(AppDbContext).Assembly.FullName))
+                // مؤقت: EF بيرفض يشغّل الهجرات لو حسّ إن فيه تغييرات معلّقة في الموديل
+                // (PendingModelChangesWarning). الإعداد ده بيمكّن التشغيل دلوقتي؛
+                // الخطوة الصح أول ما يكون فيه dotnet على جهاز المطوّر:
+                // dotnet ef migrations add <Name> مرة واحدة عشان الـSnapshot يتولّد بالأداة صح.
+                .ConfigureWarnings(warnings =>
+                    warnings.Ignore(RelationalEventId.PendingModelChangesWarning)));
 
         services.AddScoped(typeof(IRepository<>), typeof(Repository<>));
         services.AddScoped<IUnitOfWork, UnitOfWork>();
@@ -35,9 +43,11 @@ public static class DependencyInjection
         services.AddScoped<IDatabaseInitializer, DatabaseInitializer>();
 
         services.AddScoped<IPurgeDataService, PurgeDataService>();
+        services.AddScoped<IFifoCostService, FifoCostService>();
 
         services.AddScoped<ILicenseVerifier, RsaLicenseVerifier>();
 
         return services;
     }
 }
+

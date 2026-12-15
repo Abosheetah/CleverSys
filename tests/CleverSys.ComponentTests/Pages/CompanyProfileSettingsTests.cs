@@ -23,7 +23,7 @@ public class CompanyProfileSettingsTests
             TestData.CompanyProfileBundle(profile ?? TestData.CompanyProfile(), branches));
 
     [Fact]
-    public void Profile_Loading_ShowsLoadingCard()
+    public async Task Profile_Loading_ShowsLoadingCard()
     {
         var gate = new TaskCompletionSource<Result<CompanyProfileBundleDto>>(TaskCreationOptions.RunContinuationsAsynchronously);
         var (ctx, sender, _) = ComponentTestFactory.Create(
@@ -31,10 +31,20 @@ public class CompanyProfileSettingsTests
                           .Returns(gate.Task));
         using var cut = Render(ctx);
 
-        cut.WaitForAssertion(() => Assert.Contains("جارِ التحميل…", cut.Find(".empty-card").TextContent));
+        for (var pass = 0; pass < 3; pass++)
+        {
+            await cut.InvokeAsync(() => Task.CompletedTask);
+        }
+
+        Assert.Contains("جارِ التحميل…", cut.Find(".empty-card").TextContent);
 
         gate.SetResult(Result<CompanyProfileBundleDto>.Success(TestData.CompanyProfileBundle()));
-        cut.WaitForAssertion(() => Assert.Equal(5, cut.FindAll(".form-row-card").Count));
+        for (var pass = 0; pass < 3; pass++)
+        {
+            await cut.InvokeAsync(() => Task.CompletedTask);
+        }
+
+        Assert.Equal(5, cut.FindAll(".form-row-card").Count);
     }
 
     [Fact]

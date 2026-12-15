@@ -13,10 +13,74 @@ namespace CleverSys.IntegrationTests;
 
 public sealed class TestFixture : IAsyncLifetime
 {
-    private const string MasterConn =
-        "Server=localhost\\SQLEXPRESS;Database=master;Trusted_Connection=True;TrustServerCertificate=True;Connect Timeout=15";
+    // سيرفر الاختبار: افتراضياً SQL Express المحلي على جهاز المطوّر، وبيتغيّر في CI
+    // عن طريق متغير البيئة CLEVERSYS_TEST_SQL_SERVER (مثلاً (localdb)\MSSQLLocalDB).
+    private static readonly string ServerName = ResolveServerName();
 
-    private const string DbName = "CleverSys_IntegrationTests";
+    private static string ResolveServerName()
+    {
+        var configured = Environment.GetEnvironmentVariable("CLEVERSYS_TEST_SQL_SERVER");
+        if (string.IsNullOrWhiteSpace(configured))
+        {
+            return @"localhost\SQLEXPRESS";
+        }
+
+        // حماية: الاختبارات بتنشئ وتمسح قاعدة ثابتة الاسم، فممنوع تتوجه لسيرفر بعيد.
+        // مسموح بس LocalDB أو سيرفر محلي على نفس الجهاز.
+        var normalized = configured.Trim();
+        var isLocal =
+            normalized.Contains("(localdb)", StringComparison.OrdinalIgnoreCase)
+            || normalized.StartsWith("localhost", StringComparison.OrdinalIgnoreCase)
+            || normalized.StartsWith(@".\", StringComparison.OrdinalIgnoreCase)
+            || normalized.StartsWith("(local)", StringComparison.OrdinalIgnoreCase)
+            || normalized.Equals(".", StringComparison.OrdinalIgnoreCase);
+
+        if (!isLocal)
+        {
+            throw new InvalidOperationException(
+                "CLEVERSYS_TEST_SQL_SERVER لازم يكون LocalDB أو سيرفر محلي — الاختبارات بتنشئ وتمسح قاعدة بيانات.");
+        }
+
+        return normalized;
+    }
+
+    private static string MasterConn =>
+        $"Server={ServerName};Database=master;Trusted_Connection=True;TrustServerCertificate=True;Connect Timeout=15";
+
+    private const string DefaultDbName = "CleverSys_IntegrationTests";
+    private const string CiDbNamePrefix = "CleverSys_IntegrationTests_CI_";
+
+    // في وضع CI لازم اسم قاعدة فريد بالبادئة دي — عشان الاختبارات ما تمسحش قاعدة مطوّر.
+    private static readonly bool IsCiMode =
+        !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("CLEVERSYS_TEST_SQL_SERVER"));
+
+    private static readonly string DbName = ResolveDbName();
+
+    private static string ResolveDbName()
+    {
+        var configured = Environment.GetEnvironmentVariable("CLEVERSYS_TEST_DB_NAME");
+        if (!IsCiMode)
+        {
+            return DefaultDbName;
+        }
+
+        var name = (configured ?? string.Empty).Trim();
+        if (!name.StartsWith(CiDbNamePrefix, StringComparison.Ordinal) || name.Length <= CiDbNamePrefix.Length)
+        {
+            throw new InvalidOperationException(
+                $"اسم قاعدة الاختبار في CI لازم يبدأ بـ {CiDbNamePrefix} — الاختبارات بتنشئ القاعدة وتمسحها.");
+        }
+
+        foreach (var ch in name)
+        {
+            if (!char.IsLetterOrDigit(ch) && ch != '_')
+            {
+                throw new InvalidOperationException("اسم قاعدة الاختبار لازم يكون حروف وأرقام وشرطة سفلية بس.");
+            }
+        }
+
+        return name;
+    }
 
     public ServiceProvider Services { get; private set; } = null!;
     public string ConnectionString { get; private set; } = null!;
@@ -39,7 +103,7 @@ END;",
         }
 
         ConnectionString =
-            $"Server=localhost\\SQLEXPRESS;Database={DbName};Trusted_Connection=True;TrustServerCertificate=True;Connect Timeout=30";
+            $"Server={ServerName};Database={DbName};Trusted_Connection=True;TrustServerCertificate=True;Connect Timeout=30";
 
         var services = new ServiceCollection();
         services.AddLogging();

@@ -29,6 +29,7 @@ public sealed record GetDashboardQuery(DateOnly? From = null, DateOnly? To = nul
 
 public sealed class GetDashboardQueryHandler(
     IRepository<SalesInvoice> salesInvoices,
+    IRepository<SalesInvoiceItem> salesItems,
     IRepository<Supplier> suppliers,
     IRepository<Expense> expenses,
     IRepository<PurchaseInvoice> purchaseInvoices,
@@ -86,15 +87,26 @@ public sealed class GetDashboardQueryHandler(
             .Where(i => !i.IsDeleted && i.IsActive && i.Stocks.Any(s => s.Quantity <= s.DangerQuantity))
             .CountAsync(ct);
 
-        var topSellers = await salesInvoices.Query().AsNoTracking()
-            .Include(i => i.Items).ThenInclude(it => it.Item)
-            .Where(i => i.Status == InvoiceStatus.Posted && !i.IsDeleted && i.InvoiceDate >= monthStart)
-            .SelectMany(i => i.Items.Select(it => new { it.Item.Name, it.Quantity, Revenue = (it.FinalPrice * it.Quantity) - it.DiscountAmount }))
+        // بنقرأ سطور البيع من مجموعتها مباشرة بأعمدة بسيطة، والتجميع بيحصل في الذاكرة
+        // عشان الاستعلام يفضل قابل للترجمة على كل إصدارات EF.
+        var topSellerRows = await salesItems.Query().AsNoTracking()
+            .Where(it => it.Invoice.Status == InvoiceStatus.Posted
+                && !it.Invoice.IsDeleted
+                && it.Invoice.InvoiceDate >= monthStart)
+            .Select(it => new
+            {
+                it.Item.Name,
+                it.Quantity,
+                Revenue = (it.FinalPrice * it.Quantity) - it.DiscountAmount
+            })
+            .ToListAsync(ct);
+
+        var topSellers = topSellerRows
             .GroupBy(g => g.Name)
             .OrderByDescending(g => g.Sum(x => x.Revenue))
             .Select(g => new TopSellerDto(g.Key, g.Sum(x => x.Quantity), g.Sum(x => x.Revenue)))
             .Take(10)
-            .ToListAsync(ct);
+            .ToList();
 
         var returnedTotalMonth = await posted.Where(i => i.InvoiceDate >= monthStart).SumAsync(i => (decimal?)i.ReturnedAmount, ct) ?? 0;
 
@@ -115,3 +127,4 @@ public sealed class GetDashboardQueryHandler(
         return Result<DashboardDto>.Success(dto);
     }
 }
+

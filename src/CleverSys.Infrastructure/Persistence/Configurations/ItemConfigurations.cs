@@ -14,6 +14,9 @@ public sealed class ItemConfiguration : IEntityTypeConfiguration<Item>
     {
         builder.ToTable("Items");
 
+        builder.Property(i => i.AverageCost).HasPrecision(18, 4);
+        builder.Property(i => i.LastPurchaseCost).HasPrecision(18, 4);
+
         builder.Property(i => i.WeightCode).HasMaxLength(5);
 
         builder.HasIndex(i => i.WeightCode)

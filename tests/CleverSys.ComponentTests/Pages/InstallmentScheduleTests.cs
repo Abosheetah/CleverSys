@@ -25,10 +25,11 @@ public class InstallmentScheduleTests
             completed: false,
             installments: new[]
             {
-                TestData.Installment(1, amount: 20m, paid: 20m, isPaid: true),
-                TestData.Installment(2, amount: 20m),
-                TestData.Installment(3, amount: 20m),
-                TestData.Installment(4, amount: 20m),
+                // تواريخ صريحة: المدفوع فات، وغير المدفوع لسه مستحق.
+                TestData.Installment(1, amount: 20m, paid: 20m, isPaid: true, dueDate: DateTime.Today.AddDays(-5)),
+                TestData.Installment(2, amount: 20m, dueDate: DateTime.Today.AddDays(15)),
+                TestData.Installment(3, amount: 20m, dueDate: DateTime.Today.AddDays(45)),
+                TestData.Installment(4, amount: 20m, dueDate: DateTime.Today.AddDays(75)),
             });
         var (ctx, sender, _) = ComponentTestFactory.Create(
             sender: s => s.Returns<GetInstallmentPlanQuery, InstallmentPlanDto>(plan));

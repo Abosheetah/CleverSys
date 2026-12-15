@@ -13,7 +13,7 @@ namespace CleverSys.ComponentTests.Pages;
 public class SettingsTests
 {
     [Fact]
-    public void Settings_Loading_ShowsWaitingCard()
+    public async Task Settings_Loading_ShowsWaitingCard()
     {
         var baseData = TestData.BaseData();
         var gate = new TaskCompletionSource<Result<ListBaseDataListDto>>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -25,7 +25,12 @@ public class SettingsTests
         Assert.Contains("لو رجاءً…", cut.Find(".empty-card").TextContent);
 
         gate.SetResult(Result<ListBaseDataListDto>.Success(baseData));
-        cut.WaitForAssertion(() => Assert.Equal(9, cut.FindAll(".form-row-card").Count));
+        for (var pass = 0; pass < 3; pass++)
+        {
+            await cut.InvokeAsync(() => Task.CompletedTask);
+        }
+
+        Assert.Equal(9, cut.FindAll(".form-row-card").Count);
     }
 
     [Fact]

@@ -1,0 +1,102 @@
+name: tests
+
+on:
+  push:
+    branches: [ feature/item-cost-average ]
+  workflow_dispatch:
+
+jobs:
+  unit-tests:
+    name: Unit tests (Windows)
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Domain tests
+        run: dotnet test tests/CleverSys.Domain.Tests/CleverSys.Domain.Tests.csproj
+
+      - name: Cost flow tests
+        run: dotnet test tests/CleverSys.CostFlow.Tests/CleverSys.CostFlow.Tests.csproj
+
+  sql-integration:
+    name: SQL integration on disposable LocalDB (Windows)
+    runs-on: windows-latest
+
+    env:
+      # قاعدة فريدة لكل تشغيل على LocalDB الخاص بالرَنَّر.
+      # مفيش أي اتصال بأي قاعدة حقيقية، والاسم متولّد من رقم التشغيل.
+      CLEVERSYS_TEST_SQL_SERVER: '(localdb)\MSSQLLocalDB'
+      CLEVERSYS_TEST_DB_NAME: 'CleverSys_IntegrationTests_CI_${{ github.run_id }}'
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Prepare LocalDB
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          Write-Host "== sqllocaldb version =="
+          sqllocaldb info
+          if ($LASTEXITCODE -ne 0) { throw "sqllocaldb غير موجود على الرَنَّر" }
+
+          if (-not (sqllocaldb info MSSQLLocalDB 2>$null)) {
+            Write-Host "== creating MSSQLLocalDB =="
+            sqllocaldb create MSSQLLocalDB -s
+            if ($LASTEXITCODE -ne 0) { throw "فشل إنشاء MSSQLLocalDB" }
+          }
+
+          Write-Host "== starting MSSQLLocalDB =="
+          sqllocaldb start MSSQLLocalDB
+          $startCode = $LASTEXITCODE
+          if ($startCode -ne 0) { Write-Host "start exit code: $startCode" }
+
+          Write-Host "== state =="
+          $infoText = (sqllocaldb info MSSQLLocalDB | Out-String)
+          Write-Host $infoText
+          if ($infoText -notmatch 'State:\s+Running') { throw "MSSQLLocalDB مش شغال" }
+
+      - name: Integration tests
+        shell: pwsh
+        run: |
+          dotnet test tests/CleverSys.IntegrationTests/CleverSys.IntegrationTests.csproj --logger "console;verbosity=normal" 2>&1 | Tee-Object -FilePath integration.log
+          $code = $LASTEXITCODE
+          $failed = Select-String -Path integration.log -Pattern '^\s*Failed\s+CleverSys\.' | ForEach-Object { $_.Line.Trim() }
+          if ($failed) {
+            foreach ($f in $failed) { Write-Host "::error::$f" }
+          } else {
+            Write-Host "مفيش اختبارات فاشلة"
+          }
+          exit $code
+
+  component-tests:
+    name: Component tests (bUnit, Windows)
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Install MAUI Windows workload
+        run: dotnet workload install maui-windows
+
+      - name: Component tests
+        run: dotnet test tests/CleverSys.ComponentTests/CleverSys.ComponentTests.csproj

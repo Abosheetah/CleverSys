@@ -13,8 +13,10 @@ public sealed class ReceiveStockTransferCommandHandler(
     IRepository<StockTransfer> transfers,
     IRepository<Item> items,
     IRepository<ItemWarehouseStock> warehouseStocks,
+    IRepository<InventoryCostConsumption> consumptions,
     IUnitOfWork unitOfWork,
-    ICurrentUser currentUser)
+    ICurrentUser currentUser,
+    IFifoCostService fifoCost)
     : IRequestHandler<ReceiveStockTransferCommand, Result<StockTransferDto>>
 {
     public async Task<Result<StockTransferDto>> Handle(ReceiveStockTransferCommand request, CancellationToken ct)
@@ -70,6 +72,27 @@ public sealed class ReceiveStockTransferCommandHandler(
                     line.Quantity,
                     StockMovementType.TransferIn,
                     reference: transfer.Number);
+
+                // طبقة مخزن الوجهة بتتفتح بتكلفة الشحنة نفسها (اللي اتسحبت من طبقات المصدر).
+                var shipped = await consumptions.Query()
+                    .Where(c => c.SourceLineId == line.Id && c.SourceType == "StockTransferIssue")
+                    .ToListAsync(ct);
+
+                var shippedQuantity = shipped.Sum(c => c.Quantity);
+                var shippedCost = shipped.Sum(c => c.Quantity * c.UnitCost);
+                var unitCost = shippedQuantity > 0m
+                    ? Math.Round(shippedCost / shippedQuantity, 4, MidpointRounding.AwayFromZero)
+                    : item.AverageCost;
+
+                fifoCost.AddLayer(
+                    line.ItemId,
+                    transfer.ToWarehouseId,
+                    line.Quantity,
+                    unitCost,
+                    DateTime.Now,
+                    "StockTransferReceipt",
+                    transfer.Id,
+                    transfer.Number);
             }
 
             transfer.Receive();

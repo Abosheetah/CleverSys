@@ -11,7 +11,7 @@ namespace CleverSys.ComponentTests.Pages;
 public class ReceiptTemplatesSettingsTests
 {
     [Fact]
-    public void Templates_Loading_ShowsLoadingCard()
+    public async Task Templates_Loading_ShowsLoadingCard()
     {
         var gate = new TaskCompletionSource<Result<IReadOnlyList<ReceiptTemplateDto>>>(TaskCreationOptions.RunContinuationsAsynchronously);
         var (ctx, sender, _) = ComponentTestFactory.Create(
@@ -19,11 +19,21 @@ public class ReceiptTemplatesSettingsTests
                           .Returns(gate.Task));
         using var cut = ctx.Render<CleverSys.App.Components.Pages.ReceiptTemplatesSettings>();
 
-        cut.WaitForAssertion(() => Assert.Contains("جارِ التحميل…", cut.Find(".empty-card").TextContent));
+        for (var pass = 0; pass < 3; pass++)
+        {
+            await cut.InvokeAsync(() => Task.CompletedTask);
+        }
+
+        Assert.Contains("جارِ التحميل…", cut.Find(".empty-card").TextContent);
 
         gate.SetResult(Result<IReadOnlyList<ReceiptTemplateDto>>.Success(
             new List<ReceiptTemplateDto> { TestData.ReceiptTemplate() }));
-        cut.WaitForAssertion(() => Assert.Single(cut.FindAll(".form-row-card")));
+        for (var pass = 0; pass < 3; pass++)
+        {
+            await cut.InvokeAsync(() => Task.CompletedTask);
+        }
+
+        Assert.Single(cut.FindAll(".form-row-card"));
     }
 
     [Fact]

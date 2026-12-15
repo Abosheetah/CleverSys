@@ -186,6 +186,13 @@
                     <span class="octi octi-cash"></span>
                     <span class="slim-label">تقرير الخزنة</span>
                 </NavLink>
+                @if (Can(SystemPermission.ViewItemCost))
+                {
+                    <NavLink class="slim-item" href="reports/item-profit">
+                        <span class="octi octi-chart"></span>
+                        <span class="slim-label">ربح وهامش الصنف</span>
+                    </NavLink>
+                }
             }
             @if (Can(SystemPermission.Notifications))
             {
@@ -332,3 +339,4 @@
     private string AvatarInitial() =>
         string.IsNullOrEmpty(CurrentUser.Username) ? "ك" : CurrentUser.Username[..1].ToUpperInvariant();
 }
+

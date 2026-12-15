@@ -19,7 +19,8 @@ public sealed record AccountDefaults(
     Guid ExpenseId,
     Guid WriteOffId,
     Guid? OutputTaxId = null,
-    Guid? SalesReturnsId = null);
+    Guid? SalesReturnsId = null,
+    Guid? OpeningBalanceId = null);
 
 /// <summary>
 /// يوفر الحسابات الافتراضية من إعدادات النظام — بديلاً عن أكواد الحسابات المثبتة في الكود.
@@ -71,6 +72,7 @@ public sealed class AccountDefaultsService(IRepository<FinanceDefault> defaults)
             d.ExpenseAccountId!.Value,
             d.WriteOffAccountId!.Value,
             d.OutputTaxAccountId,
-            d.SalesReturnsAccountId));
+            d.SalesReturnsAccountId,
+            d.OpeningBalanceAccountId));
     }
 }
