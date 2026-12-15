@@ -10,7 +10,7 @@ namespace CleverSys.ComponentTests.Pages;
 public class InstallmentsTests
 {
     [Fact]
-    public void Installments_Loading_ShowsLoadingCard()
+    public async Task Installments_Loading_ShowsLoadingCard()
     {
         var gate = new TaskCompletionSource<Result<PagedResult<InstallmentPlanListItemDto>>>(TaskCreationOptions.RunContinuationsAsynchronously);
         var (ctx, sender, _) = ComponentTestFactory.Create(
@@ -22,7 +22,12 @@ public class InstallmentsTests
 
         gate.SetResult(Result<PagedResult<InstallmentPlanListItemDto>>.Success(
             TestData.PageOf(new List<InstallmentPlanListItemDto>())));
-        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("table")));
+        for (var pass = 0; pass < 3; pass++)
+        {
+            await cut.InvokeAsync(() => Task.CompletedTask);
+        }
+
+        Assert.NotNull(cut.Find("table"));
     }
 
     [Fact]
