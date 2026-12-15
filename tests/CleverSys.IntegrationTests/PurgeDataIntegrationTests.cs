@@ -26,10 +26,11 @@ public sealed class PurgeDbFixture : IAsyncLifetime
 
     private const string DefaultServer = @"localhost\SQLEXPRESS";
 
-    // اسم القاعدة بيتحسب وقت التشغيل (مش ثابت) وبيقبل تخصيص من CI،
-    // وبيفشل بشكل مقفول لو الاسم مش آمن أو مش فريد أو متساوي مع قاعدة باقي الحزم.
+    // اسم القاعدة بيتولّد جوه الاختبار لكل تشغيل (مش ثابت ومش من البيئة)،
+    // والفحص مقفول: ممنوع نلمس أي قاعدة موجودة قبل كده.
     private string? _server;
     private string? _dbName;
+    private bool _created;
 
     private string MasterConn =>
         $"Server={_server};Database=master;Trusted_Connection=True;TrustServerCertificate=True;Connect Timeout=15";
@@ -46,15 +47,15 @@ public sealed class PurgeDbFixture : IAsyncLifetime
         using (var master = new SqlConnection(MasterConn))
         {
             await master.OpenAsync();
-            using var drop = new SqlCommand(
-                $@"
-IF DB_ID('{_dbName}') IS NOT NULL
-BEGIN
-    ALTER DATABASE [{_dbName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE;
-    DROP DATABASE [{_dbName}];
-END;",
+            using var exists = new SqlCommand(
+                $"SELECT CASE WHEN DB_ID('{_dbName}') IS NULL THEN 0 ELSE 1 END;",
                 master);
-            await drop.ExecuteNonQueryAsync();
+            var present = Convert.ToInt32(await exists.ExecuteScalarAsync() ?? 0);
+            if (present != 0)
+            {
+                throw new InvalidOperationException(
+                    $"قاعدة بالاسم {_dbName} موجودة بالفعل — الاختبار بيعمل قاعدة جديدة بس ومش بيمسح قاعدة موجودة. شغّل تاني وهيتولّد اسم جديد.");
+            }
         }
 
         ConnectionString =
@@ -70,6 +71,9 @@ END;",
         var initializer = scope.ServiceProvider.GetRequiredService<IDatabaseInitializer>();
         await initializer.InitializeAsync();
 
+        // من هنا بس مسموح نمسح: القاعدة دي اللي التشغيل الحالي عملها.
+        _created = true;
+
         var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var admin = await context.Users.FirstAsync(u => u.Username == "admin");
         AdminUserId = admin.Id;
@@ -82,8 +86,8 @@ END;",
             await Services.DisposeAsync();
         }
 
-        // لو الاسم ما اتحلّش (فشل الفحص) مفيش قاعدة اتعملت أصلاً — ما بنلمسش أي حاجة.
-        if (_server is null || _dbName is null)
+        // بنمسح القاعدة اللي احنا عملناها بس؛ لو الفحص فشل أو القاعدة كانت موجودة أصلاً، مفيش أي لمس.
+        if (!_created || _server is null || _dbName is null)
         {
             return;
         }
@@ -103,7 +107,7 @@ END;",
 
     // سيرفر الاختبار: افتراضياً SQL Express المحلي، وبيتغيّر في CI عن طريق
     // CLEVERSYS_TEST_SQL_SERVER (مثلاً (localdb)\MSSQLLocalDB).
-    // فحص مقفول: سيرفر مش محلي بيترفض إلا لو اتسمح صراحةً، لأن الاختبارات بتمسح القاعدة.
+    // فحص مقفول: أي سيرفر مش محلي بيترفض، لأن الاختبارات دي بتعمل قاعدة وتمسحها.
     private static string ResolveServer()
     {
         var configured = Environment.GetEnvironmentVariable("CLEVERSYS_TEST_SQL_SERVER");
@@ -125,25 +129,17 @@ END;",
             return normalized;
         }
 
-        var optIn = Environment.GetEnvironmentVariable("CLEVERSYS_ALLOW_PURGE_ON_NON_LOCALDB");
-        if (!string.Equals(optIn, "1", StringComparison.Ordinal))
-        {
-            throw new InvalidOperationException(
-                "اختبارات المسح بتمسح قاعدة كاملة، فمسموح بس LocalDB أو سيرفر محلي. " +
-                "لو متأكد إن السيرفر مؤقت ومخصوص للاختبارات، اضبط CLEVERSYS_ALLOW_PURGE_ON_NON_LOCALDB=1.");
-        }
-
-        return normalized;
+        throw new InvalidOperationException(
+            "اختبارات المسح بتعمل قاعدة وتمسحها، فمسموح بس LocalDB أو سيرفر محلي على نفس الجهاز. " +
+            "أي سيرفر بعيد مرفوض، ومفيش أي إعداد بيفتح الباب لده.");
     }
 
-    // اسم قاعدة خاص بالمسح: فريد لكل تشغيل، ومش بيتشارك مع قاعدة باقي الحزم أبدًا.
-    // لو مش متحدد في البيئة بيتولّد بمعرّف فريد، وأي اسم مش مطابق للقواعد بيوقف التشغيل فورًا.
+    // اسم قاعدة خاص بالمسح: فريد لكل تشغيل بمعرّف عشوائي، ومش بيتشارك مع قاعدة باقي الحزم أبدًا.
+    // وأي اسم مش مطابق لقواعد التسمية بيوقف التشغيل قبل أي اتصال.
     private static string ResolveDbName()
     {
-        var configured = Environment.GetEnvironmentVariable("CLEVERSYS_PURGE_DB_NAME");
-        var name = string.IsNullOrWhiteSpace(configured)
-            ? $"{PurgeDbPrefix}_{DateTime.UtcNow:yyyyMMddHHmmss}_{Guid.NewGuid():N}"
-            : configured.Trim();
+        // الاسم بيتولّد جوه الاختبار نفسه، ومفيش أي متغير بيئة بيوجّهه لقاعدة موجودة.
+        var name = $"{PurgeDbPrefix}_{DateTime.UtcNow:yyyyMMddHHmmss}_{Guid.NewGuid():N}";
 
         if (!name.StartsWith(PurgeDbPrefix + "_", StringComparison.Ordinal) || name.Length <= PurgeDbPrefix.Length + 1)
         {
@@ -157,14 +153,6 @@ END;",
             {
                 throw new InvalidOperationException("اسم قاعدة المسح لازم يكون حروف وأرقام وشرطة سفلية بس.");
             }
-        }
-
-        var shared = Environment.GetEnvironmentVariable("CLEVERSYS_TEST_DB_NAME");
-        if (!string.IsNullOrWhiteSpace(shared)
-            && string.Equals(name, shared.Trim(), StringComparison.OrdinalIgnoreCase))
-        {
-            throw new InvalidOperationException(
-                "قاعدة المسح ممنوع تكون نفس قاعدة باقي اختبارات التكامل — كل واحدة لازم تكون معزولة.");
         }
 
         return name;
