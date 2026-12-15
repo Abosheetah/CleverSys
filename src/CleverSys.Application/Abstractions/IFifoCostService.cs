@@ -38,7 +38,23 @@ public interface IFifoCostService
         CancellationToken ct = default);
 
     /// <summary>
+    /// يستهلك كمية من طبقات فاتورة شراء معيّنة الأول (مرتجع شراء)، وبعدها من باقي المخزن.
+    /// </summary>
+    Task<Result<decimal>> ConsumeFromPurchaseAsync(
+        Guid itemId,
+        Guid warehouseId,
+        Guid purchaseInvoiceId,
+        decimal quantity,
+        decimal fallbackUnitCost,
+        string sourceType,
+        DateTime occurredAt,
+        Guid? sourceId = null,
+        Guid? sourceLineId = null,
+        CancellationToken ct = default);
+
+    /// <summary>
     /// يرجّع كمية للطبقات اللي خرجت منها أصلاً (مرتجع بيع) ويرجّع تكلفتها.
+    /// كل نداء بيرجّع المتبقي من صافي السطر، فالمرتجع الجزئي المتكرر بيفضل صح.
     /// </summary>
     Task<Result<decimal>> RestoreAsync(
         Guid itemId,
@@ -46,5 +62,7 @@ public interface IFifoCostService
         Guid sourceLineId,
         decimal quantity,
         decimal fallbackUnitCost,
+        string sourceType,
+        DateTime occurredAt,
         CancellationToken ct = default);
 }
