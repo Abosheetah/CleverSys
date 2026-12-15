@@ -20,10 +20,19 @@ namespace CleverSys.IntegrationTests;
 /// </summary>
 public sealed class PurgeDbFixture : IAsyncLifetime
 {
-    private const string MasterConn =
-        "Server=localhost\\SQLEXPRESS;Database=master;Trusted_Connection=True;TrustServerCertificate=True;Connect Timeout=15";
+    // بادئة إجبارية: أي اسم قاعدة مش بيبدأ بالبادئة دي بيترفض قبل أي اتصال،
+    // عشان الاختبارات دي بتمسح كل بيانات القاعدة اللي بتشتغل عليها.
+    private const string PurgeDbPrefix = "CleverSys_PurgeTests";
 
-    private const string DbName = "CleverSys_PurgeTests";
+    private const string DefaultServer = @"localhost\SQLEXPRESS";
+
+    // اسم القاعدة بيتحسب وقت التشغيل (مش ثابت) وبيقبل تخصيص من CI،
+    // وبيفشل بشكل مقفول لو الاسم مش آمن أو مش فريد أو متساوي مع قاعدة باقي الحزم.
+    private string? _server;
+    private string? _dbName;
+
+    private string MasterConn =>
+        $"Server={_server};Database=master;Trusted_Connection=True;TrustServerCertificate=True;Connect Timeout=15";
 
     public ServiceProvider Services { get; private set; } = null!;
     public string ConnectionString { get; private set; } = null!;
@@ -31,22 +40,25 @@ public sealed class PurgeDbFixture : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
+        _server = ResolveServer();
+        _dbName = ResolveDbName();
+
         using (var master = new SqlConnection(MasterConn))
         {
             await master.OpenAsync();
             using var drop = new SqlCommand(
                 $@"
-IF DB_ID('{DbName}') IS NOT NULL
+IF DB_ID('{_dbName}') IS NOT NULL
 BEGIN
-    ALTER DATABASE [{DbName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE;
-    DROP DATABASE [{DbName}];
+    ALTER DATABASE [{_dbName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE;
+    DROP DATABASE [{_dbName}];
 END;",
                 master);
             await drop.ExecuteNonQueryAsync();
         }
 
         ConnectionString =
-            $"Server=localhost\\SQLEXPRESS;Database={DbName};Trusted_Connection=True;TrustServerCertificate=True;Connect Timeout=30";
+            $"Server={_server};Database={_dbName};Trusted_Connection=True;TrustServerCertificate=True;Connect Timeout=30";
 
         var services = new ServiceCollection();
         services.AddLogging();
@@ -65,19 +77,97 @@ END;",
 
     public async Task DisposeAsync()
     {
-        await Services.DisposeAsync();
+        if (Services is not null)
+        {
+            await Services.DisposeAsync();
+        }
+
+        // لو الاسم ما اتحلّش (فشل الفحص) مفيش قاعدة اتعملت أصلاً — ما بنلمسش أي حاجة.
+        if (_server is null || _dbName is null)
+        {
+            return;
+        }
 
         using var master = new SqlConnection(MasterConn);
         await master.OpenAsync();
         using var cmd = new SqlCommand(
             $@"
-IF DB_ID('{DbName}') IS NOT NULL
+IF DB_ID('{_dbName}') IS NOT NULL
 BEGIN
-    ALTER DATABASE [{DbName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE;
-    DROP DATABASE [{DbName}];
+    ALTER DATABASE [{_dbName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE;
+    DROP DATABASE [{_dbName}];
 END;",
             master);
         await cmd.ExecuteNonQueryAsync();
+    }
+
+    // سيرفر الاختبار: افتراضياً SQL Express المحلي، وبيتغيّر في CI عن طريق
+    // CLEVERSYS_TEST_SQL_SERVER (مثلاً (localdb)\MSSQLLocalDB).
+    // فحص مقفول: سيرفر مش محلي بيترفض إلا لو اتسمح صراحةً، لأن الاختبارات بتمسح القاعدة.
+    private static string ResolveServer()
+    {
+        var configured = Environment.GetEnvironmentVariable("CLEVERSYS_TEST_SQL_SERVER");
+        if (string.IsNullOrWhiteSpace(configured))
+        {
+            return DefaultServer;
+        }
+
+        var normalized = configured.Trim();
+        var isLocal =
+            normalized.Contains("(localdb)", StringComparison.OrdinalIgnoreCase)
+            || normalized.StartsWith("localhost", StringComparison.OrdinalIgnoreCase)
+            || normalized.StartsWith(@".\", StringComparison.OrdinalIgnoreCase)
+            || normalized.StartsWith("(local)", StringComparison.OrdinalIgnoreCase)
+            || normalized.Equals(".", StringComparison.OrdinalIgnoreCase);
+
+        if (isLocal)
+        {
+            return normalized;
+        }
+
+        var optIn = Environment.GetEnvironmentVariable("CLEVERSYS_ALLOW_PURGE_ON_NON_LOCALDB");
+        if (!string.Equals(optIn, "1", StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException(
+                "اختبارات المسح بتمسح قاعدة كاملة، فمسموح بس LocalDB أو سيرفر محلي. " +
+                "لو متأكد إن السيرفر مؤقت ومخصوص للاختبارات، اضبط CLEVERSYS_ALLOW_PURGE_ON_NON_LOCALDB=1.");
+        }
+
+        return normalized;
+    }
+
+    // اسم قاعدة خاص بالمسح: فريد لكل تشغيل، ومش بيتشارك مع قاعدة باقي الحزم أبدًا.
+    // لو مش متحدد في البيئة بيتولّد بمعرّف فريد، وأي اسم مش مطابق للقواعد بيوقف التشغيل فورًا.
+    private static string ResolveDbName()
+    {
+        var configured = Environment.GetEnvironmentVariable("CLEVERSYS_PURGE_DB_NAME");
+        var name = string.IsNullOrWhiteSpace(configured)
+            ? $"{PurgeDbPrefix}_{DateTime.UtcNow:yyyyMMddHHmmss}_{Guid.NewGuid():N}"
+            : configured.Trim();
+
+        if (!name.StartsWith(PurgeDbPrefix + "_", StringComparison.Ordinal) || name.Length <= PurgeDbPrefix.Length + 1)
+        {
+            throw new InvalidOperationException(
+                $"اسم قاعدة المسح لازم يبدأ بـ {PurgeDbPrefix}_ ويتضمن جزء فريد — الاختبارات بتنشئ القاعدة وتمسحها بالكامل.");
+        }
+
+        foreach (var ch in name)
+        {
+            if (!char.IsLetterOrDigit(ch) && ch != '_')
+            {
+                throw new InvalidOperationException("اسم قاعدة المسح لازم يكون حروف وأرقام وشرطة سفلية بس.");
+            }
+        }
+
+        var shared = Environment.GetEnvironmentVariable("CLEVERSYS_TEST_DB_NAME");
+        if (!string.IsNullOrWhiteSpace(shared)
+            && string.Equals(name, shared.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(
+                "قاعدة المسح ممنوع تكون نفس قاعدة باقي اختبارات التكامل — كل واحدة لازم تكون معزولة.");
+        }
+
+        return name;
     }
 
     public IServiceScope CreateScope()
