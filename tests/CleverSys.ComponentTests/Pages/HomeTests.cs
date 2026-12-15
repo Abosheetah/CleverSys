@@ -12,7 +12,7 @@ namespace CleverSys.ComponentTests.Pages;
 public class HomeTests
 {
     [Fact]
-    public void Home_InitialLoading_ShowsLoadingMessageBeforeQueryCompletes()
+    public async Task Home_InitialLoading_ShowsLoadingMessageBeforeQueryCompletes()
     {
         var gate = new TaskCompletionSource<Result<LookupsDto>>(TaskCreationOptions.RunContinuationsAsynchronously);
         var (ctx, sender, _) = ComponentTestFactory.Create(
@@ -23,7 +23,12 @@ public class HomeTests
         Assert.Contains("جارِ تحميل البيانات…", cut.Find(".inline-msg.ok").TextContent);
 
         gate.SetResult(Result<LookupsDto>.Success(TestData.Lookups()));
-        cut.WaitForAssertion(() => Assert.NotNull(cut.Find(".sale-hero")));
+        for (var pass = 0; pass < 3; pass++)
+        {
+            await cut.InvokeAsync(() => Task.CompletedTask);
+        }
+
+        Assert.NotNull(cut.Find(".sale-hero"));
     }
 
     [Fact]
