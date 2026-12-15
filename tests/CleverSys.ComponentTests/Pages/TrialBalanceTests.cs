@@ -10,7 +10,7 @@ namespace CleverSys.ComponentTests.Pages;
 public class TrialBalanceTests
 {
     [Fact]
-    public void TrialBalance_Loading_ShowsLoadingCard()
+    public async Task TrialBalance_Loading_ShowsLoadingCard()
     {
         var gate = new TaskCompletionSource<Result<TrialBalanceDto>>(TaskCreationOptions.RunContinuationsAsynchronously);
         var (ctx, sender, _) = ComponentTestFactory.Create(
@@ -21,7 +21,12 @@ public class TrialBalanceTests
         Assert.Contains("جارِ التحميل…", cut.Find(".empty-card").TextContent);
 
         gate.SetResult(Result<TrialBalanceDto>.Success(TestData.TrialBalance()));
-        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("table")));
+        for (var pass = 0; pass < 3; pass++)
+        {
+            await cut.InvokeAsync(() => Task.CompletedTask);
+        }
+
+        Assert.NotNull(cut.Find("table"));
     }
 
     [Fact]
