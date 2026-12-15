@@ -16,7 +16,7 @@ public class PrintQueueTests
         ctx.Render<CleverSys.App.Components.Pages.PrintQueue>();
 
     [Fact]
-    public void Queue_Loading_ShowsLoadingCard()
+    public async Task Queue_Loading_ShowsLoadingCard()
     {
         var gate = new TaskCompletionSource<Result<PendingPrintJobsDto>>(TaskCreationOptions.RunContinuationsAsynchronously);
         var (ctx, sender, _) = ComponentTestFactory.Create(
@@ -28,10 +28,20 @@ public class PrintQueueTests
             });
         using var cut = Render(ctx);
 
-        cut.WaitForAssertion(() => Assert.Contains("جارِ التحميل…", cut.Find(".empty-card").TextContent));
+        for (var pass = 0; pass < 3; pass++)
+        {
+            await cut.InvokeAsync(() => Task.CompletedTask);
+        }
+
+        Assert.Contains("جارِ التحميل…", cut.Find(".empty-card").TextContent);
 
         gate.SetResult(Result<PendingPrintJobsDto>.Success(TestData.PendingPrintJobs()));
-        cut.WaitForAssertion(() => Assert.Equal(3, cut.FindAll(".form-row-card").Count));
+        for (var pass = 0; pass < 3; pass++)
+        {
+            await cut.InvokeAsync(() => Task.CompletedTask);
+        }
+
+        Assert.Equal(3, cut.FindAll(".form-row-card").Count);
     }
 
     [Fact]
