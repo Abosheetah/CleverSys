@@ -539,7 +539,7 @@
         if (Guid.TryParse(warehouseId, out var wid))
         {
             var batch = await Mediator.Send(new GetItemBatchQuery(item.Id, wid));
-            if (batch.IsSuccess && batch.Value is { } info)
+            if (batch is not null && batch.IsSuccess && batch.Value is { } info)
             {
                 created.BatchExpiry = info.ExpiryDate;
                 created.BatchLot = info.LotNumber;
