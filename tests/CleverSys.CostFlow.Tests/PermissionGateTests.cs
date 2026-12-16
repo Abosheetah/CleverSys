@@ -5,7 +5,8 @@ using CleverSys.Shared;
 using MediatR;
 using System.Reflection;
 
-namespace CleverSys.CostFlow.Tests;
+namespace CleverSys.CostFlow.Tests
+{
 
 /// <summary>
 /// بوابة الصلاحيات والترخيص: أي أمر كتابة يُرفض بلا صلاحية، وأي أمر غير مربوط بصلاحية
@@ -166,6 +167,8 @@ public sealed class PermissionGateTests
 
     private static Type ResponseType(Type commandType) =>
         commandType.GetInterfaces().First(IsRequestInterface).GetGenericArguments()[0];
+}
+
 }
 
 namespace CleverSys.Application.Features.Sales
