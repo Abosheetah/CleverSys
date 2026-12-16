@@ -2,6 +2,9 @@ using CleverSys.Application.Abstractions;
 using CleverSys.Application.Common.Behaviors;
 using CleverSys.Domain.Enums;
 using CleverSys.Shared;
+using CleverSys.Application.Features.Misc;
+using CleverSys.Application.Features.Sales;
+using CleverSys.Application.Features.Unmapped;
 using MediatR;
 using System.Reflection;
 
@@ -68,7 +71,7 @@ public sealed class PermissionGateTests
         where TRequest : IRequest<Result>
     {
         var behavior = new PermissionBehavior<TRequest, Result>(user, gate ?? new FakeLicenseGate(true));
-        return behavior.Handle(request, () => Task.FromResult(new Result()), CancellationToken.None);
+        return behavior.Handle(request, _ => Task.FromResult(new Result()), CancellationToken.None);
     }
 
     [Fact]
