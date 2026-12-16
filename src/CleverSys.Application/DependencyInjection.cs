@@ -27,6 +27,7 @@ public static class DependencyInjection
         services.AddTransient(typeof(IPipelineBehavior<,>), typeof(ConcurrencyRetryBehavior<,>));
 
         services.AddScoped<IPostingService, PostingService>();
+        services.AddScoped<CleverSys.Application.Features.Backup.BackupRunner>();
         services.AddScoped<IAccountDefaultsService, AccountDefaultsService>();
         services.AddScoped<ISalesNotePostingService, SalesNotePostingService>();
 
