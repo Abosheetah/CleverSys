@@ -43,6 +43,8 @@ public static class DependencyInjection
         services.AddScoped<IDatabaseInitializer, DatabaseInitializer>();
 
         services.AddScoped<IPurgeDataService, PurgeDataService>();
+        services.AddScoped<IBackupService, SqlBackupService>();
+        services.AddSingleton<DailyBackupScheduler>();
         services.AddScoped<IFifoCostService, FifoCostService>();
 
         services.AddScoped<ILicenseVerifier, RsaLicenseVerifier>();
