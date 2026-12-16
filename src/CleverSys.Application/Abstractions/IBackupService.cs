@@ -22,4 +22,10 @@ public interface IBackupService
     Task<Result<IReadOnlyList<BackupFileInfo>>> ApplyRetentionAsync(string folderPath, int retentionCount, CancellationToken ct = default);
 
     Task<Result> RestoreBackupAsync(string fullPath, CancellationToken ct = default);
+
+    /// <summary>
+    /// يسترجع النسخة إلى قاعدة بيانات جديدة باسم مختلف (قاعدة مؤقتة للفحص/التدريب)،
+    /// مع إعادة توجيه ملفات البيانات والسجل عبر MOVE. لا يمس القاعدة الحالية.
+    /// </summary>
+    Task<Result> RestoreBackupToNewDatabaseAsync(string fullPath, string targetDatabase, CancellationToken ct = default);
 }
