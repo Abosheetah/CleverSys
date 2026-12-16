@@ -133,7 +133,10 @@ public sealed class PermissionGateTests
     public void EveryCommandInTheApplication_HasAGateDecision()
     {
         var assembly = typeof(ProbeSalesCommand).Assembly;
-        var commands = CommandTypes(assembly);
+        // أمر الاختبار «ProbeUnmappedCommand» مقصود أنه بلا صلاحية لاختبار الرفض، فلا يُحسب هنا.
+        var commands = CommandTypes(assembly)
+            .Where(type => type != typeof(ProbeUnmappedCommand))
+            .ToList();
 
         Assert.NotEmpty(commands);
 
