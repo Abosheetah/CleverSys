@@ -71,6 +71,7 @@ public class AppDbContext : DbContext
     public DbSet<JournalEntryLine> JournalEntryLines => Set<JournalEntryLine>();
     public DbSet<FinanceDefault> FinanceDefaults => Set<FinanceDefault>();
     public DbSet<AccountingPeriodSetting> AccountingPeriodSettings => Set<AccountingPeriodSetting>();
+    public DbSet<BackupSetting> BackupSettings => Set<BackupSetting>();
 
     public DbSet<User> Users => Set<User>();
 
