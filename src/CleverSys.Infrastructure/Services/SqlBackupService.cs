@@ -158,6 +158,97 @@ public sealed class SqlBackupService(AppDbContext context) : IBackupService
         }
     }
 
+    public async Task<Result> RestoreBackupToNewDatabaseAsync(
+        string fullPath,
+        string targetDatabase,
+        CancellationToken ct = default)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(fullPath) || !File.Exists(fullPath))
+            {
+                return Result.Failure("ملف النسخة الاحتياطية غير موجود في المجلد المحدد.");
+            }
+
+            if (string.IsNullOrWhiteSpace(targetDatabase))
+            {
+                return Result.Failure("اسم قاعدة البيانات الهدف مطلوب.");
+            }
+
+            var connectionString = context.Database.GetConnectionString();
+            if (string.IsNullOrWhiteSpace(connectionString))
+            {
+                return Result.Failure("تعذر قراءة بيانات الاتصال بقاعدة البيانات.");
+            }
+
+            var masterConnectionString = new SqlConnectionStringBuilder(connectionString)
+            {
+                InitialCatalog = "master",
+            }.ConnectionString;
+
+            await using var connection = new SqlConnection(masterConnectionString);
+            await connection.OpenAsync(ct);
+
+            var dataFolder = await ScalarAsync(connection, "SELECT CAST(SERVERPROPERTY('InstanceDefaultDataPath') AS nvarchar(400))", ct);
+            var logFolder = await ScalarAsync(connection, "SELECT CAST(SERVERPROPERTY('InstanceDefaultLogPath') AS nvarchar(400))", ct);
+
+            if (string.IsNullOrWhiteSpace(dataFolder))
+            {
+                dataFolder = Path.GetTempPath();
+            }
+
+            if (string.IsNullOrWhiteSpace(logFolder))
+            {
+                logFolder = dataFolder;
+            }
+
+            var moves = new List<string>();
+
+            await using (var listCommand = connection.CreateCommand())
+            {
+                listCommand.CommandText = $"RESTORE FILELISTONLY FROM DISK = {QuoteString(fullPath)}";
+                listCommand.CommandTimeout = 0;
+
+                await using var reader = await listCommand.ExecuteReaderAsync(ct);
+
+                while (await reader.ReadAsync(ct))
+                {
+                    var logicalName = reader.GetString(0);
+                    var fileType = reader.GetString(2);
+                    var isLog = string.Equals(fileType, "L", StringComparison.OrdinalIgnoreCase);
+                    var targetPath = Path.Combine(
+                        isLog ? logFolder.Trim() : dataFolder.Trim(),
+                        $"{targetDatabase}{(isLog ? ".ldf" : ".mdf")}");
+
+                    moves.Add($"MOVE {QuoteString(logicalName)} TO {QuoteString(targetPath)}");
+                }
+            }
+
+            if (moves.Count == 0)
+            {
+                return Result.Failure("تعذر قراءة ملفات النسخة الاحتياطية — الملف غير صالح أو غير مقروء لحساب خدمة SQL.");
+            }
+
+            var sql = $"RESTORE DATABASE {QuoteName(targetDatabase)} FROM DISK = {QuoteString(fullPath)} WITH {string.Join(", ", moves)}, REPLACE, RECOVERY";
+            await ExecuteAsync(connection, sql, ct);
+
+            return Result.Success();
+        }
+        catch (Exception ex)
+        {
+            return Result.Failure($"تعذر استرجاع النسخة إلى قاعدة جديدة: {ex.Message}");
+        }
+    }
+
+    private static async Task<string?> ScalarAsync(SqlConnection connection, string sql, CancellationToken ct)
+    {
+        await using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        command.CommandTimeout = 0;
+        var value = await command.ExecuteScalarAsync(ct);
+        return value is null or DBNull ? null : Convert.ToString(value);
+    }
+
     private static async Task ExecuteAsync(SqlConnection connection, string sql, CancellationToken ct)
     {
         await using var command = connection.CreateCommand();
