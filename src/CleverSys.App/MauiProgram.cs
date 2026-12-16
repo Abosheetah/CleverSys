@@ -65,6 +65,9 @@ public static class MauiProgram
                 .GetRequiredService<IDatabaseInitializer>()
                 .InitializeAsync()
                 .ConfigureAwait(false);
+
+            // بعد ما القاعدة تبقى جاهزة: نشغّل فحص النسخة الاحتياطية اليومية.
+            app.Services.GetRequiredService<CleverSys.Infrastructure.Services.DailyBackupScheduler>().Start();
         }
         catch (Exception ex)
         {
