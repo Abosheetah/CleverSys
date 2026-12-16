@@ -4,7 +4,7 @@ on:
   push:
     branches: [ feature/item-deactivate ]
   pull_request:
-    branches: [ main, feature/item-deactivate ]
+    branches: [ main, feature/item-deactivate, feature/daily-backup ]
   workflow_dispatch:
 
 jobs:
