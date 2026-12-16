@@ -107,6 +107,7 @@ public static class CommandPermissionMap
         ["Accounts"] = GateDecision.For(SystemPermission.Accounts),
         ["Periods"] = GateDecision.For(SystemPermission.Accounts),
         ["Treasury"] = GateDecision.For(SystemPermission.Reports),
+        ["Shifts"] = GateDecision.For(SystemPermission.Shifts),
         ["Installments"] = GateDecision.For(SystemPermission.Installments),
         ["Sales"] = GateDecision.For(SystemPermission.QuickSale, SystemPermission.Sales),
         ["SalesNotes"] = GateDecision.For(SystemPermission.CreditNotes, SystemPermission.DebitNotes),
