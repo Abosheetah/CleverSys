@@ -189,16 +189,26 @@
 
     private async Task LoadLotsAsync()
     {
-        var content = await Sender.Send(new GetLabelContentQuery(EntityId, EntityType));
-        if (!content.IsSuccess || content.Value is null)
+        // فشل تحميل الدفعات مايجبش يمنع عرض الملصق نفسه: بنرجع لقائمة فاضية
+        // والملصق يطبع بدون صلاحية، زي صنف مالوش دفعات مسجّلة.
+        try
+        {
+            var content = await Sender.Send(new GetLabelContentQuery(EntityId, EntityType));
+            if (!content.IsSuccess || content.Value is null)
+            {
+                lots = new List<LabelLotDto>();
+                selectedLot = null;
+                return;
+            }
+
+            lots = content.Value.AvailableLots;
+            selectedLot = content.Value.LotNumber;
+        }
+        catch (Exception)
         {
             lots = new List<LabelLotDto>();
             selectedLot = null;
-            return;
         }
-
-        lots = content.Value.AvailableLots;
-        selectedLot = content.Value.LotNumber;
     }
 
     private static string LotLabel(LabelLotDto lot)
