@@ -23,6 +23,39 @@
             <div class="alert-error">@error</div>
         }
 
+        @if (message != null)
+        {
+            <div class="badge-success">@message</div>
+        }
+
+        @if (firstRunNeedsPassword)
+        {
+            <p class="brand-sub">
+                أول تشغيل: عيّن كلمة سر لحساب المدير قبل الدخول.
+            </p>
+
+            <div class="field">
+                <label>كلمة السر الجديدة</label>
+                <input class="form-control form-control-lg" type="password" placeholder="••••••••" @bind="newPassword" @bind:event="oninput" />
+            </div>
+            <div class="field">
+                <label>تأكيد كلمة السر</label>
+                <input class="form-control form-control-lg" type="password" placeholder="••••••••" @bind="confirmPassword" @bind:event="oninput" />
+            </div>
+
+            <button class="btn btn-primary btn-block btn-lg" disabled="@busy" @onclick="SetInitialPasswordAsync">
+                @(busy ? "جارٍ الحفظ…" : "حفظ كلمة السر")
+            </button>
+        }
+        else
+        {
+            @if (legacyDefaultPassword)
+            {
+                <div class="alert-error">
+                    حساب المدير لسه على كلمة السر الافتراضية القديمة — غيّرها من شاشة المستخدمين قبل أي استخدام حقيقي.
+                </div>
+            }
+
         <div class="field">
             <label>اسم المستخدم</label>
             <input class="form-control form-control-lg" placeholder="admin" @bind="username" @bind:event="oninput" />
@@ -35,20 +68,72 @@
         <button class="btn btn-primary btn-block btn-lg" disabled="@busy" @onclick="DoLogin">
             @(busy ? "جارٍ الدخول…" : "دخول")
         </button>
+        }
     </div>
 </div>
 
 @code {
     private string username = string.Empty;
     private string password = string.Empty;
+    private string newPassword = string.Empty;
+    private string confirmPassword = string.Empty;
     private bool busy;
     private string? error;
+    private string? message;
+    private bool firstRunNeedsPassword;
+    private bool legacyDefaultPassword;
 
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
         if (CurrentUser.IsAuthenticated)
         {
             Nav.NavigateTo("", forceLoad: false);
+            return;
+        }
+
+        await LoadFirstRunStateAsync();
+    }
+
+    private async Task LoadFirstRunStateAsync()
+    {
+        try
+        {
+            var state = await Mediator.Send(new GetFirstRunStateQuery());
+            if (state is { IsSuccess: true, Value: { } value })
+            {
+                firstRunNeedsPassword = value.AdminNeedsPassword;
+                legacyDefaultPassword = value.AdminUsesLegacyDefault;
+            }
+        }
+        catch
+        {
+            // لو تعذر الفحص نكمل بشاشة الدخول العادية.
+        }
+    }
+
+    private async Task SetInitialPasswordAsync()
+    {
+        error = null;
+        message = null;
+        busy = true;
+        try
+        {
+            var result = await Mediator.Send(new SetInitialAdminPasswordCommand(newPassword, confirmPassword));
+            if (!result.IsSuccess)
+            {
+                error = result.Error;
+                return;
+            }
+
+            firstRunNeedsPassword = false;
+            legacyDefaultPassword = false;
+            newPassword = string.Empty;
+            confirmPassword = string.Empty;
+            message = "تم تعيين كلمة سر المدير — سجّل الدخول الآن.";
+        }
+        finally
+        {
+            busy = false;
         }
     }
 
