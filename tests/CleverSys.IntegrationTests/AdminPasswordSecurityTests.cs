@@ -59,13 +59,20 @@ public sealed class AdminPasswordSecurityTests(TestFixture fixture)
         var admin = await context.Users.SingleAsync(u => u.Id == fixture.AdminUserId);
         var originalHash = admin.PasswordHash;
 
+        // الأدمن بقى بيتزرع من غير باسورد افتراضي (passwordHash: null)،
+        // فبنحط باسورد معروف قبل الاختبار بدل ما نفترض "123".
+        const string currentPassword = "current-password";
+
         try
         {
-            var result = await sender.Send(new ChangeAdminPasswordCommand("123", "new-password"));
+            admin.SetPasswordHash(hasher.Hash(currentPassword));
+            await context.SaveChangesAsync();
+
+            var result = await sender.Send(new ChangeAdminPasswordCommand(currentPassword, "new-password"));
 
             Assert.True(result.IsSuccess, result.Error);
             Assert.True(hasher.Verify("new-password", admin.PasswordHash!));
-            Assert.False(hasher.Verify("123", admin.PasswordHash!));
+            Assert.False(hasher.Verify(currentPassword, admin.PasswordHash!));
         }
         finally
         {
