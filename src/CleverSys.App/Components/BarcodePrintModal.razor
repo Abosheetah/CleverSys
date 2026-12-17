@@ -39,6 +39,21 @@
                     <label class="field">عدد النسخ
                         <input class="form-control" type="number" min="1" max="5" @bind="quantity" />
                     </label>
+                    <label class="field">الدفعة
+                        @if (lots.Count == 0)
+                        {
+                            <span class="form-hint">لا توجد دفعات مسجّلة لهذا الصنف — الملصق هيطبع بدون صلاحية.</span>
+                        }
+                        else
+                        {
+                            <select class="form-control" @bind="selectedLot">
+                                @foreach (var lot in lots)
+                                {
+                                    <option value="@lot.LotNumber">@LotLabel(lot)</option>
+                                }
+                            </select>
+                        }
+                    </label>
                 </div>
             }
         </div>
@@ -72,6 +87,8 @@
     private IReadOnlyList<LabelTemplateDto> templates = new List<LabelTemplateDto>();
     private Guid? selectedTemplateId;
     private int quantity = 1;
+    private IReadOnlyList<LabelLotDto> lots = new List<LabelLotDto>();
+    private string? selectedLot;
     private BarcodePrintPreviewDto? preview;
     private bool loading;
     private bool busy;
@@ -153,6 +170,7 @@
             if (result.IsSuccess)
             {
                 preview = result.Value;
+                await LoadLotsAsync();
             }
             else
             {
@@ -168,6 +186,25 @@
             loading = false;
         }
     }
+
+    private async Task LoadLotsAsync()
+    {
+        var content = await Sender.Send(new GetLabelContentQuery(EntityId, EntityType));
+        if (!content.IsSuccess || content.Value is null)
+        {
+            lots = new List<LabelLotDto>();
+            selectedLot = null;
+            return;
+        }
+
+        lots = content.Value.AvailableLots;
+        selectedLot = content.Value.LotNumber;
+    }
+
+    private static string LotLabel(LabelLotDto lot)
+        => lot.ExpiryDate is { } expiry
+            ? $"{lot.LotNumber} — تنتهي {expiry:yyyy-MM-dd}"
+            : lot.LotNumber;
 
     private async Task OnTemplateChanged(ChangeEventArgs e)
     {
@@ -195,7 +232,8 @@
                 string.IsNullOrWhiteSpace(BarcodeValue) ? preview?.BarcodeValue ?? EntityId.ToString() : BarcodeValue,
                 selectedTemplateId.Value,
                 PrinterConfigurationId: null,
-                Copies: Math.Max(1, quantity)));
+                Copies: Math.Max(1, quantity),
+                PreferredLotNumber: selectedLot));
             messageIsError = !result.IsSuccess;
             message = result.IsSuccess ? "أُرسلت مهمة الطباعة بنجاح." : result.Error;
         }
