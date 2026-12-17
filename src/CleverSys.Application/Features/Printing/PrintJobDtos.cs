@@ -25,7 +25,8 @@ public sealed record PrintJobDto(
     PrintJobType PrintJobType = PrintJobType.Receipt,
     string? BarcodeValue = null,
     Guid? LabelTemplateId = null,
-    Guid? PrinterConfigurationId = null);
+    Guid? PrinterConfigurationId = null,
+    string? PreferredLotNumber = null);
 
 public sealed record PendingPrintJobsDto(
     IReadOnlyList<PrintJobDto> QueuedOrProcessing,
@@ -56,5 +57,6 @@ internal static class PrintJobMapper
         job.PrintJobType,
         job.BarcodeValue,
         job.LabelTemplateId,
-        job.PrinterConfigurationId);
+        job.PrinterConfigurationId,
+        job.PreferredLotNumber);
 }
