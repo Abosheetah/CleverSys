@@ -64,6 +64,12 @@ public class PrintJob : AuditableEntity
     /// </summary>
     public Guid? PrinterConfigurationId { get; private set; }
 
+    /// <summary>
+    /// الدفعة التي اختارها المستخدم للملصق (اختياري). لو فاضية يطبع الملصق
+    /// صلاحية أقرب دفعة (FEFO) وقت الطباعة.
+    /// </summary>
+    public string? PreferredLotNumber { get; private set; }
+
     protected PrintJob()
     {
     }
@@ -85,7 +91,8 @@ public class PrintJob : AuditableEntity
         PrintJobType printJobType,
         string? barcodeValue = null,
         Guid? labelTemplateId = null,
-        Guid? printerConfigurationId = null)
+        Guid? printerConfigurationId = null,
+        string? preferredLotNumber = null)
     {
         DocumentType = documentType;
         DocumentId = documentId;
@@ -104,6 +111,7 @@ public class PrintJob : AuditableEntity
         BarcodeValue = barcodeValue;
         LabelTemplateId = labelTemplateId;
         PrinterConfigurationId = printerConfigurationId;
+        PreferredLotNumber = preferredLotNumber;
     }
 
     public static PrintJob Create(
@@ -123,7 +131,8 @@ public class PrintJob : AuditableEntity
         PrintJobType printJobType = PrintJobType.Receipt,
         string? barcodeValue = null,
         Guid? labelTemplateId = null,
-        Guid? printerConfigurationId = null)
+        Guid? printerConfigurationId = null,
+        string? preferredLotNumber = null)
     {
         if (documentType is ReceiptDocumentType.None && printJobType == PrintJobType.Receipt)
         {
@@ -162,7 +171,8 @@ public class PrintJob : AuditableEntity
             printJobType,
             barcodeValue,
             labelTemplateId,
-            printerConfigurationId);
+            printerConfigurationId,
+            NormalizeLot(preferredLotNumber));
     }
 
     public void MarkProcessing()
@@ -217,6 +227,9 @@ public class PrintJob : AuditableEntity
         Status = PrintJobStatus.Queued;
         Touch();
     }
+
+    private static string? NormalizeLot(string? lotNumber)
+        => string.IsNullOrWhiteSpace(lotNumber) ? null : lotNumber.Trim();
 
     private static string? NormalizePrinter(string? printerName) =>
         string.IsNullOrWhiteSpace(printerName) ? null : printerName.Trim();
