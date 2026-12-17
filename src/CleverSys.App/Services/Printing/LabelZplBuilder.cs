@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using CleverSys.Domain.Entities;
 using CleverSys.Application.Features.Printing.Dtos;
@@ -10,15 +11,33 @@ namespace CleverSys.App.Services.Printing;
 /// </summary>
 public interface ILabelZplBuilder
 {
-    byte[] BuildZpl(LabelTemplateDto template, PrinterConfigurationDto printer, string barcodeValue, int copies = 1);
+    byte[] BuildZpl(
+        LabelTemplateDto template,
+        PrinterConfigurationDto printer,
+        string barcodeValue,
+        int copies = 1,
+        LabelContent? content = null);
 }
 
 public sealed class LabelZplBuilder : ILabelZplBuilder
 {
     private const double MmPerInch = 25.4;
 
-    public byte[] BuildZpl(LabelTemplateDto template, PrinterConfigurationDto printer, string barcodeValue, int copies = 1)
+    public byte[] BuildZpl(
+        LabelTemplateDto template,
+        PrinterConfigurationDto printer,
+        string barcodeValue,
+        int copies = 1,
+        LabelContent? content = null)
     {
+        var nameText = content?.Name ?? string.Empty;
+        var priceText = content?.Price is { } price
+            ? price.ToString("0.00", CultureInfo.InvariantCulture)
+            : string.Empty;
+        var expiryText = content?.ExpiryDate is { } expiry
+            ? expiry.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+            : string.Empty;
+        var lotText = content?.LotNumber ?? string.Empty;
         var sb = new StringBuilder();
         sb.Append("^XA");
 
@@ -38,19 +57,19 @@ public sealed class LabelZplBuilder : ILabelZplBuilder
                     y += WriteBarcode(sb, printer, template, barcodeValue, left, y);
                     break;
                 case "name":
-                    y += WriteTextLine(sb, printer, template, barcodeValue, left, y, 24);
+                    y += WriteTextLine(sb, printer, template, nameText, left, y, 24);
                     break;
                 case "price":
-                    y += WriteTextLine(sb, printer, template, string.Empty, left, y, 24);
+                    y += WriteTextLine(sb, printer, template, priceText, left, y, 24);
                     break;
                 case "expiry":
-                    y += WriteTextLine(sb, printer, template, string.Empty, left, y, 24);
+                    y += WriteTextLine(sb, printer, template, expiryText, left, y, 24);
                     break;
                 case "warehouse":
-                    y += WriteTextLine(sb, printer, template, string.Empty, left, y, 24);
+                    y += WriteTextLine(sb, printer, template, lotText, left, y, 24);
                     break;
                 case "location":
-                    y += WriteTextLine(sb, printer, template, string.Empty, left, y, 24);
+                    y += WriteTextLine(sb, printer, template, lotText, left, y, 24);
                     break;
             }
         }
