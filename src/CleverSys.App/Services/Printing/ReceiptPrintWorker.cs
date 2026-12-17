@@ -1,5 +1,6 @@
 using CleverSys.Application.Features.CompanyProfile;
 using CleverSys.Application.Features.Printing;
+using CleverSys.Application.Features.Printing.Dtos;
 using CleverSys.Application.Features.ReceiptTemplates;
 using CleverSys.Application.Features.Sales;
 using CleverSys.Domain.Enums;
@@ -153,7 +154,22 @@ public sealed class ReceiptPrintWorker : IReceiptPrintWorker
             throw new InvalidOperationException("لا يمكن استكمال إعدادات الطابعة للملصقات.");
         }
 
-        var bytes = zplBuilder.BuildZpl(template, printerResult.Value!, job.BarcodeValue ?? job.DocumentNumber, job.Copies);
+        // محتوى الملصق: الاسم والسعر من الصنف، والدفعة والصلاحية من المخزون
+        // (أقرب صلاحية افتراضياً، أو الدفعة التي اختارها المستخدم).
+        var contentResult = await sender.Send(
+            new GetLabelContentQuery(job.DocumentId, "Item", job.PreferredLotNumber),
+            ct);
+
+        var content = contentResult.IsSuccess && contentResult.Value is { } labelContent
+            ? new LabelContent(labelContent.Name, labelContent.Price, labelContent.ExpiryDate, labelContent.LotNumber)
+            : null;
+
+        var bytes = zplBuilder.BuildZpl(
+            template,
+            printerResult.Value!,
+            job.BarcodeValue ?? job.DocumentNumber,
+            job.Copies,
+            content);
         var path = Path.Combine(directory, $"{Sanitize(job.DocumentNumber)}_{job.Id:N}.zpl");
         await File.WriteAllBytesAsync(path, bytes, ct);
 
