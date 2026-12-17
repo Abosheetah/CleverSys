@@ -37,7 +37,8 @@ public sealed class LabelContentIntegrationTests(TestFixture fixture)
         Assert.Equal(new DateOnly(2027, 1, 31), byDefault.Value.ExpiryDate);
         Assert.False(string.IsNullOrWhiteSpace(byDefault.Value.Name));
         Assert.NotNull(byDefault.Value.Price);
-        Assert.Equal(2, byDefault.Value.AvailableLots.Count);
+        Assert.Contains(byDefault.Value.AvailableLots, lot => lot.LotNumber == "LOT-NEAR");
+        Assert.Contains(byDefault.Value.AvailableLots, lot => lot.LotNumber == "LOT-FAR");
 
         var chosen = await sender.Send(new GetLabelContentQuery(parties.ItemId, "Item", "LOT-FAR"));
         Assert.True(chosen.IsSuccess, chosen.Error);
