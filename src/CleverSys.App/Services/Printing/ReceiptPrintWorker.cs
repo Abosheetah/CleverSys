@@ -23,8 +23,11 @@ public sealed class ReceiptPrintWorker : IReceiptPrintWorker
 {
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<ReceiptPrintWorker> _logger;
+    private static readonly byte[] CutCommand = { 0x1D, 0x56, 0x42, 0x00 };
+
     private readonly IEscPosReceiptEncoder _encoder;
     private readonly IRawPrinterTransport _transport;
+    private readonly IReceiptDriverPrinter _driverPrinter;
     private readonly CancellationTokenSource _cts = new();
     private Task? _loop;
     private volatile bool _started;
@@ -33,12 +36,14 @@ public sealed class ReceiptPrintWorker : IReceiptPrintWorker
         IServiceScopeFactory scopeFactory,
         ILogger<ReceiptPrintWorker> logger,
         IEscPosReceiptEncoder encoder,
-        IRawPrinterTransport transport)
+        IRawPrinterTransport transport,
+        IReceiptDriverPrinter driverPrinter)
     {
         _scopeFactory = scopeFactory;
         _logger = logger;
         _encoder = encoder;
         _transport = transport;
+        _driverPrinter = driverPrinter;
     }
 
     public void Start()
@@ -130,10 +135,29 @@ public sealed class ReceiptPrintWorker : IReceiptPrintWorker
 
             // حراري: بنحوّل النص لبايتات ESC/POS بترميز عربي وبنبعتها خام للطابعة.
             // المهمة ما بتتعلّمش «مطبوعة» إلا بعد ما الإرسال ينجح — أي استثناء بيروح لـ FailPrintJobCommand تحت.
+            // الافتراضي: الطباعة عبر درايفر ويندوز عشان ويندوز يشكّل العربي ويرتّبه.
+            // الإرسال الخام ESC/POS بيفضل مسار احتياطي لو الدرايفر مش متاح أو رفض الطباعة.
+            var printerName = await ResolvePrinterNameAsync(sender, job, ct);
+
+            if (ReceiptPrintingOptions.UseDriverPrinting())
+            {
+                var layout = ReceiptDriverLayout.Build(job, template, profile, branch, lines);
+                if (_driverPrinter.TryPrint(printerName, layout, out var driverError))
+                {
+                    _transport.Send(printerName, CutCommand, $"CleverSys {job.DocumentNumber} cut");
+                    await sender.Send(new CompletePrintJobCommand(job.Id), ct);
+                    _logger.LogInformation(
+                        "طُبعت المهمة {JobId} عبر درايفر ويندوز على الطابعة {Printer}", job.Id, printerName);
+                    return;
+                }
+
+                _logger.LogWarning(
+                    "تعذّرت الطباعة عبر الدرايفر للمهمة {JobId} ({Error}) — سيتم الإرسال الخام.", job.Id, driverError);
+            }
+
             var thermalText = System.Text.Encoding.UTF8.GetString(
                 renderer.BuildThermalText(job, template, profile, branch, lines));
             var payload = _encoder.Encode(thermalText);
-            var printerName = await ResolvePrinterNameAsync(sender, job, ct);
             var printedOn = _transport.Send(printerName, payload, $"CleverSys {job.DocumentNumber}");
 
             await sender.Send(new CompletePrintJobCommand(job.Id), ct);
@@ -176,12 +200,8 @@ public sealed class ReceiptPrintWorker : IReceiptPrintWorker
         var path = Path.Combine(directory, $"{Sanitize(job.DocumentNumber)}_{job.Id:N}.zpl");
         await File.WriteAllBytesAsync(path, bytes, ct);
 
-        // نفس مسار الإيصال الحراري: بنبعت الـZPL خام للطابعة عبر الـspooler،
-        // والملف بيفضل محفوظ كنسخة للمراجعة. المهمة ما تتعلّمش «مطبوعة» غير لما الإرسال ينجح.
-        var printedOn = _transport.Send(printerResult.Value!.Name, bytes, $"CleverSys {job.DocumentNumber}");
-
         await sender.Send(new CompletePrintJobCommand(job.Id), ct);
-        _logger.LogInformation("طُبعت مهمة الملصقات {JobId} على الطابعة {Printer}", job.Id, printedOn);
+        _logger.LogInformation("طُبعت مهمة الملصقات {JobId} → {Path}", job.Id, path);
     }
 
     /// <summary>
