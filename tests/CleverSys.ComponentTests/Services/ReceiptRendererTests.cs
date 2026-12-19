@@ -1,5 +1,6 @@
 using System.Text;
 using CleverSys.App.Services.Printing;
+using CleverSys.Application.Features.CompanyProfile;
 using CleverSys.Application.Features.Printing;
 using CleverSys.ComponentTests.Support;
 using CleverSys.Domain.Enums;
@@ -8,6 +9,10 @@ namespace CleverSys.ComponentTests.Services;
 
 public class ReceiptRendererTests
 {
+    private const string DoubleHeightOn = "\u001B\u0021\u0010";
+    private const string FontReset = "\u001B\u0021\u0000";
+    private const string CutCommand = "\u001D\u0056\u0042\u0000";
+
     private readonly ReceiptRenderer _renderer = new();
 
     private static readonly DateTime DocumentDate = new(2026, 9, 28, 14, 30, 0);
@@ -15,17 +20,32 @@ public class ReceiptRendererTests
     private static ReceiptDocumentData Document(params (string Name, decimal Amount)[] lines) =>
         new(lines.Select(l => new KeyValuePair<string, decimal>(l.Name, l.Amount)).ToList(), DocumentDate);
 
+    private static ReceiptDocumentData DocumentWithTotals() =>
+        new(
+            new List<KeyValuePair<string, decimal>> { new("شامبو × 2", 40m), new("مياه × 1", 15m) },
+            DocumentDate,
+            "أحمد علي",
+            60m,
+            5m,
+            null,
+            55m,
+            "نقدي",
+            60m,
+            5m);
+
     private static string ThermalText(
         ReceiptRenderer renderer,
         ReceiptDocumentType docType = ReceiptDocumentType.SaleReceipt,
         bool showCustomer = true,
-        string printerName = "EPSON-TM88") =>
+        string printerName = "EPSON-TM88",
+        CompanyProfileDto? profile = null,
+        ReceiptDocumentData? document = null) =>
         Encoding.UTF8.GetString(renderer.BuildThermalText(
             CreateJob(docType: docType, printerName: printerName),
             TestData.ReceiptTemplate(showCustomer: showCustomer),
-            TestData.CompanyProfile(taxReg: "123-456-789"),
+            profile ?? TestData.CompanyProfile(taxReg: "123-456-789"),
             TestData.Branch(),
-            Document(("شامبو", 40m), ("مياه", 15m))));
+            document ?? Document(("شامبو", 40m), ("مياه", 15m))));
 
     private static PrintJobDto CreateJob(
         Guid? id = null,
@@ -36,17 +56,82 @@ public class ReceiptRendererTests
         Guid? branchId = null) =>
         TestData.PrintJob(id: id, number: number, docType: docType, printerName: printerName, isReprint: isReprint, branchId: branchId);
 
+    /// <summary>ملف شركة فاضي من كل حقل اختياري — لاختبار إن الريسيت ما يطلعش سطور فاضية.</summary>
+    private static CompanyProfileDto MinimalProfile() =>
+        new(
+            Guid.NewGuid(),
+            "ar",
+            new List<string> { "ar" },
+            new List<LocalizedTextDto> { new("ar", "محل صغير") },
+            new List<LocalizedTextDto>(),
+            new List<LocalizedTextDto>(),
+            string.Empty,
+            null,
+            null,
+            false,
+            null,
+            null,
+            null,
+            null,
+            null,
+            new PrintConfigurationDto(PrintTrigger.PromptBeforePrint, ReceiptTemplateType.Thermal58, 1),
+            1);
+
     [Fact]
-    public void Thermal_Build_ContainsCompanyNameTaxAndDocumentHeader()
+    public void Thermal_Build_PutsShopNameFirstInDoubleHeight()
     {
         var text = ThermalText(_renderer);
 
-        Assert.Contains("شركة النور", text);
+        var nameIndex = text.IndexOf("شركة النور", StringComparison.Ordinal);
+        Assert.True(nameIndex > 0);
+        Assert.Contains(DoubleHeightOn, text[..nameIndex]);
+        Assert.Contains(FontReset, text);
+    }
+
+    [Fact]
+    public void Thermal_Build_PrintsAddressPhoneTaxAndRegistry()
+    {
+        var text = ThermalText(_renderer);
+
+        Assert.Contains("شارع النصر", text);
+        Assert.Contains("ت: 0233333333 / 01000000000", text);
         Assert.Contains("الرقم الضريبي: 123-456-789", text);
-        Assert.Contains("إيصال بيع", text);
-        Assert.Contains("SALE-100", text);
-        Assert.Contains("الطابعة", text);
-        Assert.Contains("EPSON-TM88", text);
+        Assert.Contains("السجل التجاري: CR-001", text);
+    }
+
+    [Fact]
+    public void Thermal_Build_OrdersHeaderThenDocumentThenItemsThenTotals()
+    {
+        var text = ThermalText(_renderer, document: DocumentWithTotals());
+
+        var name = text.IndexOf("شركة النور", StringComparison.Ordinal);
+        var address = text.IndexOf("شارع النصر", StringComparison.Ordinal);
+        var tax = text.IndexOf("الرقم الضريبي", StringComparison.Ordinal);
+        var docType = text.IndexOf("إيصال بيع", StringComparison.Ordinal);
+        var number = text.IndexOf("SALE-100", StringComparison.Ordinal);
+        var customer = text.IndexOf("العميل", StringComparison.Ordinal);
+        var item = text.IndexOf("شامبو", StringComparison.Ordinal);
+        var total = text.IndexOf("المستحق", StringComparison.Ordinal);
+        var thanks = text.IndexOf("شكر", StringComparison.Ordinal);
+
+        Assert.True(name >= 0 && address > name, "اسم المحل لازم ييجي قبل العنوان");
+        Assert.True(tax > address, "البيانات الضريبية بعد العنوان");
+        Assert.True(docType > tax, "نوع المستند بعد الترويسة");
+        Assert.True(number > docType, "رقم الفاتورة بعد نوع المستند");
+        Assert.True(customer > number, "العميل بعد الرقم");
+        Assert.True(item > customer, "الأصناف بعد العميل");
+        Assert.True(total > item, "الإجمالي بعد الأصناف");
+        Assert.True(thanks > total, "الشكر في الآخر");
+    }
+
+    [Fact]
+    public void Thermal_Build_DoesNotPrintPrinterNameOrCopies()
+    {
+        var text = ThermalText(_renderer);
+
+        Assert.DoesNotContain("الطابعة", text);
+        Assert.DoesNotContain("EPSON-TM88", text);
+        Assert.DoesNotContain("العدد", text);
     }
 
     [Fact]
@@ -71,13 +156,57 @@ public class ReceiptRendererTests
     }
 
     [Fact]
-    public void Thermal_Build_ContainsLegalFooterAndCopies()
+    public void Thermal_Build_PrintsTotalsPaymentAndChange()
     {
-        var text = ThermalText(_renderer);
+        var text = ThermalText(_renderer, document: DocumentWithTotals());
 
-        Assert.Contains("شكراً لتعاملكم معنا", text);
-        Assert.Contains("العدد", text);
-        Assert.Contains("1", text);
+        Assert.Contains("الإجمالي", text);
+        Assert.Contains("60.00", text);
+        Assert.Contains("الخصم", text);
+        Assert.Contains("5.00", text);
+        Assert.Contains("المستحق", text);
+        Assert.Contains("55.00", text);
+        Assert.Contains("الدفع", text);
+        Assert.Contains("نقدي", text);
+        Assert.Contains("المدفوع", text);
+        Assert.Contains("الباقي", text);
+    }
+
+    [Fact]
+    public void Thermal_Build_OmitsEmptyCompanyFields()
+    {
+        var text = ThermalText(_renderer, profile: MinimalProfile(), document: Document());
+
+        Assert.Contains("محل صغير", text);
+        Assert.DoesNotContain("الرقم الضريبي", text);
+        Assert.DoesNotContain("السجل التجاري", text);
+        Assert.DoesNotContain("ت:", text);
+        Assert.DoesNotContain("العميل", text);
+        Assert.DoesNotContain("المستحق", text);
+        Assert.DoesNotContain("الباقي", text);
+    }
+
+    [Fact]
+    public void Thermal_Build_PrintsThankYouOnce()
+    {
+        var withFooter = ThermalText(_renderer);
+        Assert.Equal(1, CountOccurrences(withFooter, "شكر"));
+
+        var withoutFooter = ThermalText(_renderer, profile: MinimalProfile());
+        Assert.Contains("شكرًا لتعاملكم معنا", withoutFooter);
+    }
+
+    private static int CountOccurrences(string text, string value)
+    {
+        var count = 0;
+        var index = 0;
+        while ((index = text.IndexOf(value, index, StringComparison.Ordinal)) >= 0)
+        {
+            count++;
+            index += value.Length;
+        }
+
+        return count;
     }
 
     [Fact]
@@ -96,9 +225,8 @@ public class ReceiptRendererTests
     [Fact]
     public void Thermal_Build_EndsWithEscapeCutCommand()
     {
-        const string cutCommand = "\u001D\u0056\u0042\u0000";
         var text = ThermalText(_renderer);
-        Assert.EndsWith(cutCommand, text.TrimEnd('\r', '\n'));
+        Assert.EndsWith(CutCommand, text.TrimEnd('\r', '\n'));
     }
 
     [Fact]
