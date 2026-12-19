@@ -22,12 +22,60 @@ public class EscPosReceiptEncoderTests
     [Fact]
     public void Encode_UsesCp1256BytesForArabicLetters()
     {
-        // ف = DD، ا = C7، ت = CA، و = E6، ر = D1، ة = C9 في CP1256
-        var expected = new byte[] { 0xDD, 0xC7, 0xCA, 0xE6, 0xD1, 0xC9 };
+        // "فاتورة" بتتبعت معكوسة للطابعة: ة = C9، ر = D1، و = E6، ت = CA، ا = C7، ف = DD
+        var expected = new byte[] { 0xC9, 0xD1, 0xE6, 0xCA, 0xC7, 0xDD };
 
         var bytes = _encoder.Encode("فاتورة");
 
         Assert.Equal(expected, bytes.Skip(5).ToArray());
+    }
+
+    [Fact]
+    public void Encode_ReversesArabicWordsButKeepsDigitsInOrder()
+    {
+        // الطابعة مش بتعمل bidi، فالسطر بيتبعت بترتيب بصري: 123 مقر ةروتاف
+        var text = Decode(_encoder.Encode("فاتورة رقم 123"));
+
+        Assert.Equal("123 مقر ةروتاف", text);
+    }
+
+    [Fact]
+    public void Encode_KeepsDecimalAmountsIntactInsideArabicLines()
+    {
+        var text = Decode(_encoder.Encode("الإجمالي 120.00"));
+
+        Assert.Equal("120.00 يلامجإلا", text);
+    }
+
+    [Fact]
+    public void Encode_KeepsThousandsSeparatorsIntact()
+    {
+        var text = Decode(_encoder.Encode("الإجمالي: 1,500.50 ج.م"));
+
+        Assert.Equal("م.ج 1,500.50: يلامجإلا", text);
+    }
+
+    [Fact]
+    public void Encode_LeavesLinesWithoutArabicUntouched()
+    {
+        var text = Decode(_encoder.Encode("Total 120.00"));
+
+        Assert.Equal("Total 120.00", text);
+    }
+
+    [Fact]
+    public void Encode_DoesNotReverseCommandLines()
+    {
+        // سطر فيه أوامر ESC/POS مايتلمسش، وإلا أمر القطع يتقلب ويتعطّل
+        var bytes = _encoder.Encode("إيصال\n\u001D\u0056\u0042\u0000");
+
+        Assert.Equal(new byte[] { 0x1D, 0x56, 0x42, 0x00 }, bytes.Skip(bytes.Length - 4).ToArray());
+    }
+
+    private static string Decode(byte[] bytes)
+    {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        return Encoding.GetEncoding(EscPosReceiptEncoder.ArabicWindowsCodePage).GetString(bytes.Skip(5).ToArray());
     }
 
     [Fact]

@@ -31,7 +31,7 @@ public sealed class EscPosReceiptEncoder : IEscPosReceiptEncoder
     {
         ArgumentNullException.ThrowIfNull(text);
 
-        var body = ArabicEncoding.GetBytes(text);
+        var body = ArabicEncoding.GetBytes(ArabicReceiptText.ToVisual(text));
         var result = new byte[InitializeCommand.Length + 3 + body.Length];
 
         InitializeCommand.CopyTo(result, 0);
