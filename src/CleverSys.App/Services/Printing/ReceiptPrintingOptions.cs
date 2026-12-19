@@ -1,22 +1,45 @@
 namespace CleverSys.App.Services.Printing;
 
+/// <summary>طريقة إرسال الريسيت الحراري للطابعة.</summary>
+public enum ReceiptPrintMode
+{
+    /// <summary>رسم الريسيت كصورة وإرسالها كصورة نقطية (الافتراضي — العربي بيطلع متصل وصحيح).</summary>
+    Image = 0,
+
+    /// <summary>الطباعة عبر درايفر ويندوز (GDI).</summary>
+    Driver = 1,
+
+    /// <summary>إرسال نص ESC/POS خام بترميز CP1256.</summary>
+    Raw = 2,
+}
+
 /// <summary>
-/// طريقة إرسال الريسيت الحراري للطابعة.
+/// اختيار طريقة طباعة الريسيت الحراري.
 ///
-/// الافتراضي: عبر درايفر ويندوز (GDI) — الدرايفر بيعمل تشكيل العربي وترتيبه بنفسه،
-/// فالرسيت بيطلع مقروء على أي طابعة حتى لو مش بتفهم العربي في وضع ESC/POS الخام.
-/// للرجوع للإرسال الخام: متغيّر بيئة <c>CLEVER_RECEIPT_MODE=raw</c>.
+/// الافتراضي: صورة — لأن أغلب طابعات ESC/POS في مصر مفيهاش تشكيل عربي، فالنص الخام
+/// بيطلع حروفه مقطّعة ومقلوبة. الصورة بتطلع العربي صح على أي طابعة.
+/// للتحويل: متغيّر بيئة <c>CLEVER_RECEIPT_MODE</c> بقيمة <c>image</c> أو <c>driver</c> أو <c>raw</c>.
 /// </summary>
 public static class ReceiptPrintingOptions
 {
     public const string ModeEnvironmentVariable = "CLEVER_RECEIPT_MODE";
 
-    public const string RawMode = "raw";
-
-    /// <summary>هل نطبع عبر درايفر ويندوز؟ (الافتراضي نعم)</summary>
-    public static bool UseDriverPrinting()
+    public static ReceiptPrintMode Resolve()
     {
         var mode = Environment.GetEnvironmentVariable(ModeEnvironmentVariable);
-        return !string.Equals(mode, RawMode, StringComparison.OrdinalIgnoreCase);
+        if (string.IsNullOrWhiteSpace(mode))
+        {
+            return ReceiptPrintMode.Image;
+        }
+
+        return mode.Trim().ToLowerInvariant() switch
+        {
+            "raw" or "text" => ReceiptPrintMode.Raw,
+            "driver" or "gdi" => ReceiptPrintMode.Driver,
+            _ => ReceiptPrintMode.Image,
+        };
     }
+
+    /// <summary>هل نطبع عبر درايفر ويندوز؟</summary>
+    public static bool UseDriverPrinting() => Resolve() == ReceiptPrintMode.Driver;
 }
