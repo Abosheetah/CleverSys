@@ -5,6 +5,7 @@ using CleverSys.Domain.Enums;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
+using PdfColors = QuestPDF.Helpers.Colors;
 
 namespace CleverSys.App.Services.Printing;
 
@@ -78,11 +79,11 @@ public sealed class ReceiptImageRenderer : IReceiptImageRenderer
                 page.Size(new PageSize(widthMm, heightMm, Unit.Millimetre));
                 page.MarginHorizontal(2f, Unit.Millimetre);
                 page.MarginVertical(1.5f, Unit.Millimetre);
-                page.PageColor(Colors.White);
+                page.PageColor(PdfColors.White);
                 page.DefaultTextStyle(style => style
                     .FontFamily(_fontFamily, "Segoe UI", "Arial")
                     .FontSize(7.5f)
-                    .FontColor(Colors.Black));
+                    .FontColor(PdfColors.Black));
                 page.ContentFromRightToLeft();
 
                 page.Content().Column(col =>
@@ -230,7 +231,7 @@ public sealed class ReceiptImageRenderer : IReceiptImageRenderer
     private static string Isolate(string value) => "⁦" + value + "⁩";
 
     private static void Separator(ColumnDescriptor col) =>
-        col.Item().PaddingVertical(0.6f).Height(0.35f, Unit.Millimetre).Background(Colors.Black);
+        col.Item().PaddingVertical(0.6f).Height(0.35f, Unit.Millimetre).Background(PdfColors.Black);
 
     private static void MoneyRow(ColumnDescriptor col, string label, decimal value) =>
         col.Item().Row(row =>
