@@ -64,6 +64,15 @@ public class EscPosReceiptEncoderTests
     }
 
     [Fact]
+    public void Encode_ReversesArabicEvenWhenTheLineCarriesEscPosCommands()
+    {
+        // أمر الخط المضاعف قبل الاسم وبعده — الأوامر بتفضل في مكانها والعربي بيتعكس
+        var text = Decode(_encoder.Encode("\u001B\u0021\u0010شركة النور\u001B\u0021\u0000"));
+
+        Assert.Equal("\u001B\u0021\u0010رونلا ةكرش\u001B\u0021\u0000", text);
+    }
+
+    [Fact]
     public void Encode_DoesNotReverseCommandLines()
     {
         // سطر فيه أوامر ESC/POS مايتلمسش، وإلا أمر القطع يتقلب ويتعطّل
