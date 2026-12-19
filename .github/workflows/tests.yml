@@ -2,7 +2,7 @@ name: tests
 
 on:
   push:
-    branches: [ feature/item-cost-average, feature/cost-decisions, feature/expiry-warning ]
+    branches: [ feature/item-cost-average, feature/cost-decisions, feature/expiry-warning, security/public-repo-cleanup ]
   workflow_dispatch:
 
 jobs:

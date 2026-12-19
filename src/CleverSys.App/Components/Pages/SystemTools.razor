@@ -180,9 +180,9 @@
             purgeMsgIsErr = !_verification.IsClean;
             pin = string.Empty;
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException ex)
         {
-            purgeMsg = "رمز الحماية (PIN) غير صحيح.";
+            purgeMsg = ex.Message;
             purgeMsgIsErr = true;
         }
         catch (Exception ex)
