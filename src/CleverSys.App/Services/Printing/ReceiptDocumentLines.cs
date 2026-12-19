@@ -121,11 +121,12 @@ internal static class ReceiptDocumentLines
             }
 
             var note = result.Value!;
+            // إشعارات الدائن/المدين بترجع ملخص فقط (بدون إجمالي قبل الضريبة) — مفيش SubTotal هنا.
             return new ReceiptDocumentData(
                 AmountLine("إجمالي الإشعار", note.Total),
                 note.NoteDate,
                 note.CustomerName,
-                note.SubTotal,
+                null,
                 null,
                 note.TaxAmount,
                 note.Total);
@@ -140,11 +141,12 @@ internal static class ReceiptDocumentLines
             }
 
             var note = result.Value!;
+            // إشعارات الدائن/المدين بترجع ملخص فقط (بدون إجمالي قبل الضريبة) — مفيش SubTotal هنا.
             return new ReceiptDocumentData(
                 AmountLine("إجمالي الإشعار", note.Total),
                 note.NoteDate,
                 note.CustomerName,
-                note.SubTotal,
+                null,
                 null,
                 note.TaxAmount,
                 note.Total);
