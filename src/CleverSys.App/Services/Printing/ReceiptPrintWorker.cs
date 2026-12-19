@@ -28,6 +28,7 @@ public sealed class ReceiptPrintWorker : IReceiptPrintWorker
     private readonly IEscPosReceiptEncoder _encoder;
     private readonly IRawPrinterTransport _transport;
     private readonly IReceiptDriverPrinter _driverPrinter;
+    private readonly IReceiptImageRenderer _imageRenderer;
     private readonly CancellationTokenSource _cts = new();
     private Task? _loop;
     private volatile bool _started;
@@ -37,13 +38,15 @@ public sealed class ReceiptPrintWorker : IReceiptPrintWorker
         ILogger<ReceiptPrintWorker> logger,
         IEscPosReceiptEncoder encoder,
         IRawPrinterTransport transport,
-        IReceiptDriverPrinter driverPrinter)
+        IReceiptDriverPrinter driverPrinter,
+        IReceiptImageRenderer imageRenderer)
     {
         _scopeFactory = scopeFactory;
         _logger = logger;
         _encoder = encoder;
         _transport = transport;
         _driverPrinter = driverPrinter;
+        _imageRenderer = imageRenderer;
     }
 
     public void Start()
@@ -135,11 +138,37 @@ public sealed class ReceiptPrintWorker : IReceiptPrintWorker
 
             // حراري: بنحوّل النص لبايتات ESC/POS بترميز عربي وبنبعتها خام للطابعة.
             // المهمة ما بتتعلّمش «مطبوعة» إلا بعد ما الإرسال ينجح — أي استثناء بيروح لـ FailPrintJobCommand تحت.
-            // الافتراضي: الطباعة عبر درايفر ويندوز عشان ويندوز يشكّل العربي ويرتّبه.
-            // الإرسال الخام ESC/POS بيفضل مسار احتياطي لو الدرايفر مش متاح أو رفض الطباعة.
+            // الافتراضي: الريسيت بيترسم صورة بنص عربي متصل ويتبعت كصورة نقطية (GS v 0)،
+            // لأن طابعات ESC/POS غالباً مش بتشكّل العربي في الوضع الخام.
+            // الدرايفر والإرسال الخام مسارات احتياطية لو الرسم فشل.
             var printerName = await ResolvePrinterNameAsync(sender, job, ct);
+            var mode = ReceiptPrintingOptions.Resolve();
 
-            if (ReceiptPrintingOptions.UseDriverPrinting())
+            if (mode == ReceiptPrintMode.Image)
+            {
+                try
+                {
+                    var png = _imageRenderer.BuildPng(job, template, profile, branch, lines);
+                    var image = PngImage.Decode(png);
+                    if (image.Luminance.Any(value => value < 128))
+                    {
+                        var rasterPayload = EscPosRasterEncoder.WrapForPrinter(EscPosRasterEncoder.EncodeRaster(image));
+                        var imageTarget = _transport.Send(printerName, rasterPayload, $"CleverSys {job.DocumentNumber}");
+                        await sender.Send(new CompletePrintJobCommand(job.Id), ct);
+                        _logger.LogInformation(
+                            "طُبعت المهمة {JobId} كصورة على الطابعة {Printer}", job.Id, imageTarget);
+                        return;
+                    }
+
+                    _logger.LogWarning("صورة الريسيت للمهمة {JobId} طلعت فاضية — سيتم الإرسال الخام.", job.Id);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "تعذّر تجهيز الريسيت كصورة للمهمة {JobId} — سيتم الإرسال الخام.", job.Id);
+                }
+            }
+
+            if (mode == ReceiptPrintMode.Driver)
             {
                 var layout = ReceiptDriverLayout.Build(job, template, profile, branch, lines);
                 if (_driverPrinter.TryPrint(printerName, layout, out var driverError))
