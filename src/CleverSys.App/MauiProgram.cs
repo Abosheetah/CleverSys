@@ -39,6 +39,8 @@ public static class MauiProgram
         builder.Services.AddSingleton<Services.Printing.ILabelZplBuilder, Services.Printing.LabelZplBuilder>();
         builder.Services.AddSingleton<Services.Printing.IReceiptPrintWorker, Services.Printing.ReceiptPrintWorker>();
         builder.Services.AddScoped<Services.Printing.IReceiptPreviewService, Services.Printing.ReceiptPreviewService>();
+        builder.Services.AddSingleton<Services.Printing.IEscPosReceiptEncoder, Services.Printing.EscPosReceiptEncoder>();
+        builder.Services.AddSingleton<Services.Printing.IRawPrinterTransport, Services.Printing.WindowsRawPrinterTransport>();
 
         builder.Services.AddMauiBlazorWebView();
 
@@ -119,4 +121,5 @@ public static class MauiProgram
         }
     }
 }
+
 
