@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using CleverSys.App.Services;
+using CleverSys.Application.Abstractions;
 using CleverSys.App.Services.BarcodeScanning;
 using CleverSys.Application;
 using CleverSys.Infrastructure;
@@ -51,7 +52,14 @@ public static class MauiProgram
 
         // تطبيق الهجرات وبيانات الأساس دون تعطيل نافذة الإقلاع — على خيط خلفية
         // (فحص متزامن قبل فتح النافذة يعرّض التطبيق لتجمّد/جمود sync-over-async).
-        _ = Task.Run(async () => await InitializeDatabaseAsync(app));
+        // بعد التهيئة نقيّم الترخيص مرة، ثم نعيد التقييم دورياً (انظر RefreshLicensePeriodicallyAsync).
+        _ = Task.Run(async () =>
+        {
+            await InitializeDatabaseAsync(app);
+            await RefreshLicenseAsync(app);
+        });
+
+        _ = Task.Run(() => RefreshLicensePeriodicallyAsync(app));
 
         return app;
     }
@@ -76,6 +84,31 @@ public static class MauiProgram
 
             // ونعرض للمستخدم سبب الفشل مرة واحدة بدل الشاشة العامة.
             await ShowDatabaseInitErrorAsync(ex).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>الفاصل بين كل تقييم للترخيص — يحدّث آخر وقت شوهد فيه البرنامج ويوقف الكتابة عند انتهاء التجربة.</summary>
+    private static readonly TimeSpan LicenseRefreshInterval = TimeSpan.FromMinutes(15);
+
+    private static async Task RefreshLicenseAsync(MauiApp app)
+    {
+        try
+        {
+            await app.Services.GetRequiredService<ILicenseStateRefresher>().RefreshAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            // خطأ في تقييم الترخيص لا يُسقط البرنامج — آخر حالة معروفة تبقى سارية.
+            Debug.WriteLine($"[CleverSys] تعذر تحديث حالة الترخيص: {ex.Message}");
+        }
+    }
+
+    private static async Task RefreshLicensePeriodicallyAsync(MauiApp app)
+    {
+        while (true)
+        {
+            await Task.Delay(LicenseRefreshInterval).ConfigureAwait(false);
+            await RefreshLicenseAsync(app).ConfigureAwait(false);
         }
     }
 
