@@ -14,7 +14,7 @@
     <div class="page-head">
         <div>
             <h1 class="page-title">ربح وهامش الصنف</h1>
-            <p class="page-desc">إيراد وتكلفة وربح كل صنف في الفترة المختارة — التكلفة من حركات التكلفة المسجلة وقت البيع نفسه، والحركات القديمة اللي مالهاش تكلفة مسجلة بتاخد متوسط تكلفة الصنف.</p>
+            <p class="page-desc">إيراد وتكلفة وربح كل صنف في الفترة المختارة، إجمالي وصافي بعد المرتجعات — التكلفة من حركات التكلفة المسجلة وقت البيع نفسه، والحركات القديمة اللي مالهاش تكلفة مسجلة بتاخد متوسط تكلفة الصنف.</p>
         </div>
         <a class="btn btn-outline" href="reports" style="font-size:13px; padding:8px 14px">التقارير ←</a>
     </div>
@@ -65,21 +65,28 @@
                         <th>الكمية</th>
                         <th>الإيراد</th>
                         <th>التكلفة</th>
-                        <th>الربح</th>
-                        <th>الهامش %</th>
+                        <th>ربح البيع</th>
+                        <th>هامش البيع %</th>
+                        <th>كمية المرتجع</th>
+                        <th>إيراد المرتجع</th>
+                        <th>تكلفة المرتجع</th>
+                        <th>إيراد صافي</th>
+                        <th>تكلفة صافي</th>
+                        <th>ربح صافي</th>
+                        <th>هامش صافي %</th>
                     </tr>
                 </thead>
                 <tbody>
                     @if (busy && report is null)
                     {
                         <tr>
-                            <td colspan="7" class="text-center" style="padding:28px">جارِ التحميل…</td>
+                            <td colspan="14" class="text-center" style="padding:28px">جارِ التحميل…</td>
                         </tr>
                     }
                     else if (report is null || report.Rows.Count == 0)
                     {
                         <tr>
-                            <td colspan="7" class="text-center" style="padding:28px">
+                            <td colspan="14" class="text-center" style="padding:28px">
                                 لا توجد مبيعات في الفترة المختارة.
                             </td>
                         </tr>
@@ -99,6 +106,13 @@
                                 <td class="num">@row.Cost.ToString("N2")</td>
                                 <td class="num" style="color:var(--ok)">@row.Profit.ToString("N2")</td>
                                 <td class="num">@row.MarginPercent.ToString("N1")%</td>
+                                <td class="num">@row.ReturnsQuantity.ToString("N2")</td>
+                                <td class="num">@row.ReturnsRevenue.ToString("N2")</td>
+                                <td class="num">@row.ReturnsCost.ToString("N2")</td>
+                                <td class="num">@row.NetRevenue.ToString("N2")</td>
+                                <td class="num">@row.NetCost.ToString("N2")</td>
+                                <td class="num" style="color:var(--ok)">@row.NetProfit.ToString("N2")</td>
+                                <td class="num">@row.NetMarginPercent.ToString("N1")%</td>
                             </tr>
                         }
                     }
@@ -112,12 +126,28 @@
                             <td class="num">@report.TotalCost.ToString("N2")</td>
                             <td class="num" style="color:var(--ok)">@report.TotalProfit.ToString("N2")</td>
                             <td class="num">@report.OverallMarginPercent.ToString("N1")%</td>
+                            <td class="num">@report.TotalReturnsQuantity.ToString("N2")</td>
+                            <td class="num">@report.TotalReturnsRevenue.ToString("N2")</td>
+                            <td class="num">@report.TotalReturnsCost.ToString("N2")</td>
+                            <td class="num" colspan="2"></td>
+                            <td class="num" style="color:var(--ok)">@report.TotalNetProfit.ToString("N2")</td>
+                            <td class="num">@report.OverallNetMarginPercent.ToString("N1")%</td>
+                        </tr>
+                        <tr>
+                            <td colspan="3">صافي بعد المرتجعات</td>
+                            <td class="num" colspan="3"></td>
+                            <td class="num" colspan="2">ربح المرتجعات: @report.TotalReturnsProfit.ToString("N2")</td>
+                            <td class="num" colspan="2"></td>
+                            <td class="num">@report.TotalNetRevenue.ToString("N2")</td>
+                            <td class="num">@report.TotalNetCost.ToString("N2")</td>
+                            <td class="num" style="color:var(--ok)">@report.TotalNetProfit.ToString("N2")</td>
+                            <td class="num">@report.OverallNetMarginPercent.ToString("N1")%</td>
                         </tr>
                     </tfoot>
                 }
             </table>
         </div>
-        <div class="report-note">التكلفة بمتوسط تكلفة الصنف الحالي — مش تكلفة تاريخ البيع.</div>
+        <div class="report-note">التكلفة من حركات التكلفة المسجلة وقت البيع نفسه (طبقات FIFO مع الإصدار بالأقرب انتهاءً)، والمرتجعات بتتخصم في الفترة اللي رجعت فيها وبتتعرض في أعمدة لوحدها عشان الإجمالي يفضل ظاهر.</div>
     </div>
     }
 </div>

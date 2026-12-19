@@ -21,7 +21,8 @@ public sealed record CreateSalesInvoiceCommand(
     int? InstallmentCount,
     decimal? DownPayment,
     string? Notes,
-    List<SalesLineRequest> Items)
+    List<SalesLineRequest> Items,
+    bool AllowExpiredLots = false)
     : IRequest<Result<SalesInvoiceDto>>;
 
 public sealed class CreateSalesInvoiceCommandValidator : AbstractValidator<CreateSalesInvoiceCommand>
@@ -54,7 +55,8 @@ public sealed class CreateSalesInvoiceCommandHandler(
     ICurrentUser currentUser,
     IPostingService postingService,
     IAccountDefaultsService accountDefaults,
-    IFifoCostService fifoCost)
+    IFifoCostService fifoCost,
+    IRepository<InventoryCostLayer> costLayers)
     : IRequestHandler<CreateSalesInvoiceCommand, Result<SalesInvoiceDto>>
 {
     public async Task<Result<SalesInvoiceDto>> Handle(CreateSalesInvoiceCommand request, CancellationToken ct)
@@ -98,6 +100,45 @@ public sealed class CreateSalesInvoiceCommandHandler(
 
         var itemLookup = loadedItems.ToDictionary(i => i.Id);
 
+        // الصلاحية قبل أي خصم من المخزون: نشوف الدفعة اللي البيع هيمسكها فعلاً.
+        // ترتيب الصرف بالأقرب انتهاءً، فأي طبقة منتهية ليها رصيد هي أول اللي هتتصرف.
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        var expiredPerItem = await costLayers.Query()
+            .AsNoTracking()
+            .Where(l => l.WarehouseId == warehouseId
+                        && lineItemIds.Contains(l.ItemId)
+                        && l.RemainingQuantity > 0m
+                        && l.ExpiryDate != null
+                        && l.ExpiryDate < today)
+            .Select(l => new { l.ItemId, l.LotNumber, ExpiryDate = l.ExpiryDate!.Value })
+            .ToListAsync(ct);
+
+        var expiredLots = expiredPerItem
+            .GroupBy(x => x.ItemId)
+            .Select(g => g.OrderBy(x => x.ExpiryDate).First())
+            .ToList();
+
+        string? expiredMarker = null;
+        if (expiredLots.Count > 0)
+        {
+            var details = string.Join("؛ ", expiredLots.Select(e =>
+                $"«{itemLookup[e.ItemId].Name}» دفعة {e.LotNumber ?? "بدون لوط"} انتهت {e.ExpiryDate:dd/MM/yyyy}"));
+
+            if (!request.AllowExpiredLots)
+            {
+                return Result<SalesInvoiceDto>.Failure(
+                    $"فيه بضاعة هتتصرف من دفعات منتهية الصلاحية: {details}. لو البيع من دفعة منتهية مقصود، اضغط «أكد البيع من دفعة منتهية» وأعد المحاولة.");
+            }
+
+            expiredMarker = "[بيع من دفعة منتهية] " + details + " — تم التأكيد بواسطة المستخدم.";
+        }
+
+        var invoiceNotes = string.IsNullOrWhiteSpace(expiredMarker)
+            ? request.Notes
+            : string.IsNullOrWhiteSpace(request.Notes)
+                ? expiredMarker
+                : request.Notes.Trim() + "\n" + expiredMarker;
+
         string number;
         SalesInvoice invoice;
 
@@ -115,7 +156,7 @@ public sealed class CreateSalesInvoiceCommandHandler(
                 request.PaymentType,
                 request.CashierShiftId,
                 request.CreatedByUserId,
-                request.Notes);
+                invoiceNotes);
 
             var resolvedLines = new List<(Item Item, ItemUnit Unit, ItemWarehouseStock Stock, decimal BaseQuantity)>();
             decimal totalCogs = 0;

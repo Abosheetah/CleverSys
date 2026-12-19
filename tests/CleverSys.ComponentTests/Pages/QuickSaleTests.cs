@@ -1,4 +1,4 @@
-﻿using Bunit;
+using Bunit;
 using CleverSys.Application.Features.Customers;
 using CleverSys.Application.Features.CompanyProfile;
 using CleverSys.Application.Features.Items;
@@ -32,6 +32,7 @@ public class QuickSaleTests
             .Returns<ListItemsQuery, PagedResult<ItemListItemDto>>(TestData.PageOf(new List<ItemListItemDto> { TestData.ItemListItem(id: id) }))
             .Returns<ListCustomersQuery, PagedResult<CustomerListItemDto>>(TestData.PageOf(customers.ToList()))
             .Returns<GetItemQuery, ItemDto>(item)
+            .Returns<GetItemBatchQuery, ItemBatchInfoDto?>(null)
             .Returns<GetCompanyProfileQuery, CompanyProfileBundleDto>(TestData.CompanyProfileBundle());
         return item;
     }
@@ -157,6 +158,41 @@ public class QuickSaleTests
         cut.Find(".btn-sale").Click();
         cut.WaitForAssertion(() => Assert.Contains("البيع الآجل يتطلب اختيار عميل.", cut.Find(".alert-error").TextContent));
         sender.Verify(m => m.Send(It.IsAny<CreateSalesInvoiceCommand>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public void QuickSale_ExpiredBatch_WarnsBeforeSavingAndSendsConfirmation()
+    {
+        ItemDto item = null!;
+        var (ctx, sender, _) = ComponentTestFactory.Create(
+            sender: s =>
+            {
+                item = SetupWithProduct(s);
+                s.Returns<CreateSalesInvoiceCommand, SalesInvoiceDto>(TestData.SalesInvoiceDto());
+                s.Setup(x => x.Send(It.IsAny<GetItemBatchQuery>(), It.IsAny<CancellationToken>()))
+                    .ReturnsAsync(Result<ItemBatchInfoDto?>.Success(new ItemBatchInfoDto(
+                        DateTime.Today.AddDays(-40),
+                        10m,
+                        5m,
+                        DateOnly.FromDateTime(DateTime.Today.AddDays(-2)),
+                        "LOT-EXPIRED")));
+            });
+        using var cut = ctx.Render<CleverSys.App.Components.Pages.QuickSale>();
+
+        cut.Find(".pos-card").Click();
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find(".ticket-line")));
+
+        cut.WaitForAssertion(() => Assert.Contains("منتهية الصلاحية", cut.Markup));
+
+        cut.Find(".btn-sale").Click();
+        cut.WaitForAssertion(() => Assert.Contains("بضاعة منتهية الصلاحية في التذكرة", cut.Markup));
+        sender.Verify(m => m.Send(It.IsAny<CreateSalesInvoiceCommand>(), It.IsAny<CancellationToken>()), Times.Never);
+
+        cut.FindAll("button").First(b => b.TextContent.Contains("أكد البيع من دفعة منتهية")).Click();
+        cut.WaitForAssertion(() => sender.Verify(
+            m => m.Send(It.Is<CreateSalesInvoiceCommand>(c => c.AllowExpiredLots && c.Items.Count == 1 && c.Items[0].ItemId == item.Id),
+                It.IsAny<CancellationToken>()),
+            Times.Once));
     }
 
     [Fact]

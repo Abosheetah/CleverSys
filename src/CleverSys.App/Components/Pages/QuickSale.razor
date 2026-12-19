@@ -134,6 +134,16 @@
                                 </div>
                                 <button class="tl-remove" @onclick="() => RemoveLine(line)">×</button>
                             </div>
+                            @if (line.BatchExpiry is { } expiredCheck && expiredCheck < DateOnly.FromDateTime(DateTime.Today))
+                            {
+                                <div class="tl-batch" style="font-size:11px;color:#b91c1c;font-weight:700;margin:2px 0 4px">
+                                    ⚠ الدفعة اللي هتتصرف منتهية الصلاحية (@expiredCheck.ToString("dd/MM/yyyy"))
+                                    @if (!string.IsNullOrWhiteSpace(line.BatchLot))
+                                    {
+                                        <span> — لوط @line.BatchLot</span>
+                                    }
+                                </div>
+                            }
                             @if (canViewCost && line.BatchDate is { } batchDate)
                             {
                                 <div class="tl-batch" style="font-size:11px;color:#6b7280;margin:2px 0 4px">
@@ -188,6 +198,18 @@
                 <button class="btn btn-sale btn-block" disabled="@(busy || !lines.Any())" @onclick="SaveInvoice">
                     @(busy ? "جارٍ الحفظ…" : (paymentType == PaymentType.Cash ? "إتمام البيع كاش ✓" : paymentType == PaymentType.Installment ? "إتمام البيع بالتقسيط ✓" : "إتمام البيع آجل ✓"))
                 </button>
+                @if (showExpiredConfirm)
+                {
+                    <div class="alert-error" style="margin-top:10px">
+                        <strong>تحذير: بضاعة منتهية الصلاحية في التذكرة.</strong>
+                        <div style="margin-top:6px">@expiredWarning</div>
+                        <div style="margin-top:6px">لو أكّدت، البيع هيتم وهيتسجل على الفاتورة إنه من دفعة منتهية.</div>
+                        <div style="display:flex; gap:8px; margin-top:8px">
+                            <button class="btn btn-sale" disabled="@busy" @onclick="ConfirmExpiredSaleAsync">أكد البيع من دفعة منتهية</button>
+                            <button class="btn btn-outline" disabled="@busy" @onclick="CancelExpiredSale">رجوع</button>
+                        </div>
+                    </div>
+                }
                 @if (saveError != null)
                 {
                     <div class="alert-error" style="margin-top:10px">@saveError</div>
@@ -255,6 +277,9 @@
     private SalesInvoiceDto? lastInvoice;
     private bool showPrintPrompt;
     private bool printing;
+    private bool showExpiredConfirm;
+    private string? expiredWarning;
+    private bool expiredSaleConfirmed;
 
     private decimal SubTotal => lines.Sum(l => l.Qty * l.UnitPrice);
 
@@ -511,16 +536,20 @@
 
         // للأدمن بس: الدفعة اللي البيع هيمسكها من المخزون وتكلفتها.
         var created = lines[^1];
-        if (canViewCost && Guid.TryParse(warehouseId, out var wid))
+        if (Guid.TryParse(warehouseId, out var wid))
         {
             var batch = await Mediator.Send(new GetItemBatchQuery(item.Id, wid));
-            if (batch.IsSuccess && batch.Value is { } info)
+            if (batch is not null && batch.IsSuccess && batch.Value is { } info)
             {
-                created.BatchDate = info.ReceivedAt;
-                created.BatchCost = info.UnitCost;
-                created.BatchRemaining = info.RemainingQuantity;
                 created.BatchExpiry = info.ExpiryDate;
                 created.BatchLot = info.LotNumber;
+
+                if (canViewCost)
+                {
+                    created.BatchDate = info.ReceivedAt;
+                    created.BatchCost = info.UnitCost;
+                    created.BatchRemaining = info.RemainingQuantity;
+                }
             }
         }
 
@@ -556,6 +585,21 @@
 
     private void RemoveLine(PosLine line) => lines.Remove(line);
 
+    // تأكيد البيع من دفعة منتهية: البيع بيكمل، والتأكيد بيتسجل على الفاتورة.
+    private async Task ConfirmExpiredSaleAsync()
+    {
+        expiredSaleConfirmed = true;
+        showExpiredConfirm = false;
+        await SaveInvoice();
+    }
+
+    private void CancelExpiredSale()
+    {
+        expiredSaleConfirmed = false;
+        showExpiredConfirm = false;
+        expiredWarning = null;
+    }
+
     private async Task SaveInvoice()
     {
         saveError = null;
@@ -589,6 +633,21 @@
             return;
         }
 
+        // تحذير الصلاحية: أي بند هيتصرف من دفعة منتهية لازم تأكيد صريح قبل الحفظ.
+        var todayDate = DateOnly.FromDateTime(DateTime.Today);
+        var expiredLines = lines
+            .Where(l => l.Qty > 0 && l.BatchExpiry is { } expiry && expiry < todayDate)
+            .ToList();
+
+        if (expiredLines.Count > 0 && !expiredSaleConfirmed)
+        {
+            expiredWarning = string.Join("؛ ", expiredLines.Select(l =>
+                $"«{l.ItemName}» دفعة {l.BatchLot ?? "بدون لوط"} انتهت {l.BatchExpiry!.Value:dd/MM/yyyy}"));
+            showExpiredConfirm = true;
+            saveSuccess = null;
+            return;
+        }
+
         busy = true;
         try
         {
@@ -614,13 +673,17 @@
                         0m,
                         l.ScannedBarcode,
                         l.VariantDescription))
-                    .ToList());
+                    .ToList(),
+                AllowExpiredLots: expiredSaleConfirmed);
 
             var result = await Mediator.Send(request);
             if (result.IsSuccess)
             {
                 saveError = null;
                 saveSuccess = $"تم حفظ الفاتورة #{result.Value.Number} — يمكنك متابعة البيع الآن.";
+                expiredSaleConfirmed = false;
+                showExpiredConfirm = false;
+                expiredWarning = null;
                 lastInvoice = result.Value;
                 showPrintPrompt = false;
                 lines.Clear();
