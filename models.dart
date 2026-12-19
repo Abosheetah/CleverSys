@@ -1,0 +1,422 @@
+/// أشكال البيانات اللي بترجع من CleverSys.Api — نفس أسماء الـ JSON بالحرف.
+
+double _d(dynamic v) {
+  if (v == null) return 0;
+  if (v is num) return v.toDouble();
+  return double.tryParse(v.toString()) ?? 0;
+}
+
+DateTime? _dt(dynamic v) {
+  if (v == null) return null;
+  return DateTime.tryParse(v.toString());
+}
+
+String _s(dynamic v) => v == null ? '' : v.toString();
+
+class TopSeller {
+  TopSeller({required this.itemName, required this.quantity, required this.revenue});
+
+  final String itemName;
+  final double quantity;
+  final double revenue;
+
+  factory TopSeller.fromJson(Map<String, dynamic> j) => TopSeller(
+        itemName: _s(j['itemName']),
+        quantity: _d(j['quantity']),
+        revenue: _d(j['revenue']),
+      );
+}
+
+class Dashboard {
+  Dashboard({
+    required this.salesCountToday,
+    required this.salesTotalToday,
+    required this.salesCountMonth,
+    required this.salesTotalMonth,
+    required this.returnsTotalMonth,
+    required this.expensesToday,
+    required this.expensesMonth,
+    required this.purchasesMonth,
+    required this.outstandingReceivables,
+    required this.outstandingPayables,
+    required this.lowStockItemCount,
+    required this.topSellers,
+  });
+
+  final int salesCountToday;
+  final double salesTotalToday;
+  final int salesCountMonth;
+  final double salesTotalMonth;
+  final double returnsTotalMonth;
+  final double expensesToday;
+  final double expensesMonth;
+  final double purchasesMonth;
+  final double outstandingReceivables;
+  final double outstandingPayables;
+  final int lowStockItemCount;
+  final List<TopSeller> topSellers;
+
+  factory Dashboard.fromJson(Map<String, dynamic> j) => Dashboard(
+        salesCountToday: (j['salesCountToday'] as num?)?.toInt() ?? 0,
+        salesTotalToday: _d(j['salesTotalToday']),
+        salesCountMonth: (j['salesCountMonth'] as num?)?.toInt() ?? 0,
+        salesTotalMonth: _d(j['salesTotalMonth']),
+        returnsTotalMonth: _d(j['returnsTotalMonth']),
+        expensesToday: _d(j['expensesToday']),
+        expensesMonth: _d(j['expensesMonth']),
+        purchasesMonth: _d(j['purchasesMonth']),
+        outstandingReceivables: _d(j['outstandingReceivables']),
+        outstandingPayables: _d(j['outstandingPayables']),
+        lowStockItemCount: (j['lowStockItemCount'] as num?)?.toInt() ?? 0,
+        topSellers: ((j['topSellers'] as List?) ?? const [])
+            .map((e) => TopSeller.fromJson(e as Map<String, dynamic>))
+            .toList(),
+      );
+}
+
+class LowStockItem {
+  LowStockItem({
+    required this.itemId,
+    required this.code,
+    required this.name,
+    required this.unitName,
+    required this.quantity,
+    required this.dangerQuantity,
+    required this.sellingPrice,
+    required this.status,
+  });
+
+  final String itemId;
+  final String code;
+  final String name;
+  final String unitName;
+  final double quantity;
+  final double dangerQuantity;
+  final double sellingPrice;
+
+  /// out = خلص، low = تحت حد الخطر
+  final String status;
+
+  bool get isOut => status == 'out';
+
+  factory LowStockItem.fromJson(Map<String, dynamic> j) => LowStockItem(
+        itemId: _s(j['itemId']),
+        code: _s(j['code']),
+        name: _s(j['name']),
+        unitName: _s(j['unitName']),
+        quantity: _d(j['quantity']),
+        dangerQuantity: _d(j['dangerQuantity']),
+        sellingPrice: _d(j['sellingPrice']),
+        status: _s(j['status']),
+      );
+}
+
+class CustomerDebt {
+  CustomerDebt({
+    required this.customerId,
+    required this.code,
+    required this.name,
+    required this.mobile,
+    required this.balance,
+    required this.creditLimit,
+    required this.overCreditLimit,
+    required this.lastInvoiceDate,
+  });
+
+  final String customerId;
+  final String code;
+  final String name;
+  final String mobile;
+  final double balance;
+  final double creditLimit;
+  final bool overCreditLimit;
+  final DateTime? lastInvoiceDate;
+
+  factory CustomerDebt.fromJson(Map<String, dynamic> j) => CustomerDebt(
+        customerId: _s(j['customerId']),
+        code: _s(j['code']),
+        name: _s(j['name']),
+        mobile: _s(j['mobile']),
+        balance: _d(j['balance']),
+        creditLimit: _d(j['creditLimit']),
+        overCreditLimit: j['overCreditLimit'] == true,
+        lastInvoiceDate: _dt(j['lastInvoiceDate']),
+      );
+}
+
+class CustomerInvoiceRow {
+  CustomerInvoiceRow({
+    required this.invoiceId,
+    required this.number,
+    required this.invoiceDate,
+    required this.total,
+    required this.paidAmount,
+    required this.remainingAmount,
+    required this.status,
+    required this.paymentType,
+  });
+
+  final String invoiceId;
+  final String number;
+  final DateTime? invoiceDate;
+  final double total;
+  final double paidAmount;
+  final double remainingAmount;
+  final String status;
+  final String paymentType;
+
+  factory CustomerInvoiceRow.fromJson(Map<String, dynamic> j) => CustomerInvoiceRow(
+        invoiceId: _s(j['invoiceId']),
+        number: _s(j['number']),
+        invoiceDate: _dt(j['invoiceDate']),
+        total: _d(j['total']),
+        paidAmount: _d(j['paidAmount']),
+        remainingAmount: _d(j['remainingAmount']),
+        status: _s(j['status']),
+        paymentType: _s(j['paymentType']),
+      );
+}
+
+class CustomerPaymentRow {
+  CustomerPaymentRow({
+    required this.paymentId,
+    required this.number,
+    required this.paymentDate,
+    required this.amount,
+    required this.method,
+    required this.status,
+  });
+
+  final String paymentId;
+  final String number;
+  final DateTime? paymentDate;
+  final double amount;
+  final String method;
+  final String status;
+
+  factory CustomerPaymentRow.fromJson(Map<String, dynamic> j) => CustomerPaymentRow(
+        paymentId: _s(j['paymentId']),
+        number: _s(j['number']),
+        paymentDate: _dt(j['paymentDate']),
+        amount: _d(j['amount']),
+        method: _s(j['method']),
+        status: _s(j['status']),
+      );
+}
+
+class CustomerSummary {
+  CustomerSummary({
+    required this.customerId,
+    required this.code,
+    required this.companyName,
+    required this.name,
+    required this.customerType,
+    required this.mobile,
+    required this.phone,
+    required this.address,
+    required this.city,
+    required this.balance,
+    required this.creditLimit,
+    required this.overCreditLimit,
+    required this.isActive,
+    required this.recentInvoices,
+    required this.recentPayments,
+  });
+
+  final String customerId;
+  final String code;
+  final String companyName;
+  final String name;
+  final String customerType;
+  final String mobile;
+  final String phone;
+  final String address;
+  final String city;
+  final double balance;
+  final double creditLimit;
+  final bool overCreditLimit;
+  final bool isActive;
+  final List<CustomerInvoiceRow> recentInvoices;
+  final List<CustomerPaymentRow> recentPayments;
+
+  factory CustomerSummary.fromJson(Map<String, dynamic> j) => CustomerSummary(
+        customerId: _s(j['customerId']),
+        code: _s(j['code']),
+        companyName: _s(j['companyName']),
+        name: _s(j['name']),
+        customerType: _s(j['customerType']),
+        mobile: _s(j['mobile']),
+        phone: _s(j['phone']),
+        address: _s(j['address']),
+        city: _s(j['city']),
+        balance: _d(j['balance']),
+        creditLimit: _d(j['creditLimit']),
+        overCreditLimit: j['overCreditLimit'] == true,
+        isActive: j['isActive'] != false,
+        recentInvoices: ((j['recentInvoices'] as List?) ?? const [])
+            .map((e) => CustomerInvoiceRow.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        recentPayments: ((j['recentPayments'] as List?) ?? const [])
+            .map((e) => CustomerPaymentRow.fromJson(e as Map<String, dynamic>))
+            .toList(),
+      );
+}
+
+class ItemStockRow {
+  ItemStockRow({
+    required this.warehouseName,
+    required this.quantity,
+    required this.availableQuantity,
+    required this.dangerQuantity,
+  });
+
+  final String warehouseName;
+  final double quantity;
+  final double availableQuantity;
+  final double dangerQuantity;
+
+  factory ItemStockRow.fromJson(Map<String, dynamic> j) => ItemStockRow(
+        warehouseName: _s(j['warehouseName']),
+        quantity: _d(j['quantity']),
+        availableQuantity: _d(j['availableQuantity']),
+        dangerQuantity: _d(j['dangerQuantity']),
+      );
+}
+
+class ItemDetails {
+  ItemDetails({
+    required this.itemId,
+    required this.code,
+    required this.name,
+    required this.unitName,
+    required this.sellingPrice,
+    required this.finalSellingPrice,
+    required this.quantity,
+    required this.dangerQuantity,
+    required this.isActive,
+    required this.expiryDate,
+    required this.stocks,
+  });
+
+  final String itemId;
+  final String code;
+  final String name;
+  final String unitName;
+  final double sellingPrice;
+  final double? finalSellingPrice;
+  final double quantity;
+  final double dangerQuantity;
+  final bool isActive;
+  final DateTime? expiryDate;
+  final List<ItemStockRow> stocks;
+
+  factory ItemDetails.fromJson(Map<String, dynamic> j) => ItemDetails(
+        itemId: _s(j['itemId']),
+        code: _s(j['code']),
+        name: _s(j['name']),
+        unitName: _s(j['unitName']),
+        sellingPrice: _d(j['sellingPrice']),
+        finalSellingPrice: j['finalSellingPrice'] == null ? null : _d(j['finalSellingPrice']),
+        quantity: _d(j['quantity']),
+        dangerQuantity: _d(j['dangerQuantity']),
+        isActive: j['isActive'] != false,
+        expiryDate: _dt(j['expiryDate']),
+        stocks: ((j['stocks'] as List?) ?? const [])
+            .map((e) => ItemStockRow.fromJson(e as Map<String, dynamic>))
+            .toList(),
+      );
+}
+
+class SyncItem {
+  SyncItem({
+    required this.id,
+    required this.code,
+    required this.name,
+    required this.unitName,
+    required this.sellingPrice,
+    required this.quantity,
+    required this.dangerQuantity,
+    required this.isActive,
+    required this.isDeleted,
+    required this.updatedAt,
+  });
+
+  final String id;
+  final String code;
+  final String name;
+  final String unitName;
+  final double sellingPrice;
+  final double quantity;
+  final double dangerQuantity;
+  final bool isActive;
+  final bool isDeleted;
+  final String updatedAt;
+
+  factory SyncItem.fromJson(Map<String, dynamic> j) => SyncItem(
+        id: _s(j['id']),
+        code: _s(j['code']),
+        name: _s(j['name']),
+        unitName: _s(j['unitName']),
+        sellingPrice: _d(j['sellingPrice']),
+        quantity: _d(j['quantity']),
+        dangerQuantity: _d(j['dangerQuantity']),
+        isActive: j['isActive'] == true,
+        isDeleted: j['isDeleted'] == true,
+        updatedAt: _s(j['updatedAt']),
+      );
+}
+
+class SyncCustomer {
+  SyncCustomer({
+    required this.id,
+    required this.code,
+    required this.name,
+    required this.mobile,
+    required this.creditLimit,
+    required this.isActive,
+    required this.isDeleted,
+    required this.updatedAt,
+  });
+
+  final String id;
+  final String code;
+  final String name;
+  final String mobile;
+  final double creditLimit;
+  final bool isActive;
+  final bool isDeleted;
+  final String updatedAt;
+
+  factory SyncCustomer.fromJson(Map<String, dynamic> j) => SyncCustomer(
+        id: _s(j['id']),
+        code: _s(j['code']),
+        name: _s(j['name']),
+        mobile: _s(j['mobile']),
+        creditLimit: _d(j['creditLimit']),
+        isActive: j['isActive'] == true,
+        isDeleted: j['isDeleted'] == true,
+        updatedAt: _s(j['updatedAt']),
+      );
+}
+
+class SyncSnapshot {
+  SyncSnapshot({
+    required this.serverTimeUtc,
+    required this.items,
+    required this.customers,
+  });
+
+  final String serverTimeUtc;
+  final List<SyncItem> items;
+  final List<SyncCustomer> customers;
+
+  factory SyncSnapshot.fromJson(Map<String, dynamic> j) => SyncSnapshot(
+        serverTimeUtc: _s(j['serverTimeUtc']),
+        items: ((j['items'] as List?) ?? const [])
+            .map((e) => SyncItem.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        customers: ((j['customers'] as List?) ?? const [])
+            .map((e) => SyncCustomer.fromJson(e as Map<String, dynamic>))
+            .toList(),
+      );
+}
