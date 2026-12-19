@@ -328,20 +328,17 @@ public sealed class DbSeeder
         var admin = _context.Users.FirstOrDefault(u => u.Username == AuthDefaults.AdminUsername);
         if (admin is not null)
         {
-            if (admin.ModifiedAt is null
-                && !string.IsNullOrEmpty(admin.PasswordHash)
-                && _passwordHasher.Verify("admin123", admin.PasswordHash))
-            {
-                admin.SetPasswordHash(_passwordHasher.Hash(AuthDefaults.DefaultAdminPassword));
-            }
-
+            // لا نلمس كلمة السر هنا إطلاقاً: حساب قديم لسه على الباسورد الافتراضي القديم
+            // يُكتشف في شاشة الدخول ويظهر له تحذير، ويتغيّر من إعدادات المستخدمين.
             return;
         }
 
+        // حساب المدير يُنشأ بلا كلمة سر: أول تشغيل يطلب من المستخدم تعيينها،
+        // فالبرنامج لا يشحن أي بيانات دخول صالحة.
         var newAdmin = User.Create(
             AuthDefaults.AdminUsername,
             "مدير النظام",
-            _passwordHasher.Hash(AuthDefaults.DefaultAdminPassword),
+            passwordHash: null,
             UserRole.Admin);
         _context.Users.Add(newAdmin);
         await _context.SaveChangesAsync(ct);

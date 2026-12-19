@@ -123,7 +123,10 @@ public sealed class PurgeDataService : IPurgeDataService
     {
         if (!IsPinValid(pin))
         {
-            throw new InvalidOperationException("رمز PIN الخاص بالمسح غير صحيح.");
+            throw new InvalidOperationException(
+                IsPinConfigured()
+                    ? "رمز PIN الخاص بالمسح غير صحيح."
+                    : $"رمز المسح غير مضبوط على هذا الجهاز — عيّن المتغير {IPurgeDataService.PurgePinEnvironmentVariable} ثم أعد المحاولة.");
         }
 
         var deleted = new Dictionary<string, long>(PurgeTablesInDeleteOrder.Length);
@@ -283,15 +286,25 @@ public sealed class PurgeDataService : IPurgeDataService
         }
     }
 
+    /// <summary>الرمز المضبوط على الجهاز، أو null لو لم يُضبط.</summary>
+    private static string? ConfiguredPin()
+    {
+        var value = Environment.GetEnvironmentVariable(IPurgeDataService.PurgePinEnvironmentVariable);
+        return string.IsNullOrWhiteSpace(value) ? null : value;
+    }
+
+    private static bool IsPinConfigured() => ConfiguredPin() is not null;
+
     private static bool IsPinValid(string provided)
     {
-        if (string.IsNullOrEmpty(provided))
+        var configured = ConfiguredPin();
+        if (configured is null || string.IsNullOrEmpty(provided))
         {
             return false;
         }
 
         var providedBytes = Encoding.UTF8.GetBytes(provided);
-        var configuredBytes = Encoding.UTF8.GetBytes(IPurgeDataService.DefaultPurgePin);
+        var configuredBytes = Encoding.UTF8.GetBytes(configured);
         return providedBytes.Length == configuredBytes.Length
             && CryptographicOperations.FixedTimeEquals(providedBytes, configuredBytes);
     }

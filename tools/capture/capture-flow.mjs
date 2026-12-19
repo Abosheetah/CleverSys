@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path'
 
 const require = createRequire(join(process.cwd(), 'node_modules', 'x.js'))
 const { chromium } = require(
-  'C:\\Users\\Mohamed\\.vscode\\extensions\\danielsanmedium.dscodegpt-3.24.75\\standalone\\node_modules\\patchright',
+  process.env.PATCHRIGHT_PATH || 'patchright',
 )
 
 const OUT = resolve(process.argv[2] || 'tools/capture/raw')
@@ -38,8 +38,13 @@ log('login url', page.url())
 await shot('02-login-form')
 
 // 3) إدخال بيانات الدخول
-await page.locator('input[placeholder="admin"]').first().fill('admin')
-await page.locator('input[type=password]').first().fill('123')
+const captureUser = process.env.CLEVER_CAPTURE_USER;
+const capturePassword = process.env.CLEVER_CAPTURE_PASSWORD;
+if (!captureUser || !capturePassword) {
+  throw new Error('عيّن CLEVER_CAPTURE_USER و CLEVER_CAPTURE_PASSWORD قبل تشغيل سكربت اللقطات.');
+}
+await page.locator('input[placeholder="admin"]').first().fill(captureUser)
+await page.locator('input[type=password]').first().fill(capturePassword)
 await shot('03-login-filled')
 
 // 4) الضغط على زر دخول
