@@ -176,8 +176,12 @@ public sealed class ReceiptPrintWorker : IReceiptPrintWorker
         var path = Path.Combine(directory, $"{Sanitize(job.DocumentNumber)}_{job.Id:N}.zpl");
         await File.WriteAllBytesAsync(path, bytes, ct);
 
+        // نفس مسار الإيصال الحراري: بنبعت الـZPL خام للطابعة عبر الـspooler،
+        // والملف بيفضل محفوظ كنسخة للمراجعة. المهمة ما تتعلّمش «مطبوعة» غير لما الإرسال ينجح.
+        var printedOn = _transport.Send(printerResult.Value!.Name, bytes, $"CleverSys {job.DocumentNumber}");
+
         await sender.Send(new CompletePrintJobCommand(job.Id), ct);
-        _logger.LogInformation("طُبعت مهمة الملصقات {JobId} → {Path}", job.Id, path);
+        _logger.LogInformation("طُبعت مهمة الملصقات {JobId} على الطابعة {Printer}", job.Id, printedOn);
     }
 
     /// <summary>
