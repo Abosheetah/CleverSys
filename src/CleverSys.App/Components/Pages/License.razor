@@ -10,7 +10,7 @@
     <div class="page-head">
         <div>
             <h1 class="page-title">الترخيص</h1>
-            <p class="page-desc">تفعيل نسخة البرنامج برخصة دائمة (Perpetual) لا تنتهي — خُصَّت لكل مؤسسة.</p>
+            <p class="page-desc">تفعيل نسخة البرنامج: ترخيص دائم (Perpetual) لا ينتهي، أو تجربة محدودة المدة مربوطة بهذا الجهاز.</p>
         </div>
     </div>
 
@@ -24,6 +24,43 @@
         <div class="table-wrap">
             <div class="empty-card"><span>جارِ التحميل…</span></div>
         </div>
+    }
+    else if (status.IsActive && status.IsTrial)
+    {
+        <div class="form-row-card">
+            <div class="row-head">
+                <div>
+                    <h2 class="row-title">التجربة سارية <span class="badge-warning">تجربة</span></h2>
+                    <p class="row-desc">
+                        باقي <strong>@(status.DaysRemaining ?? 0)</strong> يوم على انتهاء التجربة
+                        (@(status.TrialEndsAt?.ToLocalTime().ToString("yyyy-MM-dd") ?? "—")).
+                        بعد الانتهاء يعمل البرنامج للقراءة والطباعة فقط حتى إدخال كود التفعيل.
+                    </p>
+                </div>
+            </div>
+            <div class="form-grid form-grid-3">
+                <label class="field">المؤسسة
+                    <input class="form-control" readonly value="@status.CompanyName" />
+                </label>
+                <label class="field">رقم الترخيص
+                    <input class="form-control" readonly value="@status.LicenseSerial" />
+                </label>
+                <label class="field">نوع الترخيص
+                    <input class="form-control" readonly value="@TrialTypeLabel()" />
+                </label>
+            </div>
+            <div class="form-grid form-grid-2">
+                <label class="field">كود الجهاز
+                    <input class="form-control" dir="ltr" readonly value="@status.DeviceId" />
+                </label>
+                <label class="field">تاريخ بدء التجربة
+                    <input class="form-control" readonly value="@(status.TrialStartedAt?.ToLocalTime().ToString("yyyy-MM-dd HH:mm") ?? "—")" />
+                </label>
+            </div>
+            <p class="muted-block">للتحويل إلى ترخيص دائم: أرسل كود الطلب وكود الجهاز للموزع، ثم الصق كود التفعيل الجديد هنا.</p>
+        </div>
+
+        @ActivationForm()
     }
     else if (status.IsActive)
     {
@@ -60,19 +97,67 @@
         <div class="form-row-card">
             <div class="row-head">
                 <div>
-                    <h2 class="row-title">النسخة غير مفعّلة</h2>
-                    <p class="row-desc">أرسل كود الطلب أدناه إلى الموزع، ثم الصق كود التفعيل الذي سيعيده إليك.</p>
+                    @if (status.IsTrial)
+                    {
+                        <h2 class="row-title">انتهت فترة التجربة</h2>
+                        <p class="row-desc">
+                            البرنامج يعمل الآن للقراءة والطباعة فقط — لا يمكن إضافة أو تعديل أو بيع.
+                            أدخل كود التفعيل المرسل من الموزع للعودة للعمل الكامل.
+                        </p>
+                    }
+                    else
+                    {
+                        <h2 class="row-title">النسخة غير مفعّلة</h2>
+                        <p class="row-desc">أرسل كود الطلب وكود الجهاز أدناه إلى الموزع، ثم الصق كود التفعيل الذي سيعيده إليك.</p>
+                    }
                 </div>
             </div>
 
-            <label class="field">كود الطلب
-                <div class="code-copy-row">
-                    <input class="form-control code-box" dir="ltr" readonly value="@status.RequestCode" />
-                    <button type="button" class="btn btn-outline" @onclick="CopyRequestCode">نسخ</button>
-                </div>
-                <small class="muted-block">هذا الكود يميّز قاعدة بيانات هذه المؤسسة — يُستخدم مرة واحدة.</small>
-            </label>
+            @if (status.ClockTampered)
+            {
+                <div class="alert-error">@status.ReadOnlyReason</div>
+            }
 
+            <div class="form-grid form-grid-2">
+                <label class="field">كود الطلب
+                    <div class="code-copy-row">
+                        <input class="form-control code-box" dir="ltr" readonly value="@status.RequestCode" />
+                        <button type="button" class="btn btn-outline" @onclick="CopyRequestCode">نسخ</button>
+                    </div>
+                    <small class="muted-block">هذا الكود يميّز قاعدة بيانات هذه المؤسسة — يُستخدم مرة واحدة.</small>
+                </label>
+                <label class="field">كود الجهاز
+                    <div class="code-copy-row">
+                        <input class="form-control code-box" dir="ltr" readonly value="@status.DeviceId" />
+                        <button type="button" class="btn btn-outline" @onclick="CopyDeviceId">نسخ</button>
+                    </div>
+                    <small class="muted-block">الترخيص التجريبي مربوط بهذا الجهاز، فيُرسل مع كود الطلب.</small>
+                </label>
+            </div>
+        </div>
+
+        @ActivationForm()
+    }
+</div>
+
+@code {
+    private LicenseStatusDto? status;
+    private string? errorText;
+    private string activationCode = string.Empty;
+    private string? activationError;
+    private string? activationSuccess;
+    private bool busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+    }
+
+    private string TrialTypeLabel() => status is null ? "—" : $"تجريبي ({status.TrialDays} يوم)";
+
+    private RenderFragment ActivationForm() => __builder =>
+    {
+        <div class="form-row-card">
             <label class="field">كود التفعيل
                 <textarea class="form-control" dir="ltr" rows="4" placeholder="الصق كود التفعيل هنا…" @bind="activationCode" @bind:event="oninput"></textarea>
             </label>
@@ -92,21 +177,7 @@
                 </button>
             </div>
         </div>
-    }
-</div>
-
-@code {
-    private LicenseStatusDto? status;
-    private string? errorText;
-    private string activationCode = string.Empty;
-    private string? activationError;
-    private string? activationSuccess;
-    private bool busy;
-
-    protected override async Task OnInitializedAsync()
-    {
-        await LoadAsync();
-    }
+    };
 
     private async Task LoadAsync()
     {
@@ -127,6 +198,14 @@
         if (status is not null)
         {
             await JsRuntime.InvokeVoidAsync("navigator.clipboard.writeText", status.RequestCode);
+        }
+    }
+
+    private async Task CopyDeviceId()
+    {
+        if (status is not null && !string.IsNullOrWhiteSpace(status.DeviceId))
+        {
+            await JsRuntime.InvokeVoidAsync("navigator.clipboard.writeText", status.DeviceId);
         }
     }
 
