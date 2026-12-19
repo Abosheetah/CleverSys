@@ -34,6 +34,7 @@ public sealed class ActivateLicenseCommandHandler(
         }
 
         var license = await licenses.GetAsync(l => !l.IsDeleted, ct);
+        var isNew = license is null;
         if (license is null)
         {
             // لا يوجد صف ترخيص بعد — ننشئه ونطابق كود الطلب مع الحمولة الموقعة.
@@ -47,7 +48,19 @@ public sealed class ActivateLicenseCommandHandler(
         }
 
         license.Activate(claim.Company, claim.Serial, request.ActivationCode.Trim());
-        licenses.Add(license);
+
+        // صف الترخيص موجود أصلاً في معظم الحالات (بتنشئه شاشة الترخيص أول ما تتفتح)،
+        // فالإضافة هنا كانت بتحوّله لحالة INSERT على مفتاح موجود → استثناء duplicate key
+        // وقت التفعيل. الإضافة للجديد بس، والتحديث للموجود.
+        if (isNew)
+        {
+            licenses.Add(license);
+        }
+        else
+        {
+            licenses.Update(license);
+        }
+
         await unitOfWork.SaveChangesAsync(ct);
 
         return Result<LicenseStatusDto>.Success(LicensingMapper.ToDto(license));
