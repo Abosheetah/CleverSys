@@ -55,17 +55,13 @@ public sealed class PermissionBehavior<TRequest, TResponse>(
                 break;
         }
 
-        // أوامر الطباعة وتفعيل الترخيص تعمل حتى لو كانت النسخة للقراءة فقط.
-        if (!IsLicenseExempt(typeof(TRequest)) && !licenseGate.AllowsWrite(out var licenseError))
+        if (!licenseGate.AllowsWrite(out var licenseError))
         {
             return Task.FromResult(Reject(licenseError ?? "النسخة غير مفعّلة، لا يمكن تنفيذ عمليات جديدة."));
         }
 
         return next();
     }
-
-    private static bool IsLicenseExempt(Type requestType) =>
-        requestType.IsDefined(typeof(LicenseExemptAttribute), inherit: false);
 
     private static TResponse Reject(string message) => new()
     {

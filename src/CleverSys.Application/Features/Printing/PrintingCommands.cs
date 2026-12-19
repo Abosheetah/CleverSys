@@ -9,7 +9,6 @@ using CompanyProfileEntity = CleverSys.Domain.Entities.CompanyProfile;
 
 namespace CleverSys.Application.Features.Printing;
 
-[LicenseExempt]
 public sealed record EnqueuePrintJobCommand(
     ReceiptDocumentType DocumentType,
     Guid DocumentId,
@@ -31,7 +30,6 @@ public sealed class EnqueuePrintJobCommandValidator : AbstractValidator<EnqueueP
     }
 }
 
-[LicenseExempt]
 public sealed record ReprintPrintJobCommand(
     ReceiptDocumentType DocumentType,
     Guid DocumentId,
@@ -39,7 +37,6 @@ public sealed record ReprintPrintJobCommand(
     string? PrinterName = null)
     : IRequest<Result<PrintJobDto>>;
 
-[LicenseExempt]
 public sealed record RetryPrintJobCommand(Guid JobId) : IRequest<Result<PrintJobDto>>;
 
 public sealed record StartPrintJobCommand(Guid JobId) : IRequest<Result<PrintJobDto>>;

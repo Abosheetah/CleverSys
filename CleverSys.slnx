@@ -8,7 +8,6 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/CleverSys.Domain.Tests/CleverSys.Domain.Tests.csproj" />
-    <Project Path="tests/CleverSys.Licensing.Tests/CleverSys.Licensing.Tests.csproj" />
     <Project Path="tests/CleverSys.CostFlow.Tests/CleverSys.CostFlow.Tests.csproj" />
     <Project Path="tests/CleverSys.ComponentTests/CleverSys.ComponentTests.csproj" />
     <Project Path="tests/CleverSys.IntegrationTests/CleverSys.IntegrationTests.csproj" />

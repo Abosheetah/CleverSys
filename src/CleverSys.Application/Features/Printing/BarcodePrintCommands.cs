@@ -11,7 +11,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace CleverSys.Application.Features.Printing;
 
-[LicenseExempt]
 public sealed record EnqueueBarcodePrintCommand(
     Guid EntityId,
     string EntityType, // "Item", "SerialNumber", "BatchNumber", "AssetTag", "LocationCode"
@@ -209,7 +208,6 @@ public sealed class GetBarcodePrintPreviewQueryHandler(
     }
 }
 
-[LicenseExempt]
 public sealed record BulkEnqueueBarcodePrintCommand(
     IReadOnlyList<BulkPrintItemDto> Items,
     Guid LabelTemplateId,

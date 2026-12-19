@@ -14,11 +14,6 @@ namespace CleverSys.LicenseTool;
 ///                                     يوقّع ترخيصاً دائماً ويطبع كود التفعيل الذي
 ///                                     يرسله العميل إلى التطبيق.
 ///
-///   sign-trial --key <path> --request <RequestCode> --device <DeviceId> --company "اسم المؤسسة"
-///              [--days 10] [--serial CSL-TRY-0001]
-///                                     يوقّع ترخيصاً تجريبياً بعدد أيام محدد ومربوطاً بجهاز
-///                                     العميل (كود الجهاز من شاشة الترخيص عنده).
-///
 ///   verify --pub <path> --code <Code>  يتحقق من كود تفعيل (فحص ذاتي).
 /// </summary>
 public static class Program
@@ -37,7 +32,6 @@ public static class Program
             {
                 "keygen" => RunKeygen(args[1..]),
                 "sign" => RunSign(args[1..]),
-                "sign-trial" => RunSignTrial(args[1..]),
                 "verify" => RunVerify(args[1..]),
                 _ => UnknownCommand(args[0]),
             };
@@ -92,37 +86,6 @@ public static class Program
         return 0;
     }
 
-    private static int RunSignTrial(string[] args)
-    {
-        var keyFile = GetArg(args, "--key");
-        if (string.IsNullOrWhiteSpace(keyFile))
-        {
-            Console.Error.WriteLine(
-                "استخدم: sign-trial --key <path> --request <RequestCode> --device <DeviceId> --company \"اسم المؤسسة\" [--days 10]");
-            return 2;
-        }
-
-        var requestCode = GetArg(args, "--request") ?? throw new ArgumentException("المطلوب: --request <RequestCode>");
-        var deviceId = GetArg(args, "--device") ?? throw new ArgumentException("المطلوب: --device <DeviceId>");
-        var company = GetArg(args, "--company") ?? throw new ArgumentException("المطلوب: --company \"اسم المؤسسة\"");
-        var serial = GetArg(args, "--serial") ?? "CSL-TRY-0001";
-
-        var daysText = GetArg(args, "--days");
-        var days = string.IsNullOrWhiteSpace(daysText) ? 10 : int.Parse(daysText);
-
-        if (!File.Exists(keyFile))
-        {
-            throw new FileNotFoundException("ملف المفتاح الخاص غير موجود.", keyFile);
-        }
-
-        var privatePem = File.ReadAllText(keyFile);
-        var activationCode = LicenseRsa.SignTrialActivationCode(serial, company, requestCode, deviceId, days, privatePem);
-
-        Console.Error.WriteLine($"تجربة {days} يوم للجهاز {deviceId.Trim()} — رقم الترخيص {serial}");
-        Console.WriteLine(activationCode);
-        return 0;
-    }
-
     private static int RunVerify(string[] args)
     {
         var pubFile = GetArg(args, "--pub") ?? throw new ArgumentException("المطلوب: --pub <path>");
@@ -136,12 +99,6 @@ public static class Program
             Console.WriteLine($"  المؤسسة     : {claim.Company}");
             Console.WriteLine($"  كود الطلب   : {claim.RequestCode}");
             Console.WriteLine($"  النوع       : {claim.Type}");
-            if (claim.IsTrial)
-            {
-                Console.WriteLine($"  مدة التجربة : {claim.TrialDays} يوم");
-                Console.WriteLine($"  كود الجهاز  : {claim.DeviceId}");
-            }
-
             return 0;
         }
 
@@ -162,7 +119,6 @@ public static class Program
             أداة ترخيص كليفرسيس (للموزع فقط)
               keygen  [--key-file <path>]
               sign    --key <path> --request <RequestCode> --company "اسم المؤسسة" [--serial CSL-0001]
-              sign-trial --key <path> --request <RequestCode> --device <DeviceId> --company "اسم المؤسسة" [--days 10] [--serial CSL-TRY-0001]
               verify  --pub <path> --code <Code>
             """);
     }
