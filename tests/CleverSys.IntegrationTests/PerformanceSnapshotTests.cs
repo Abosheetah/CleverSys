@@ -9,6 +9,7 @@ using CleverSys.Application.Features.Reports;
 using CleverSys.Application.Features.Treasury;
 using CleverSys.Domain.Entities;
 using CleverSys.Domain.Enums;
+using CleverSys.Infrastructure.Persistence;
 using CleverSys.Shared;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -45,12 +46,21 @@ public sealed class PerformanceSnapshotTests(TestFixture fixture)
         using var scope = fixture.CreateScope();
         await fixture.EnsureShiftOpenAsync(scope);
         var sender = scope.ServiceProvider.GetRequiredService<ISender>();
+
+        // الأدمن بقى بيتزرع من غير باسورد افتراضي، فبنحط باسورد معروف
+        // قبل ما نقيس زمن تسجيل الدخول بدل ما نفترض إن الباسورد "123".
+        var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var hasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher>();
+        const string adminPassword = "perf-known-password";
+        var admin = await context.Users.SingleAsync(u => u.Id == fixture.AdminUserId);
+        admin.SetPasswordHash(hasher.Hash(adminPassword));
+        await context.SaveChangesAsync();
         var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
 
         // ------- 1. Login + password hashing -------
         await TimeAsync("Login", async () =>
         {
-            var result = await sender.Send(new LoginCommand("admin", "123"));
+            var result = await sender.Send(new LoginCommand("admin", adminPassword));
             Assert.True(result.IsSuccess, result.Error);
         });
 
