@@ -3,8 +3,10 @@
 @using CleverSys.Application.Features.Printing.Dtos
 @using CleverSys.Domain.Enums
 @using CleverSys.Domain.Entities
+@using CleverSys.App.Services.Printing
 @using MediatR
 @inject ISender Sender
+@inject IInstalledPrinterProvider InstalledPrinters
 
 <PageTitle>إعدادات طباعة الباركود</PageTitle>
 
@@ -37,12 +39,32 @@
                     <div>
                         <h2 class="row-title">@p.Name <span class="badge-info">@p.ConnectionType</span></h2>
                         <p class="row-desc">ملصق @p.LabelWidth×@p.LabelHeight مم — دقة @p.Dpi dpi — @p.PortOrAddress</p>
+                        @if (installedPrinters.Count > 0 && !IsInstalled(p.Name))
+                        {
+                            <p class="row-desc text-danger">الطابعة «@p.Name» غير مثبتة على الجهاز — اختر طابعة من القائمة.</p>
+                        }
                     </div>
                 </div>
 
                 <div class="form-grid form-grid-3" style="margin-top:10px">
-                    <label class="field">الاسم
-                        <input class="form-control" @bind="@p.Name" @bind:event="oninput" />
+                    <label class="field">الطابعة
+                        @if (installedPrinters.Count > 0)
+                        {
+                            <select class="form-control" @bind="@p.Name">
+                                @if (!IsInstalled(p.Name))
+                                {
+                                    <option value="@p.Name">@p.Name — غير مثبتة</option>
+                                }
+                                @foreach (var queue in installedPrinters)
+                                {
+                                    <option value="@queue">@queue</option>
+                                }
+                            </select>
+                        }
+                        else
+                        {
+                            <input class="form-control" @bind="@p.Name" @bind:event="oninput" />
+                        }
                     </label>
                     <label class="field">نوع الاتصال
                         <select class="form-control" @bind="@p.ConnectionType">
@@ -190,6 +212,7 @@
     private readonly List<PrinterEdit> printers = new();
     private readonly List<TemplateEdit> templates = new();
     private bool loading = true;
+    private IReadOnlyList<string> installedPrinters = Array.Empty<string>();
     private string? loadError;
     private bool newPrinterBusy;
     private string? newPrinterMsg;
@@ -237,6 +260,7 @@
 
     protected override async Task OnInitializedAsync()
     {
+        installedPrinters = LoadInstalledPrinters();
         var printersResult = await Sender.Send(new GetPrinterConfigurationsQuery(IncludeInactive: true));
         var templatesResult = await Sender.Send(new GetLabelTemplatesQuery(IncludeInactive: true));
         if (!printersResult.IsSuccess || !templatesResult.IsSuccess)
@@ -342,7 +366,7 @@
         try
         {
             var res = await Sender.Send(new CreatePrinterConfigurationCommand(
-                Name: $"طابعة باركود {printers.Count + 1}",
+                Name: installedPrinters.FirstOrDefault() ?? $"طابعة باركود {printers.Count + 1}",
                 ConnectionType: "ZPL",
                 PortOrAddress: "localhost"));
             newPrinterMsgIsErr = !res.IsSuccess;
@@ -465,6 +489,23 @@
             newTemplateBusy = false;
         }
     }
+
+    /// <summary>طوابير الطباعة المثبتة على ويندوز — مصدر اختيار الطابعة.</summary>
+    private IReadOnlyList<string> LoadInstalledPrinters()
+    {
+        try
+        {
+            return InstalledPrinters.GetInstalledPrinters();
+        }
+        catch
+        {
+            return Array.Empty<string>();
+        }
+    }
+
+    private bool IsInstalled(string? name) =>
+        !string.IsNullOrWhiteSpace(name)
+        && installedPrinters.Any(q => string.Equals(q, name.Trim(), StringComparison.OrdinalIgnoreCase));
 
     private static string SymbologyLabel(BarcodeSymbology type) => type switch
     {
