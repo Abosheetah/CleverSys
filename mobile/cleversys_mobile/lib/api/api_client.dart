@@ -7,12 +7,22 @@ import 'package:http/http.dart' as http;
 import '../data/models.dart';
 
 class ApiException implements Exception {
-  ApiException(this.message, {this.statusCode});
+  ApiException(this.message, {this.statusCode, this.detail, this.isNetwork = false});
 
   final String message;
   final int? statusCode;
 
+  /// كود إضافي من السيرفر بيفرّق الحالة عن رسالة الخطأ نفسها
+  /// (مثلاً expired_lots: بضاعة من دفعة منتهية محتاجة تأكيد).
+  final String? detail;
+
+  /// الشبكة قطعت أو السيرفر مش بيرد — التذكرة تتخزن وتترحل بعدين.
+  final bool isNetwork;
+
   bool get isUnauthorized => statusCode == 401;
+
+  /// بضاعة من دفعة منتهية: التطبيق بيعرض تأكيد ويعيد الإرسال.
+  bool get needsExpiredLotsConfirmation => statusCode == 409 && detail == 'expired_lots';
 
   @override
   String toString() => message;
@@ -272,23 +282,30 @@ class ApiClient {
       final streamed = await _client.send(request).timeout(_timeout);
       response = await http.Response.fromStream(streamed);
     } on TimeoutException {
-      throw ApiException('السيرفر مش بيرد. اتأكد إن جهاز المحل مفتوح والتطبيق شغال على Tailscale.');
+      throw ApiException(
+        'السيرفر مش بيرد. اتأكد إن جهاز المحل مفتوح والتطبيق شغال على Tailscale.',
+        isNetwork: true,
+      );
     } on http.ClientException catch (e) {
       // نفس النوع بيطلع على الموبايل (بعد ما بيغلّف SocketException) وعلى الويب.
-      throw ApiException(_connectionMessage(e.message));
+      throw ApiException(_connectionMessage(e.message), isNetwork: true);
     } catch (e) {
       debugPrint('api-connection-error: $e');
-      throw ApiException(_connectionMessage('$e'));
+      throw ApiException(_connectionMessage('$e'), isNetwork: true);
     }
 
     final text = utf8.decode(response.bodyBytes);
 
     if (!allowStatus.contains(response.statusCode)) {
       String message = 'خطأ من السيرفر (${response.statusCode}).';
+      String? detail;
       try {
         final decoded = jsonDecode(text);
         if (decoded is Map && decoded['error'] != null) {
           message = '${decoded['error']}';
+        }
+        if (decoded is Map && decoded['detail'] != null) {
+          detail = '${decoded['detail']}';
         }
       } catch (_) {
         // الرد مش JSON — نسيب الرسالة العامة
@@ -298,7 +315,7 @@ class ApiClient {
         message = 'الجلسة انتهت — سجّل الدخول من جديد.';
       }
 
-      throw ApiException(message, statusCode: response.statusCode);
+      throw ApiException(message, statusCode: response.statusCode, detail: detail);
     }
 
     if (text.trim().isEmpty) {

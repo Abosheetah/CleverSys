@@ -16,6 +16,10 @@ dependencies:
   path: ^1.9.0
   shared_preferences: ^2.3.2
   device_info_plus: ^10.1.0
+  # كاميرا الموبايل لقراءة الباركود (نقطة البيع)
+  mobile_scanner: ^7.0.1
+  # مشاركة الإيصال من شاشة الفاتورة
+  share_plus: ^11.0.0
 
 dev_dependencies:
   flutter_test:
@@ -27,5 +31,3 @@ flutter:
 
   assets:
     - assets/images/cleversys-logo.png
-
-

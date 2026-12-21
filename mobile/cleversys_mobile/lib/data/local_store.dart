@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
+import 'models.dart';
+
 /// تخزين أوفلاين: كاش لكل شاشة (JSON + وقت آخر تحديث) + جداول أصناف وعملاء وموردين
 /// للمزامنة + طابور السندات اللي مستنية الترحيل.
 class LocalStore {
@@ -14,7 +16,7 @@ class LocalStore {
     final dir = await getDatabasesPath();
     final db = await openDatabase(
       p.join(dir, 'cleversys_mobile.db'),
-      version: 2,
+      version: 3,
       onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE cache (
@@ -51,6 +53,7 @@ class LocalStore {
         ''');
         await _createSuppliers(db);
         await _createVouchers(db);
+        await db.execute(_pendingSalesTable);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         // الترقية من نسخة 1 (قبل السندات): بنضيف الجدولين بس، والبيانات القديمة زي ما هي.
@@ -58,11 +61,28 @@ class LocalStore {
           await _createSuppliers(db);
           await _createVouchers(db);
         }
+        // الإصدار 3: طابور تذاكر البيع اللي اتحفظت على الموبايل وقت انقطاع الشبكة.
+        if (oldVersion < 3) {
+          await db.execute(_pendingSalesTable);
+        }
       },
     );
 
     return LocalStore._(db);
   }
+
+  /// تذاكر البيع المستنية المزامنة — كل تذكرة بمعرّف من الموبايل
+  /// (clientRequestId) عشان إعادة الإرسال ما تعملش فاتورة مكررة.
+  static const _pendingSalesTable = '''
+    CREATE TABLE IF NOT EXISTS pending_sales (
+      client_request_id TEXT PRIMARY KEY,
+      payload TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      last_error TEXT,
+      receipt TEXT
+    )
+  ''';
 
   static Future<void> _createSuppliers(Database db) => db.execute('''
         CREATE TABLE IF NOT EXISTS suppliers (
@@ -206,4 +226,46 @@ class LocalStore {
         whereArgs: ['pending'],
         orderBy: 'created_at ASC',
       );
+
+  // ── طابور تذاكر البيع (أوفلاين) ─────────────────────────────────────────
+
+  /// حفظ تذكرة في الطابور. نفس المعرّف لو اتخزن تاني بيستبدل القديمة.
+  Future<void> enqueueSale(String clientRequestId, String payloadJson) async {
+    await _db.insert(
+      'pending_sales',
+      {
+        'client_request_id': clientRequestId,
+        'payload': payloadJson,
+        'created_at': DateTime.now().toUtc().toIso8601String(),
+        'attempts': 0,
+        'last_error': null,
+        'receipt': null,
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<List<PendingSale>> pendingSales() async {
+    final rows = await _db.query('pending_sales', orderBy: 'created_at ASC');
+    return rows.map(PendingSale.fromRow).toList();
+  }
+
+  Future<int> pendingSaleCount() async {
+    final rows = await _db.rawQuery('SELECT COUNT(*) AS c FROM pending_sales');
+    return (rows.first['c'] as num?)?.toInt() ?? 0;
+  }
+
+  /// التذكرة اترحلت: بنشيلها من الطابور.
+  Future<void> completePendingSale(String clientRequestId) async {
+    await _db.delete('pending_sales',
+        where: 'client_request_id = ?', whereArgs: [clientRequestId]);
+  }
+
+  /// محاولة فاشلة (شبكة أو رفض من السيرفر): بنسجل الخطأ ونزوّد العدّاد.
+  Future<void> failPendingSale(String clientRequestId, String error) async {
+    await _db.rawUpdate(
+      'UPDATE pending_sales SET attempts = attempts + 1, last_error = ? WHERE client_request_id = ?',
+      [error, clientRequestId],
+    );
+  }
 }
