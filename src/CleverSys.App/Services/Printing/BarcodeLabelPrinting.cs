@@ -5,7 +5,7 @@ namespace CleverSys.App.Services.Printing;
 
 /// <summary>
 /// الحقول النصية اللي تتطبع على ملصق الباركود — بتتجمّع من الصنف وقت تنفيذ المهمة.
-/// الباركود نفسه مش هنا: بيتطبع بأمر ZPL الأصلي عشان يفضل حاد وقابل للمسح.
+/// الباركود نفسه مش هنا: بيتطبع بأمر الطابعة الأصلي (ZPL أو TSPL) عشان يفضل حاد وقابل للمسح.
 /// </summary>
 public sealed record LabelContent(
     string BarcodeValue,
@@ -26,7 +26,7 @@ public sealed record LabelContent(
     };
 
     /// <summary>
-    /// هل فيه حقل فيه حروف عربية؟ طابعات ZPL الخام مش بتشكّل العربي (الحروف تطلع مقطّعة ومقلوبة)،
+    /// هل فيه حقل فيه حروف عربية؟ طابعات الملصقات الخام (ZPL/TSPL) مش بتشكّل العربي (الحروف تطلع مقطّعة ومقلوبة)،
     /// فلما يكون فيه عربي بنرسم النص صورة ونبعتها كصورة نقطية.
     /// </summary>
     public bool HasArabicText
@@ -193,7 +193,7 @@ public interface IInstalledPrinterProvider
 }
 
 /// <summary>نتيجة إرسال الملصق — الاسم اللي اتبعت عليه فعلاً، وهل اتبعت كصورة، والحمولة للديباج.</summary>
-public sealed record LabelPrintOutcome(string PrinterName, bool UsedGraphic, byte[] Payload);
+public sealed record LabelPrintOutcome(string PrinterName, bool UsedGraphic, string Language, byte[] Payload);
 
 public interface IBarcodeLabelPrinter
 {
@@ -202,11 +202,14 @@ public interface IBarcodeLabelPrinter
 
 /// <summary>
 /// يبعت ملصق الباركود لطابعة مثبتة فعلًا عبر نفس مسار الإرسال الخام اللي الريسيت بيستخدمه.
-/// لو فيه عربي: النص بيترسم صورة والباركود بيتطبع بأمر ZPL، والاتنين في نفس المستند.
+/// لغة الأوامر بتتحدد لكل طابعة من إعداداتها (<see cref="LabelPrinterLanguage"/>):
+/// TSPL لطابعات Xprinter/TSC، وZPL لطابعات Zebra.
+/// لو فيه عربي: النص بيترسم صورة وتتبعت BITMAP (TSPL) أو ^GFA (ZPL)، والباركود بيفضل أمر الطابعة الأصلي.
 /// الإرسال هو آخر خطوة — أي استثناء بيطلع للعامل اللي بيسجّل المهمة فاشلة مع LastError.
 /// </summary>
 public sealed class BarcodeLabelPrinter(
     ILabelZplBuilder zplBuilder,
+    ILabelTsplBuilder tsplBuilder,
     ILabelImageRenderer imageRenderer,
     IRawPrinterTransport transport,
     IInstalledPrinterProvider printers) : IBarcodeLabelPrinter
@@ -223,6 +226,7 @@ public sealed class BarcodeLabelPrinter(
                 $"الطابعة «{printer.Name}» غير مثبتة على الجهاز — اختر طابعة من القائمة في إعدادات ملصقات الباركود.");
 
         var copies = Math.Clamp(job.Copies, 1, 5);
+        var language = LabelPrinterLanguage.Resolve(printer);
         var usedGraphic = false;
         byte[] payload;
 
@@ -241,22 +245,34 @@ public sealed class BarcodeLabelPrinter(
             if (bitmap is null)
             {
                 // مفيش حقل نصي فيه بيانات — الباركود لوحده.
-                payload = zplBuilder.BuildZpl(template, printer, content, copies);
+                payload = Build(language, template, printer, content, copies);
             }
             else
             {
-                payload = zplBuilder.BuildGraphicZpl(bitmap, template, printer, content, copies);
+                payload = language == LabelCommandLanguage.Tspl
+                    ? tsplBuilder.BuildGraphicTspl(bitmap, template, printer, content, copies)
+                    : zplBuilder.BuildGraphicZpl(bitmap, template, printer, content, copies);
                 usedGraphic = true;
             }
         }
         else
         {
-            payload = zplBuilder.BuildZpl(template, printer, content, copies);
+            payload = Build(language, template, printer, content, copies);
         }
 
         var sentTo = transport.Send(target, payload, $"CleverSys label {job.DocumentNumber}");
-        return new LabelPrintOutcome(sentTo, usedGraphic, payload);
+        return new LabelPrintOutcome(sentTo, usedGraphic, LabelPrinterLanguage.Name(language), payload);
     }
+
+    private byte[] Build(
+        LabelCommandLanguage language,
+        LabelTemplateDto template,
+        PrinterConfigurationDto printer,
+        LabelContent content,
+        int copies) =>
+        language == LabelCommandLanguage.Tspl
+            ? tsplBuilder.BuildTspl(template, printer, content, copies)
+            : zplBuilder.BuildZpl(template, printer, content, copies);
 }
 
 /// <summary>
