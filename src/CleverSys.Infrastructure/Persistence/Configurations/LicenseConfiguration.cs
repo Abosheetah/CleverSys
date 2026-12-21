@@ -17,5 +17,10 @@ public sealed class LicenseConfiguration : IEntityTypeConfiguration<License>
         builder.Property(l => l.CompanyName).HasMaxLength(License.CompanyNameMaxLength);
         builder.Property(l => l.LicenseSerial).HasMaxLength(License.LicenseSerialMaxLength);
         builder.Property(l => l.ActivationCode).HasMaxLength(License.ActivationCodeMaxLength);
+
+        // حقول التجربة: كود الجهاز، مدتها، بدايتها، آخر وقت شوهد فيه البرنامج، وعدد مرات رجوع الساعة.
+        builder.Property(l => l.DeviceId).HasMaxLength(License.DeviceIdMaxLength);
+        builder.Property(l => l.TrialDays).HasDefaultValue(0);
+        builder.Property(l => l.ClockRollbackCount).HasDefaultValue(0);
     }
 }
