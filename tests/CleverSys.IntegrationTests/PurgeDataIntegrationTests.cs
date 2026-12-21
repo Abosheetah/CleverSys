@@ -26,6 +26,9 @@ public sealed class PurgeDbFixture : IAsyncLifetime
 
     private const string DefaultServer = @"localhost\SQLEXPRESS";
 
+    // رمز المسح لم يبق ثابتاً في الشيفرة: الاختبار يضبطه في البيئة قبل التنفيذ.
+    public const string PurgePin = "purge-test-pin-only";
+
     // اسم القاعدة بيتولّد جوه الاختبار لكل تشغيل (مش ثابت ومش من البيئة)،
     // والفحص مقفول: ممنوع نلمس أي قاعدة موجودة قبل كده.
     private string? _server;
@@ -41,6 +44,8 @@ public sealed class PurgeDbFixture : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
+        Environment.SetEnvironmentVariable(IPurgeDataService.PurgePinEnvironmentVariable, PurgePin);
+
         _server = ResolveServer();
         _dbName = ResolveDbName();
 
@@ -249,7 +254,7 @@ public sealed class PurgeDataIntegrationTests(PurgeDbFixture fixture)
         Assert.True(await journals.Query().AnyAsync(), "يجب أن يكون هناك قيد قبل المسح.");
         Assert.True(await sales.Query().AnyAsync());
 
-        var report = await purge.PurgeOrganizationDataAsync(IPurgeDataService.DefaultPurgePin);
+        var report = await purge.PurgeOrganizationDataAsync(PurgeDbFixture.PurgePin);
 
         Assert.True(report.DeletedRows > 0, "يجب أن يحذف المسح صفوفاً حقيقية.");
         Assert.Equal(0, await customers.Query().CountAsync());
@@ -277,13 +282,13 @@ public sealed class PurgeDataIntegrationTests(PurgeDbFixture fixture)
         var generator = scope.ServiceProvider.GetRequiredService<INumberGenerator>();
 
         await SeedShopAsync(scope, "P-SERIES");
-        await purge.PurgeOrganizationDataAsync(IPurgeDataService.DefaultPurgePin);
+        await purge.PurgeOrganizationDataAsync(PurgeDbFixture.PurgePin);
 
         Assert.Equal("S-00001", await generator.NextAsync(NumberSeries.SalesInvoice));
         Assert.Equal("P-00001", await generator.NextAsync(NumberSeries.PurchaseInvoice));
         Assert.Equal("JE-00001", await generator.NextAsync(NumberSeries.JournalEntry));
 
-        var rerun = await purge.PurgeOrganizationDataAsync(IPurgeDataService.DefaultPurgePin);
+        var rerun = await purge.PurgeOrganizationDataAsync(PurgeDbFixture.PurgePin);
         Assert.Equal(0, rerun.DeletedRows);
 
         var verification = await purge.VerifyCleanSlateAsync();

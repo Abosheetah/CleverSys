@@ -51,6 +51,24 @@ public static class LicenseRsa
         return LicenseActivationCodec.Compose(payloadJson, signature);
     }
 
+    /// <summary>
+    /// يولّد كود تفعيل تجريبي موقّعاً: مدة التجربة وكود الجهاز داخل الحمولة الموقّعة،
+    /// فلا يمكن للعميل تغيير عدد الأيام ولا نقل التجربة إلى جهاز آخر.
+    /// </summary>
+    public static string SignTrialActivationCode(
+        string serial,
+        string company,
+        string requestCode,
+        string deviceId,
+        int trialDays,
+        string privateKeyPem)
+    {
+        var claim = LicenseClaim.TrialLicense(serial, company, requestCode, deviceId, trialDays);
+        var payloadJson = claim.ToPayloadJson();
+        var signature = Sign(payloadJson, privateKeyPem);
+        return LicenseActivationCodec.Compose(payloadJson, signature);
+    }
+
     /// <summary>يتحقق من كود التفعيل ويعيد الحمولة الأصلية في حالة النجاح.</summary>
     public static bool TryVerifyActivationCode(string activationCode, string publicKeyPem, out LicenseClaim claim)
     {
@@ -67,8 +85,23 @@ public static class LicenseRsa
 
         try
         {
-            claim = LicenseClaim.Parse(payloadJson);
-            return claim.Version == LicenseClaim.CurrentVersion;
+            var parsed = LicenseClaim.Parse(payloadJson);
+            if (parsed.Version != LicenseClaim.CurrentVersion)
+            {
+                return false;
+            }
+
+            // ترخيص تجريبي بلا كود جهاز أو بمدة خارج الحدود = حمولة غير صالحة.
+            if (parsed.IsTrial
+                && (string.IsNullOrWhiteSpace(parsed.DeviceId)
+                    || parsed.TrialDays < 1
+                    || parsed.TrialDays > LicenseClaim.MaxTrialDays))
+            {
+                return false;
+            }
+
+            claim = parsed;
+            return true;
         }
         catch (Exception)
         {

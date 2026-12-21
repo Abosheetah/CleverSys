@@ -23,14 +23,30 @@ public sealed class ReceiptPrintWorker : IReceiptPrintWorker
 {
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<ReceiptPrintWorker> _logger;
+    private static readonly byte[] CutCommand = { 0x1D, 0x56, 0x42, 0x00 };
+
+    private readonly IEscPosReceiptEncoder _encoder;
+    private readonly IRawPrinterTransport _transport;
+    private readonly IReceiptDriverPrinter _driverPrinter;
+    private readonly IReceiptImageRenderer _imageRenderer;
     private readonly CancellationTokenSource _cts = new();
     private Task? _loop;
     private volatile bool _started;
 
-    public ReceiptPrintWorker(IServiceScopeFactory scopeFactory, ILogger<ReceiptPrintWorker> logger)
+    public ReceiptPrintWorker(
+        IServiceScopeFactory scopeFactory,
+        ILogger<ReceiptPrintWorker> logger,
+        IEscPosReceiptEncoder encoder,
+        IRawPrinterTransport transport,
+        IReceiptDriverPrinter driverPrinter,
+        IReceiptImageRenderer imageRenderer)
     {
         _scopeFactory = scopeFactory;
         _logger = logger;
+        _encoder = encoder;
+        _transport = transport;
+        _driverPrinter = driverPrinter;
+        _imageRenderer = imageRenderer;
     }
 
     public void Start()
@@ -109,16 +125,72 @@ public sealed class ReceiptPrintWorker : IReceiptPrintWorker
             var branch = profileResult.Value!.Branches.FirstOrDefault(b => b.Id == job.BranchId);
             var lines = await ReceiptDocumentLines.ResolveAsync(sender, job, ct);
             var isPdf = template.TemplateType is ReceiptTemplateType.A4TaxInvoice or ReceiptTemplateType.A4Simplified;
-            var extension = isPdf ? "pdf" : "txt";
-            var path = Path.Combine(directory, $"{Sanitize(job.DocumentNumber)}_{job.Id:N}.{extension}");
 
-            var bytes = isPdf
-                ? renderer.BuildA4Pdf(job, template, profile, branch, lines)
-                : renderer.BuildThermalText(job, template, profile, branch, lines);
-            await File.WriteAllBytesAsync(path, bytes, ct);
+            if (isPdf)
+            {
+                // A4 لسه بيتولّد PDF في مجلد Prints — إرسال الـ PDF للطابعة خارج نطاق التعديل الحالي.
+                var pdfPath = Path.Combine(directory, $"{Sanitize(job.DocumentNumber)}_{job.Id:N}.pdf");
+                await File.WriteAllBytesAsync(pdfPath, renderer.BuildA4Pdf(job, template, profile, branch, lines), ct);
+                await sender.Send(new CompletePrintJobCommand(job.Id), ct);
+                _logger.LogInformation("أُنشئ ملف A4 للمهمة {JobId} → {Path}", job.Id, pdfPath);
+                return;
+            }
+
+            // حراري: بنحوّل النص لبايتات ESC/POS بترميز عربي وبنبعتها خام للطابعة.
+            // المهمة ما بتتعلّمش «مطبوعة» إلا بعد ما الإرسال ينجح — أي استثناء بيروح لـ FailPrintJobCommand تحت.
+            // الافتراضي: الريسيت بيترسم صورة بنص عربي متصل ويتبعت كصورة نقطية (GS v 0)،
+            // لأن طابعات ESC/POS غالباً مش بتشكّل العربي في الوضع الخام.
+            // الدرايفر والإرسال الخام مسارات احتياطية لو الرسم فشل.
+            var printerName = await ResolvePrinterNameAsync(sender, job, ct);
+            var mode = ReceiptPrintingOptions.Resolve();
+
+            if (mode == ReceiptPrintMode.Image)
+            {
+                try
+                {
+                    var png = _imageRenderer.BuildPng(job, template, profile, branch, lines);
+                    var image = PngImage.Decode(png);
+                    if (image.Luminance.Any(value => value < 128))
+                    {
+                        var rasterPayload = EscPosRasterEncoder.WrapForPrinter(EscPosRasterEncoder.EncodeRaster(image));
+                        var imageTarget = _transport.Send(printerName, rasterPayload, $"CleverSys {job.DocumentNumber}");
+                        await sender.Send(new CompletePrintJobCommand(job.Id), ct);
+                        _logger.LogInformation(
+                            "طُبعت المهمة {JobId} كصورة على الطابعة {Printer}", job.Id, imageTarget);
+                        return;
+                    }
+
+                    _logger.LogWarning("صورة الريسيت للمهمة {JobId} طلعت فاضية — سيتم الإرسال الخام.", job.Id);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "تعذّر تجهيز الريسيت كصورة للمهمة {JobId} — سيتم الإرسال الخام.", job.Id);
+                }
+            }
+
+            if (mode == ReceiptPrintMode.Driver)
+            {
+                var layout = ReceiptDriverLayout.Build(job, template, profile, branch, lines);
+                if (_driverPrinter.TryPrint(printerName, layout, out var driverError))
+                {
+                    _transport.Send(printerName, CutCommand, $"CleverSys {job.DocumentNumber} cut");
+                    await sender.Send(new CompletePrintJobCommand(job.Id), ct);
+                    _logger.LogInformation(
+                        "طُبعت المهمة {JobId} عبر درايفر ويندوز على الطابعة {Printer}", job.Id, printerName);
+                    return;
+                }
+
+                _logger.LogWarning(
+                    "تعذّرت الطباعة عبر الدرايفر للمهمة {JobId} ({Error}) — سيتم الإرسال الخام.", job.Id, driverError);
+            }
+
+            var thermalText = System.Text.Encoding.UTF8.GetString(
+                renderer.BuildThermalText(job, template, profile, branch, lines));
+            var payload = _encoder.Encode(thermalText);
+            var printedOn = _transport.Send(printerName, payload, $"CleverSys {job.DocumentNumber}");
 
             await sender.Send(new CompletePrintJobCommand(job.Id), ct);
-            _logger.LogInformation("طُبعت المهمة {JobId} → {Path}", job.Id, path);
+            _logger.LogInformation("طُبعت المهمة {JobId} على الطابعة {Printer}", job.Id, printedOn);
         }
         catch (Exception ex)
         {
@@ -159,6 +231,25 @@ public sealed class ReceiptPrintWorker : IReceiptPrintWorker
 
         await sender.Send(new CompletePrintJobCommand(job.Id), ct);
         _logger.LogInformation("طُبعت مهمة الملصقات {JobId} → {Path}", job.Id, path);
+    }
+
+    /// <summary>
+    /// اسم الطابعة: المثبت على المهمة، وإلا أول طابعة مفعّلة في إعدادات الطباعة، وإلا null (الافتراضية في ويندوز).
+    /// </summary>
+    private static async Task<string?> ResolvePrinterNameAsync(ISender sender, PrintJobDto job, CancellationToken ct)
+    {
+        if (!string.IsNullOrWhiteSpace(job.PrinterName))
+        {
+            return job.PrinterName;
+        }
+
+        var printers = await sender.Send(new GetPrinterConfigurationsQuery(), ct);
+        if (printers.IsSuccess && printers.Value is { Count: > 0 } configured)
+        {
+            return configured[0].Name;
+        }
+
+        return null;
     }
 
     private static string Sanitize(string value) =>

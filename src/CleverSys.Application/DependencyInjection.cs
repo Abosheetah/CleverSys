@@ -21,6 +21,10 @@ public static class DependencyInjection
 
         services.AddValidatorsFromAssembly(assembly);
 
+        // بوابة واحدة لكل أمر كتابة: الصلاحية أولاً، ثم الترخيص، قبل أي أثر جانبي.
+        // تنفيذ بوابة الترخيص (LicenseGate) يُسجَّل في طبقة Infrastructure لأنه يقرأ قاعدة البيانات.
+        services.AddTransient(typeof(IPipelineBehavior<,>), typeof(PermissionBehavior<,>));
+
         services.AddTransient(typeof(IPipelineBehavior<,>), typeof(ValidationBehavior<,>));
         services.AddScoped<ScopedRequestGate>();
         services.AddTransient(typeof(IPipelineBehavior<,>), typeof(ScopedRequestGateBehavior<,>));

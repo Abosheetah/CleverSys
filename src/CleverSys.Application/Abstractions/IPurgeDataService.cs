@@ -23,8 +23,11 @@ public sealed record PurgeVerification(
 /// </summary>
 public interface IPurgeDataService
 {
-    /// <summary>PIN الثابت المطلوب لتأكيد العملية الحساسة.</summary>
-    const string DefaultPurgePin = "320032";
+    /// <summary>
+    /// اسم متغير البيئة الذي يقرأ منه البرنامج رمز المسح على جهاز المشغّل.
+    /// لا يوجد أي رمز ثابت داخل الشيفرة: إن لم يكن المتغير مضبوطاً يُرفض المسح.
+    /// </summary>
+    const string PurgePinEnvironmentVariable = "CLEVER_PURGE_PIN";
 
     /// <summary>
     /// يمسح كامل بيانات المؤسسة في معاملة صريحة واحدة:

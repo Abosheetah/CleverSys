@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/CleverSys.Api/CleverSys.Api.csproj" />
     <Project Path="src/CleverSys.Application/CleverSys.Application.csproj" />
     <Project Path="src/CleverSys.Domain/CleverSys.Domain.csproj" />
     <Project Path="src/CleverSys.Infrastructure/CleverSys.Infrastructure.csproj" />
@@ -8,6 +9,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/CleverSys.Domain.Tests/CleverSys.Domain.Tests.csproj" />
+    <Project Path="tests/CleverSys.Licensing.Tests/CleverSys.Licensing.Tests.csproj" />
     <Project Path="tests/CleverSys.CostFlow.Tests/CleverSys.CostFlow.Tests.csproj" />
     <Project Path="tests/CleverSys.ComponentTests/CleverSys.ComponentTests.csproj" />
     <Project Path="tests/CleverSys.IntegrationTests/CleverSys.IntegrationTests.csproj" />
