@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../data/app_state.dart';
 import '../theme/clever_theme.dart';
+import '../widgets/ui.dart';
 import 'debts_screen.dart';
 import 'low_stock_screen.dart';
 import 'settings_screen.dart';
@@ -59,7 +60,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
     if (tabs.isEmpty) {
       return Scaffold(
-        appBar: AppBar(title: const Text('كليفر')),
+        appBar: AppBar(
+          leading: const _HeaderLogo(),
+          title: const Text('كليفر'),
+        ),
         body: Center(
           child: Padding(
             padding: const EdgeInsets.all(24),
@@ -91,6 +95,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
     return Scaffold(
       appBar: AppBar(
+        leading: const _HeaderLogo(),
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -143,6 +148,19 @@ class _HomeScreenState extends State<HomeScreen> {
   static Widget _debtsTab(AppState state) => DebtsScreen(state: state);
 }
 
+/// شعار كليفر في هيدر الشاشة — على مربع أبيض عشان يبان على الأخضر.
+class _HeaderLogo extends StatelessWidget {
+  const _HeaderLogo();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Padding(
+      padding: EdgeInsets.symmetric(horizontal: 6, vertical: 9),
+      child: CleverLogo(size: 26, onLightTile: true),
+    );
+  }
+}
+
 class _HomeTab {
   const _HomeTab({
     required this.title,
@@ -156,3 +174,4 @@ class _HomeTab {
   final IconData selectedIcon;
   final Widget Function(AppState state) builder;
 }
+

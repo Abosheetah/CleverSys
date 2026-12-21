@@ -193,18 +193,8 @@ class _LoginScreenState extends State<LoginScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Container(
-                  height: 74,
-                  width: 74,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: CleverColors.brandGreen,
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: const Text(
-                    'كليفر',
-                    style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800),
-                  ),
+                const Center(
+                  child: CleverLogo(size: 108),
                 ),
                 const SizedBox(height: 14),
                 const Text(
@@ -531,3 +521,4 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 }
+
