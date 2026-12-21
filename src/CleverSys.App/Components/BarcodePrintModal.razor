@@ -123,6 +123,7 @@
     public async Task RefreshAndShowAsync()
     {
         loading = true;
+        busy = false;
         error = null;
         message = null;
         blocker = null;
@@ -314,15 +315,40 @@
         message = null;
         try
         {
-            var result = await Sender.Send(new EnqueueBarcodePrintCommand(
+            var command = new EnqueueBarcodePrintCommand(
                 EntityId,
                 EntityType,
                 string.IsNullOrWhiteSpace(BarcodeValue) ? preview?.BarcodeValue ?? EntityId.ToString() : BarcodeValue,
                 selectedTemplateId.Value,
                 PrinterConfigurationId: null,
-                Copies: Math.Max(1, quantity)));
+                Copies: Math.Max(1, quantity));
+
+            // الطلب مالوش سقف انتظار في السيرفر، ولو قاعدة البيانات أو بوابة الطلبات اتعلّقت
+            // الزر كان بيفضل «جارٍ الإرسال…» مقفول للأبد. بعد المهلة بنفكّ الزر ونقول السبب.
+            using var cts = new CancellationTokenSource(EnqueueTimeout);
+            var sendTask = Sender.Send(command, cts.Token);
+            var finished = await Task.WhenAny(sendTask, Task.Delay(EnqueueTimeout + TimeSpan.FromSeconds(2)));
+
+            if (finished != sendTask)
+            {
+                messageIsError = true;
+                message = "الطلب اتأخر من غير رد — اتأكد إن قاعدة البيانات شغّالة، وراجع قائمة الطباعة قبل ما تحاول تاني (المهمة ممكن تكون اتسجلت).";
+                return;
+            }
+
+            var result = await sendTask;
             messageIsError = !result.IsSuccess;
             message = result.IsSuccess ? "أُرسلت مهمة الطباعة بنجاح." : result.Error;
+        }
+        catch (OperationCanceledException)
+        {
+            messageIsError = true;
+            message = "الطلب اتأخر من غير رد — راجع قائمة الطباعة قبل ما تحاول تاني.";
+        }
+        catch (Exception)
+        {
+            messageIsError = true;
+            message = "حصل خطأ وإحنا بنبعت مهمة الطباعة — جرّب تاني، ولو اتكرر راجع قائمة الطباعة.";
         }
         finally
         {
@@ -330,9 +356,12 @@
         }
     }
 
+    private static readonly TimeSpan EnqueueTimeout = TimeSpan.FromSeconds(20);
+
     private void Close()
     {
         preview = null;
+        busy = false;
         message = null;
         error = null;
         blocker = null;
