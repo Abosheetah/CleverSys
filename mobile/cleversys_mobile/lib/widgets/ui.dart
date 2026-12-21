@@ -66,6 +66,41 @@ class CleverCard extends StatelessWidget {
   }
 }
 
+/// شعار كليفر — نفس صورة البرنامج الرسمية (assets/images/cleversys-logo.png).
+/// الصورة خلفيتها شفافة، فلو هتحطها على لون غامق (زي هيدر أخضر) استخدم onLightTile.
+class CleverLogo extends StatelessWidget {
+  const CleverLogo({super.key, this.size = 32, this.onLightTile = false});
+
+  /// ارتفاع الشعار بالبكسل — العرض بيتحسب من نسبة الصورة (240×280).
+  final double size;
+
+  /// بيلف الشعار في مربع أبيض بحواف دائرية — للخلفيات الغامقة.
+  final bool onLightTile;
+
+  @override
+  Widget build(BuildContext context) {
+    final logo = Image.asset(
+      'assets/images/cleversys-logo.png',
+      height: size,
+      width: size * 240 / 280,
+      fit: BoxFit.contain,
+      filterQuality: FilterQuality.high,
+      semanticLabel: 'كليفر',
+    );
+
+    if (!onLightTile) return logo;
+
+    return Container(
+      padding: EdgeInsets.all(size * 0.2),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(size * 0.36),
+      ),
+      child: logo,
+    );
+  }
+}
+
 /// بطاقة رقم كبيرة — بتستخدم في شاشة «النهاردة».
 class MetricCard extends StatelessWidget {
   const MetricCard({
@@ -217,3 +252,4 @@ class LoadingBox extends StatelessWidget {
     );
   }
 }
+
