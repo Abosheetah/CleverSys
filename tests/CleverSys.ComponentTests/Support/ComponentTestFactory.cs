@@ -47,7 +47,8 @@ public static class ComponentTestFactory
     /// </summary>
     public static (BunitContext ctx, Mock<ISender> Sender, Mock<ICurrentUser> User) Create(
         Action<Mock<ISender>>? sender = null,
-        Action<Mock<ICurrentUser>>? user = null)
+        Action<Mock<ICurrentUser>>? user = null,
+        IInstalledPrinterProvider? installedPrinters = null)
     {
         var ctx = new BunitContext();
 
@@ -95,6 +96,7 @@ public static class ComponentTestFactory
         ctx.Services.AddSingleton<IPdfFileSaver, FakePdfFileSaver>();
         ctx.Services.AddSingleton<IBarcodeScannerService>(new FakeBarcodeScannerService());
         ctx.Services.AddSingleton<IReceiptPreviewService>(new FakeReceiptPreviewService());
+        ctx.Services.AddSingleton<IInstalledPrinterProvider>(installedPrinters ?? new FakeInstalledPrinterProvider());
 
         return (ctx, senderMock, userMock);
     }

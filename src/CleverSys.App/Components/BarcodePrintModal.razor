@@ -1,8 +1,14 @@
 @using MediatR
+@using CleverSys.Application.Abstractions
 @using CleverSys.Application.Features.Printing
 @using CleverSys.Application.Features.Printing.Dtos
+@using CleverSys.App.Services.Printing
 @using CleverSys.Domain.Entities
+@using CleverSys.Domain.Enums
 @inject ISender Sender
+
+@inject ICurrentUser CurrentUser
+@inject IInstalledPrinterProvider InstalledPrinters
 
 <div class="modal-backdrop @(Visible ? "" : "modal-hidden")" @onclick="CloseByBackground">
     <div class="modal-panel modal-barcode" @onclick:stopPropagation="true">
@@ -43,9 +49,21 @@
             }
         </div>
 
+        @* سبب واضح بالعربي بدل زر ميّت: الزر شغّال دايماً، والسبب اللي مانع الطباعة بيتكتب هنا. *@
+        @if (!loading && blocker != null)
+        {
+            <div class="inline-msg error" style="margin:0 16px 12px">@blocker</div>
+            @if (fixHref != null)
+            {
+                <div style="margin:0 16px 12px">
+                    <a class="btn btn-outline" href="@fixHref" @onclick="Close">@fixText</a>
+                </div>
+            }
+        }
+
         <div class="modal-foot">
             <button class="btn btn-outline" disabled="@busy" @onclick="Close">إلغاء</button>
-            <button class="btn btn-primary" disabled="@busy || preview == null" @onclick="Print">
+            <button class="btn btn-primary" disabled="@busy" @onclick="Print">
                 @(busy ? "جارٍ الإرسال…" : "طباعة الملصق")
             </button>
             @if (message != null)
@@ -78,6 +96,9 @@
     private string? error;
     private string? message;
     private bool messageIsError;
+    private string? blocker;
+    private string? fixHref;
+    private string? fixText;
     private bool lastVisible;
     private Guid lastEntityId;
     private string lastBarcodeValue = string.Empty;
@@ -104,16 +125,29 @@
         loading = true;
         error = null;
         message = null;
+        blocker = null;
+        fixHref = null;
+        fixText = null;
         quantity = 1;
         preview = null;
         templates = new List<LabelTemplateDto>();
         selectedTemplateId = null;
         try
         {
+            if (!CanPrintLabels())
+            {
+                SetBlocker(
+                    "مالكش صلاحية «ملصقات الباركود»، فالطباعة مش مسموحة لحسابك. اطلب من الأدمن يفعّل الصلاحية من شاشة الصلاحيات.",
+                    CanManagePermissions() ? "permissions" : null,
+                    "فتح شاشة الصلاحيات");
+                return;
+            }
+
             var templatesResult = await Sender.Send(new GetLabelTemplatesQuery());
             if (!templatesResult.IsSuccess)
             {
                 error = templatesResult.Error;
+                blocker = templatesResult.Error;
                 return;
             }
 
@@ -122,15 +156,21 @@
             {
                 selectedTemplateId = templates[0].Id;
                 await LoadPreviewAsync(selectedTemplateId.Value);
+                await CheckPrinterAsync(selectedTemplateId.Value);
             }
             else
             {
                 error = "لا يوجد قالب ملصق مفعّل — أنشئه من إعدادات ملصقات الباركود أولاً.";
+                SetBlocker(
+                    "مفيش قالب ملصق مفعّل على النظام، فمفيش حاجة تتطبع. افتح إعدادات ملصقات الباركود وفعّل قالب (أو أضف قالب جديد) وبعدها اطبع الملصق.",
+                    "settings/barcode-print",
+                    "فتح إعدادات ملصقات الباركود");
             }
         }
         catch (Exception)
         {
             error = "تعذر تحميل معاينة الباركود.";
+            blocker = error;
         }
         finally
         {
@@ -169,19 +209,104 @@
         }
     }
 
+    /// <summary>
+    /// هل القالب مربوط بطابعة موجودة فعلًا؟ لو لأ، بنقول السبب قبل الإرسال بدل ما المهمة تتفشل بعد ما تقول «تم الإرسال».
+    /// مصدر القائمة هو طوابير الطباعة المثبتة على الجهاز (ويندوز)؛ ولو قراءة الطابعة فشلت بنسيب الأمر لمهمة الطباعة.
+    /// </summary>
+    private async Task CheckPrinterAsync(Guid templateId)
+    {
+        var template = templates.FirstOrDefault(t => t.Id == templateId);
+        if (template is null)
+        {
+            return;
+        }
+
+        if (template.PrinterConfigurationId is null)
+        {
+            SetBlocker(
+                $"القالب «{template.Name}» مش مربوط بطابعة، فمهمة الطباعة هتتفشل. اربطه بطابعة من إعدادات ملصقات الباركود وبعدها اطبع.",
+                "settings/barcode-print",
+                "ربط القالب بطابعة");
+            return;
+        }
+
+        PrinterConfigurationDto? printer = null;
+        try
+        {
+            var printerResult = await Sender.Send(new GetPrinterConfigurationQuery(template.PrinterConfigurationId.Value));
+            printer = printerResult.IsSuccess ? printerResult.Value : null;
+        }
+        catch (Exception)
+        {
+            // مشكلة في قراءة الطابعة مش سبب كافٍ نقفل الطباعة — مهمة الطباعة نفسها هتبلّغ لو فيه خلل.
+            return;
+        }
+
+        if (printer is null)
+        {
+            SetBlocker(
+                "الطابعة المربوطة بالقالب مش موجودة. اختار طابعة تانية للقالب من إعدادات ملصقات الباركود.",
+                "settings/barcode-print",
+                "تصحيح طابعة القالب");
+            return;
+        }
+
+        if (InstalledPrinters.Resolve(printer.Name) is null)
+        {
+            SetBlocker(
+                $"الطابعة «{printer.Name}» مش مثبتة على الجهاز ده، فالملصق مش هيتطبع. افتح إعدادات ملصقات الباركود واختار طابعة من قائمة الطوابير المثبتة (أو ثبّت الطابعة في ويندوز الأول).",
+                "settings/barcode-print",
+                "اختيار الطابعة الصحيحة");
+        }
+    }
+
+    private bool CanPrintLabels() =>
+        !CurrentUser.IsAuthenticated || CurrentUser.HasPermission(SystemPermission.BarcodePrinting);
+
+    private bool CanManagePermissions() =>
+        !CurrentUser.IsAuthenticated || CurrentUser.HasPermission(SystemPermission.Permissions);
+
+    private void SetBlocker(string reason, string? href, string? text)
+    {
+        blocker = reason;
+        fixHref = href;
+        fixText = href is null ? null : text;
+    }
+
     private async Task OnTemplateChanged(ChangeEventArgs e)
     {
         if (Guid.TryParse(e.Value?.ToString(), out var templateId))
         {
             selectedTemplateId = templateId;
+            blocker = null;
+            fixHref = null;
+            fixText = null;
             await LoadPreviewAsync(templateId);
+            await CheckPrinterAsync(templateId);
         }
     }
 
     private async Task Print()
     {
-        if (selectedTemplateId is null)
+        if (busy)
         {
+            return;
+        }
+
+        // الزر شغّال دايماً — لو فيه حاجة ناقصة بنقولها بالعربي بدل ما نسيبه ميّت.
+        if (selectedTemplateId is null || preview is null)
+        {
+            messageIsError = true;
+            message = blocker
+                ?? error
+                ?? "الملصق مش جاهز للطباعة — راجع إعدادات ملصقات الباركود (قالب مفعّل وطابعة مربوطة) وبعدها جرّب تاني.";
+            return;
+        }
+
+        if (blocker != null)
+        {
+            messageIsError = true;
+            message = blocker;
             return;
         }
 
@@ -210,6 +335,9 @@
         preview = null;
         message = null;
         error = null;
+        blocker = null;
+        fixHref = null;
+        fixText = null;
         VisibleChanged.InvokeAsync(false);
         OnClosed.InvokeAsync();
     }
