@@ -30,6 +30,33 @@ public static class MauiProgram
             ?? "Server=localhost\\SQLEXPRESS;Database=CleverSys;Trusted_Connection=True;TrustServerCertificate=True";
         builder.Services.AddInfrastructure(connectionString);
 
+        // خدمة الموبايل (CleverSys.Api) بتشتغل جوّه البرنامج من شاشة الإعدادات:
+        // نفس قاعدة البيانات، وملفاتها (مفتاح توقيع التوكن ومنع تكرار السندات) في مجلد
+        // بيانات المستخدم لأن مجلد تثبيت البرنامج ممكن يكون للقراءة فقط.
+        var apiDataFolder = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "CleverSys");
+        try
+        {
+            Directory.CreateDirectory(apiDataFolder);
+        }
+        catch (Exception ex)
+        {
+            // فشل إنشاء المجلد مش سبب يمنع البرنامج من الإقلاع — الخدمة هتشتغل بملفاتها النسبية.
+            Debug.WriteLine($"[CleverSys] تعذر تجهيز مجلد بيانات خدمة الموبايل: {ex.Message}");
+            apiDataFolder = AppContext.BaseDirectory;
+        }
+
+        builder.Services.AddSingleton(_ => new CleverSys.Api.Hosting.MobileApiServer(
+            new CleverSys.Api.Hosting.ApiHostOptions
+            {
+                BindAddress = "0.0.0.0",
+                ConnectionString = connectionString,
+                ContentRootPath = AppContext.BaseDirectory,
+                SigningKeyFile = Path.Combine(apiDataFolder, "api-signing.key"),
+                IdempotencyFile = Path.Combine(apiDataFolder, "api-idempotency.json"),
+            }));
+
         builder.Services.AddSingleton<INotificationEvents, NotificationEvents>();
         builder.Services.AddSingleton<IBarcodeScannerService, BarcodeScannerService>();
         builder.Services.AddSingleton<Services.IInventoryPdfExporter, Services.InventoryPdfExporter>();

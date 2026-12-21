@@ -48,6 +48,13 @@
         <ProjectReference Include="..\CleverSys.Infrastructure\CleverSys.Infrastructure.csproj" />
         <ProjectReference Include="..\CleverSys.Application\CleverSys.Application.csproj" />
         <ProjectReference Include="..\CleverSys.Domain\CleverSys.Domain.csproj" />
+        <!-- خدمة الموبايل (CleverSys.Api) بتشتغل جوّه البرنامج من شاشة الإعدادات -->
+        <ProjectReference Include="..\CleverSys.Api\CleverSys.Api.csproj" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <!-- Kestrel جوّه البرنامج: نفس الـ framework اللي CleverSys.Api بيعتمد عليه -->
+        <FrameworkReference Include="Microsoft.AspNetCore.App" />
     </ItemGroup>
 
 </Project>
