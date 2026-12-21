@@ -32,13 +32,17 @@
     else
     {
         <div class="form-section-title">الطابعات</div>
+        <p class="page-desc" style="margin:-6px 0 10px">
+            لغة الأوامر بتتحدد لكل طابعة: TSPL لطابعات Xprinter وTSC، وZPL لطابعات Zebra.
+            عرض الملصق لازم يطابق عرض رأس الطباعة — XP-235B: 56 مم = 448 نقطة عند 203 dpi.
+        </p>
         @foreach (var p in printers)
         {
             <div class="form-row-card">
                 <div class="row-head">
                     <div>
                         <h2 class="row-title">@p.Name <span class="badge-info">@p.ConnectionType</span></h2>
-                        <p class="row-desc">ملصق @p.LabelWidth×@p.LabelHeight مم — دقة @p.Dpi dpi — @p.PortOrAddress</p>
+                        <p class="row-desc">ملصق @p.LabelWidth×@p.LabelHeight مم (@Dots(p.LabelWidth, p.Dpi)×@Dots(p.LabelHeight, p.Dpi) نقطة) — دقة @p.Dpi dpi — @p.PortOrAddress</p>
                         @if (installedPrinters.Count > 0 && !IsInstalled(p.Name))
                         {
                             <p class="row-desc text-danger">الطابعة «@p.Name» غير مثبتة على الجهاز — اختر طابعة من القائمة.</p>
@@ -66,9 +70,10 @@
                             <input class="form-control" @bind="@p.Name" @bind:event="oninput" />
                         }
                     </label>
-                    <label class="field">نوع الاتصال
+                    <label class="field">لغة أوامر الطابعة
                         <select class="form-control" @bind="@p.ConnectionType">
-                            <option value="ZPL">ZPL</option>
+                            <option value="TSPL">TSPL — Xprinter / TSC</option>
+                            <option value="ZPL">ZPL — Zebra</option>
                             <option value="EPL">EPL</option>
                             <option value="HTTP">HTTP</option>
                             <option value="USB">USB</option>
@@ -84,7 +89,18 @@
                         <input class="form-control" type="number" min="20" max="400" @bind="@p.LabelHeight" />
                     </label>
                     <label class="field">الدقة (dpi)
-                        <input class="form-control" type="number" min="150" max="600" @bind="@p.Dpi" />
+                        <select class="form-control" @bind="@p.Dpi">
+                            @if (p.Dpi != 203 && p.Dpi != 300)
+                            {
+                                <option value="@p.Dpi">@p.Dpi</option>
+                            }
+                            <option value="203">203</option>
+                            <option value="300">300</option>
+                        </select>
+                    </label>
+                    <label class="field">الفجوة بين الملصقات (مم)
+                        <input class="form-control" type="number" min="0" max="50" @bind="@p.GapSensor" />
+                        <span class="row-desc">0 = ملصقات ملتصقة (ورق مستمر)</span>
                     </label>
                 </div>
 
@@ -225,11 +241,12 @@
     {
         public Guid Id { get; init; }
         public string Name { get; set; } = string.Empty;
-        public string ConnectionType { get; set; } = "ZPL";
+        public string ConnectionType { get; set; } = "TSPL";
         public string PortOrAddress { get; set; } = string.Empty;
         public int Dpi { get; set; } = 203;
         public int LabelWidth { get; set; } = 104;
         public int LabelHeight { get; set; } = 38;
+        public int GapSensor { get; set; }
         public bool IsActive { get; set; }
         public bool Busy { get; set; }
         public string? Msg { get; set; }
@@ -281,6 +298,7 @@
                 Dpi = p.Dpi,
                 LabelWidth = p.LabelWidth,
                 LabelHeight = p.LabelHeight,
+                GapSensor = p.GapSensor,
                 IsActive = p.IsActive,
             });
         }
@@ -324,6 +342,7 @@
                 Dpi: p.Dpi,
                 LabelWidth: p.LabelWidth,
                 LabelHeight: p.LabelHeight,
+                GapSensor: p.GapSensor,
                 IsActive: p.IsActive));
             p.MsgIsErr = !res.IsSuccess;
             p.Msg = res.IsSuccess ? "تم حفظ الطابعة." : res.Error;
@@ -367,7 +386,7 @@
         {
             var res = await Sender.Send(new CreatePrinterConfigurationCommand(
                 Name: installedPrinters.FirstOrDefault() ?? $"طابعة باركود {printers.Count + 1}",
-                ConnectionType: "ZPL",
+                ConnectionType: "TSPL",
                 PortOrAddress: "localhost"));
             newPrinterMsgIsErr = !res.IsSuccess;
             newPrinterMsg = res.IsSuccess ? "تم إنشاء الطابعة." : res.Error;
@@ -383,6 +402,7 @@
                     Dpi = p.Dpi,
                     LabelWidth = p.LabelWidth,
                     LabelHeight = p.LabelHeight,
+                    GapSensor = p.GapSensor,
                     IsActive = p.IsActive,
                 });
             }
@@ -506,6 +526,10 @@
     private bool IsInstalled(string? name) =>
         !string.IsNullOrWhiteSpace(name)
         && installedPrinters.Any(q => string.Equals(q, name.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>عرض/ارتفاع الملصق بالنقاط عند دقة الطابعة — نفس حساب أوامر ZPL/TSPL.</summary>
+    private static int Dots(int millimeters, int dpi) =>
+        (int)Math.Round(millimeters / 25.4 * dpi, MidpointRounding.AwayFromZero);
 
     private static string SymbologyLabel(BarcodeSymbology type) => type switch
     {
