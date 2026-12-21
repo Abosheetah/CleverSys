@@ -1,4 +1,6 @@
+using System.Globalization;
 using CleverSys.Application.Features.CompanyProfile;
+using CleverSys.Application.Features.Items;
 using CleverSys.Application.Features.Printing;
 using CleverSys.Application.Features.ReceiptTemplates;
 using CleverSys.Application.Features.Sales;
@@ -27,6 +29,7 @@ public sealed class ReceiptPrintWorker : IReceiptPrintWorker
 
     private readonly IEscPosReceiptEncoder _encoder;
     private readonly IRawPrinterTransport _transport;
+    private readonly IBarcodeLabelPrinter _labelPrinter;
     private readonly IReceiptDriverPrinter _driverPrinter;
     private readonly IReceiptImageRenderer _imageRenderer;
     private readonly CancellationTokenSource _cts = new();
@@ -38,6 +41,7 @@ public sealed class ReceiptPrintWorker : IReceiptPrintWorker
         ILogger<ReceiptPrintWorker> logger,
         IEscPosReceiptEncoder encoder,
         IRawPrinterTransport transport,
+        IBarcodeLabelPrinter labelPrinter,
         IReceiptDriverPrinter driverPrinter,
         IReceiptImageRenderer imageRenderer)
     {
@@ -45,6 +49,7 @@ public sealed class ReceiptPrintWorker : IReceiptPrintWorker
         _logger = logger;
         _encoder = encoder;
         _transport = transport;
+        _labelPrinter = labelPrinter;
         _driverPrinter = driverPrinter;
         _imageRenderer = imageRenderer;
     }
@@ -82,7 +87,6 @@ public sealed class ReceiptPrintWorker : IReceiptPrintWorker
         await using var scope = _scopeFactory.CreateAsyncScope();
         var sender = scope.ServiceProvider.GetRequiredService<ISender>();
         var renderer = scope.ServiceProvider.GetRequiredService<IReceiptRenderer>();
-        var zplBuilder = scope.ServiceProvider.GetRequiredService<ILabelZplBuilder>();
 
         var pending = await sender.Send(new GetPendingPrintJobsQuery(), ct);
         if (!pending.IsSuccess)
@@ -93,11 +97,11 @@ public sealed class ReceiptPrintWorker : IReceiptPrintWorker
         var queue = pending.Value.QueuedOrProcessing;
         for (var i = 0; i < Math.Min(queue.Count, 3); i++)
         {
-            await ProcessJobAsync(sender, renderer, zplBuilder, queue[i], ct);
+            await ProcessJobAsync(sender, renderer, queue[i], ct);
         }
     }
 
-    private async Task ProcessJobAsync(ISender sender, IReceiptRenderer renderer, ILabelZplBuilder zplBuilder, PrintJobDto job, CancellationToken ct)
+    private async Task ProcessJobAsync(ISender sender, IReceiptRenderer renderer, PrintJobDto job, CancellationToken ct)
     {
         try
         {
@@ -108,7 +112,7 @@ public sealed class ReceiptPrintWorker : IReceiptPrintWorker
 
             if (job.PrintJobType == PrintJobType.BarcodeLabel)
             {
-                await ProcessBarcodeLabelJobAsync(sender, zplBuilder, job, directory, ct);
+                await ProcessBarcodeLabelJobAsync(sender, job, directory, ct);
                 return;
             }
 
@@ -199,7 +203,7 @@ public sealed class ReceiptPrintWorker : IReceiptPrintWorker
         }
     }
 
-    private async Task ProcessBarcodeLabelJobAsync(ISender sender, ILabelZplBuilder zplBuilder, PrintJobDto job, string directory, CancellationToken ct)
+    private async Task ProcessBarcodeLabelJobAsync(ISender sender, PrintJobDto job, string directory, CancellationToken ct)
     {
         if (job.LabelTemplateId is null)
         {
@@ -225,12 +229,57 @@ public sealed class ReceiptPrintWorker : IReceiptPrintWorker
             throw new InvalidOperationException("لا يمكن استكمال إعدادات الطابعة للملصقات.");
         }
 
-        var bytes = zplBuilder.BuildZpl(template, printerResult.Value!, job.BarcodeValue ?? job.DocumentNumber, job.Copies);
-        var path = Path.Combine(directory, $"{Sanitize(job.DocumentNumber)}_{job.Id:N}.zpl");
-        await File.WriteAllBytesAsync(path, bytes, ct);
+        var content = await BuildLabelContentAsync(sender, job, ct);
+
+        // الإرسال الفعلي للطابعة المثبتة — أي استثناء بيطلع للـcatch اللي تحت
+        // فيتسجّل LastError وتفضل المهمة قابلة لإعادة المحاولة من قائمة الطباعة.
+        var outcome = _labelPrinter.Print(job, template, printerResult.Value!, content);
+
+        // نسخة تشخيصية من نفس الأوامر اللي اتبعتت — بتفيد لو الطابعة طبعت غلط.
+        try
+        {
+            var path = Path.Combine(directory, $"{Sanitize(job.DocumentNumber)}_{job.Id:N}.zpl");
+            await File.WriteAllBytesAsync(path, outcome.Payload, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "تعذّر حفظ نسخة من أوامر الملصق للمهمة {JobId}.", job.Id);
+        }
 
         await sender.Send(new CompletePrintJobCommand(job.Id), ct);
-        _logger.LogInformation("طُبعت مهمة الملصقات {JobId} → {Path}", job.Id, path);
+        _logger.LogInformation(
+            "طُبعت مهمة الملصقات {JobId} على الطابعة {Printer} ({Mode})",
+            job.Id,
+            outcome.PrinterName,
+            outcome.UsedGraphic ? "نص كصورة + باركود ZPL" : "ZPL نصي");
+    }
+
+    /// <summary>
+    /// حقول الملصق من الصنف المرتبط بالمهمة: الاسم والسعر وتاريخ الانتهاء والمخزن.
+    /// لو المهمة مش لصنف (كيان تاني) بنطبع الباركود لوحده بدل ما نفشل المهمة.
+    /// </summary>
+    private static async Task<LabelContent> BuildLabelContentAsync(ISender sender, PrintJobDto job, CancellationToken ct)
+    {
+        var barcode = string.IsNullOrWhiteSpace(job.BarcodeValue) ? job.DocumentNumber : job.BarcodeValue!;
+
+        var itemResult = await sender.Send(new GetItemQuery(job.DocumentId), ct);
+        if (!itemResult.IsSuccess || itemResult.Value is null)
+        {
+            return new LabelContent(barcode);
+        }
+
+        var item = itemResult.Value;
+        var price = item.FinalSellingPrice ?? item.DefaultSellingPrice;
+        var stock = item.Stocks.FirstOrDefault(s => s.Quantity > 0) ?? item.Stocks.FirstOrDefault();
+
+        return new LabelContent(
+            barcode,
+            Name: item.Name,
+            Price: price > 0 ? price.ToString("N2", CultureInfo.CurrentCulture) : null,
+            Expiry: item.ExpiryDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            Warehouse: stock?.WarehouseName,
+            // مفيش حقل «موقع» في بيانات الصنف أو المخزن لحد دلوقتي — بنسيبه فاضي بدل ما نطبع قيمة غلط.
+            Location: null);
     }
 
     /// <summary>
