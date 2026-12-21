@@ -40,7 +40,16 @@ public sealed class GetFirstRunStateQueryHandler(
 /// <summary>
 /// تعيين كلمة سر المدير في أول تشغيل. مسموح فقط لو الحساب لسه بلا كلمة سر،
 /// فمفيش أي طريقة لاستخدامه لإعادة تعيين كلمة سر حساب قائم.
+///
+/// استثناءان مقصودان، لأن الأمر يُنفَّذ قبل وجود أي جلسة أصلاً:
+/// <see cref="LicenseExemptAttribute"/> — الجهاز الجديد غير مفعّل، وبوابة الترخيص
+/// كانت ترفض تعيين أول كلمة سر فيقفل البرنامج على نفسه؛
+/// و<see cref="NoPermissionGateAttribute"/> — مفيش مستخدم مسجّل دخول بعد، فبوابة
+/// الصلاحيات كانت ترفض الأمر لأن لا أحد يملك صلاحية «المستخدمون» في هذه اللحظة.
+/// الضمان الحقيقي داخل المعالج نفسه: يرفض الأمر لو كانت للمدير كلمة سر بالفعل.
 /// </summary>
+[LicenseExempt]
+[NoPermissionGate]
 public sealed record SetInitialAdminPasswordCommand(string Password, string ConfirmPassword)
     : IRequest<Result>;
 
