@@ -1,19 +1,31 @@
+import 'dart:math';
+
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api/api_client.dart';
+import 'device_info.dart';
 import 'local_store.dart';
 import 'permissions.dart';
 import 'repository.dart';
 
 /// حالة التطبيق المشتركة: الجلسة، الدور، الصلاحيات، السيرفر، آخر مزامنة.
 class AppState extends ChangeNotifier {
-  AppState({required this.api, required this.store, required this.prefs, required this.repository});
+  AppState({
+    required this.api,
+    required this.store,
+    required this.prefs,
+    required this.repository,
+    required this.device,
+  });
 
   final ApiClient api;
   final LocalStore store;
   final SharedPreferences prefs;
   final Repository repository;
+
+  /// نوع الجهاز وموديله — بيتسجل على كل سند بيتسجل من التطبيق.
+  final DeviceIdentity device;
 
   static const _kBaseUrl = 'baseUrl';
   static const _kToken = 'token';
@@ -23,6 +35,7 @@ class AppState extends ChangeNotifier {
   static const _kRole = 'role';
   static const _kPermissions = 'permissions';
   static const _kLastSync = 'lastSyncUtc';
+  static const _kDeviceTag = 'deviceTag';
 
   String get baseUrl => api.baseUrl;
   String get displayName => prefs.getString(_kDisplayName) ?? prefs.getString(_kUsername) ?? '';
@@ -40,6 +53,27 @@ class AppState extends ChangeNotifier {
   }
 
   bool get isCashier => role == 'Cashier';
+
+  /// السندات لصاحب المحل والمدير بس — الكاشير مالوش سندات في النسخة دي.
+  bool get canUseVouchers => role == 'Admin' || role == 'Manager';
+
+  /// معرّف قصير للجهاز بيتحفظ أول مرة — بيتبعت مع كل سند عشان البرنامج يعرف
+  /// الحركة جت من أنهي جهاز (مش سر ولا معرّف شخصي).
+  String get deviceTag {
+    final existing = prefs.getString(_kDeviceTag);
+    if (existing != null && existing.isNotEmpty) {
+      return existing;
+    }
+
+    final random = Random.secure();
+    final suffix = List<int>.generate(3, (_) => random.nextInt(256))
+        .map((b) => b.toRadixString(16).padLeft(2, '0'))
+        .join();
+    final platform = kIsWeb ? 'web' : defaultTargetPlatform.name;
+    final tag = '$platform-$suffix';
+    prefs.setString(_kDeviceTag, tag);
+    return tag;
+  }
 
   /// اسم الدور اللي يظهر في الشاشة.
   String get roleLabel => switch (role) {
@@ -91,3 +125,4 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 }
+

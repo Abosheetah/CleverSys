@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../data/models.dart';
@@ -146,11 +146,108 @@ class ApiClient {
     return json as List<dynamic>;
   }
 
+  /// قائمة عملاء للاختيار في شاشة سند القبض.
+  Future<List<PartyPickerItem>> customers({String? search, int limit = 50}) async {
+    final query = <String, String>{'limit': '$limit'};
+    if (search != null && search.trim().isNotEmpty) {
+      query['search'] = search.trim();
+    }
+
+    final json = await getRaw('/api/customers', query: query);
+    return (json as List)
+        .map((e) => PartyPickerItem.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  /// قائمة موردين للاختيار في شاشة سند الصرف.
+  Future<List<PartyPickerItem>> suppliers({String? search, int limit = 50}) async {
+    final query = <String, String>{'limit': '$limit'};
+    if (search != null && search.trim().isNotEmpty) {
+      query['search'] = search.trim();
+    }
+
+    final json = await getRaw('/api/suppliers', query: query);
+    return (json as List)
+        .map((e) => PartyPickerItem.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<VoucherResult> createReceiptVoucher({
+    required String clientRequestId,
+    required String customerId,
+    required double amount,
+    required String method,
+    required String device,
+    String? deviceModel,
+    String? osVersion,
+    String? notes,
+  }) async {
+    final json = await _send(
+      'POST',
+      '/api/vouchers/receipt',
+      body: {
+        'clientRequestId': clientRequestId,
+        'customerId': customerId,
+        'amount': amount,
+        'paymentMethod': method,
+        'notes': notes,
+        'deviceModel': deviceModel,
+        'osVersion': osVersion,
+      },
+      extraHeaders: {
+        'Idempotency-Key': clientRequestId,
+        'X-Client-Device': device,
+      },
+    );
+
+    return VoucherResult.fromJson(json as Map<String, dynamic>);
+  }
+
+  Future<VoucherResult> createPaymentVoucher({
+    required String clientRequestId,
+    required String supplierId,
+    required double amount,
+    required String method,
+    required String device,
+    String? deviceModel,
+    String? osVersion,
+    String? notes,
+  }) async {
+    final json = await _send(
+      'POST',
+      '/api/vouchers/payment',
+      body: {
+        'clientRequestId': clientRequestId,
+        'supplierId': supplierId,
+        'amount': amount,
+        'paymentMethod': method,
+        'notes': notes,
+        'deviceModel': deviceModel,
+        'osVersion': osVersion,
+      },
+      extraHeaders: {
+        'Idempotency-Key': clientRequestId,
+        'X-Client-Device': device,
+      },
+    );
+
+    return VoucherResult.fromJson(json as Map<String, dynamic>);
+  }
+
+  static String _connectionMessage(String detail) {
+    final text = detail.toLowerCase();
+    if (text.contains('tailscale') || text.contains('failed host lookup') || text.contains('socket')) {
+      return 'مش قادر أوصل للسيرفر. اتأكد إن Tailscale شغال على الموبايل وجهاز المحل.';
+    }
+    return 'مش قادر أوصل للسيرفر. اتأكد إن جهاز المحل مفتوح والخدمة شغالة. ($detail)';
+  }
+
   Future<dynamic> _send(
     String method,
     String path, {
     Map<String, dynamic>? body,
     Map<String, String>? query,
+    Map<String, String>? extraHeaders,
     bool requireAuth = true,
     Set<int> allowStatus = const {200},
   }) async {
@@ -165,7 +262,9 @@ class ApiClient {
 
     http.Response response;
     try {
-      final request = http.Request(method, uri)..headers.addAll(_headers);
+      final request = http.Request(method, uri)
+        ..headers.addAll(_headers)
+        ..headers.addAll(extraHeaders ?? const {});
       if (body != null) {
         request.body = jsonEncode(body);
       }
@@ -174,10 +273,12 @@ class ApiClient {
       response = await http.Response.fromStream(streamed);
     } on TimeoutException {
       throw ApiException('السيرفر مش بيرد. اتأكد إن جهاز المحل مفتوح والتطبيق شغال على Tailscale.');
-    } on SocketException {
-      throw ApiException('مش قادر أوصل للسيرفر. اتأكد إن Tailscale شغال على الموبايل وجهاز المحل.');
     } on http.ClientException catch (e) {
-      throw ApiException('خطأ اتصال: ${e.message}');
+      // نفس النوع بيطلع على الموبايل (بعد ما بيغلّف SocketException) وعلى الويب.
+      throw ApiException(_connectionMessage(e.message));
+    } catch (e) {
+      debugPrint('api-connection-error: $e');
+      throw ApiException(_connectionMessage('$e'));
     }
 
     final text = utf8.decode(response.bodyBytes);
@@ -207,3 +308,4 @@ class ApiClient {
     return jsonDecode(text);
   }
 }
+

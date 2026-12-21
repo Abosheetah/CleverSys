@@ -1,4 +1,5 @@
 using CleverSys.Application.Abstractions;
+using CleverSys.Application.Common;
 using CleverSys.Domain.Entities;
 using CleverSys.Shared;
 using MediatR;
@@ -20,24 +21,45 @@ public sealed class ListSupplierPaymentsQueryHandler(IRepository<SupplierPayment
 
         var totalCount = await query.CountAsync(ct);
 
-        var items = await query
+        var rows = await query
             .OrderByDescending(p => p.PaymentDate)
             .ThenByDescending(p => p.Number)
             .Skip((request.Page - 1) * request.PageSize)
             .Take(request.PageSize)
-            .Select(p => new SupplierPaymentListItemDto(
+            .Select(p => new
+            {
                 p.Id,
                 p.Number,
                 p.SupplierId,
-                p.Supplier != null ? p.Supplier.Name : null,
+                SupplierName = p.Supplier != null ? p.Supplier.Name : null,
                 p.PaymentDate,
                 p.Amount,
                 p.PaymentMethod,
                 p.Status,
                 p.Mode,
-                p.Allocations.Sum(a => a.AllocatedAmount),
-                p.Amount - p.Allocations.Sum(a => a.AllocatedAmount)))
+                AllocatedTotal = p.Allocations.Sum(a => a.AllocatedAmount),
+                UnallocatedAmount = p.Amount - p.Allocations.Sum(a => a.AllocatedAmount),
+                p.CreatedBy,
+                p.Notes
+            })
             .ToListAsync(ct);
+
+        var items = rows
+            .Select(p => new SupplierPaymentListItemDto(
+                p.Id,
+                p.Number,
+                p.SupplierId,
+                p.SupplierName,
+                p.PaymentDate,
+                p.Amount,
+                p.PaymentMethod,
+                p.Status,
+                p.Mode,
+                p.AllocatedTotal,
+                p.UnallocatedAmount,
+                p.CreatedBy,
+                VoucherSource.IsFromMobile(p.Notes)))
+            .ToList();
 
         return Result<PagedResult<SupplierPaymentListItemDto>>.Success(
             new PagedResult<SupplierPaymentListItemDto>(items, request.Page, request.PageSize, totalCount));

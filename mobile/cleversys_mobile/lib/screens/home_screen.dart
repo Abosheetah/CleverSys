@@ -8,6 +8,7 @@ import 'low_stock_screen.dart';
 import 'settings_screen.dart';
 import 'shift_screen.dart';
 import 'today_screen.dart';
+import 'vouchers_screen.dart';
 
 /// الشاشة الرئيسية: التابات بتتحدد بصلاحيات اللي داخل.
 /// الكاشير بيشوف ورديته والأصناف والمديونيات، وصاحب المحل بيشوف النهاردة كمان.
@@ -55,6 +56,14 @@ class _HomeScreenState extends State<HomeScreen> {
           icon: Icons.account_balance_wallet_outlined,
           selectedIcon: Icons.account_balance_wallet,
           builder: _debtsTab,
+        ),
+      // السندات لصاحب المحل والمدير بس — الكاشير مبيشوفهاش.
+      if (state.canUseVouchers)
+        const _HomeTab(
+          title: 'السندات',
+          icon: Icons.receipt_long_outlined,
+          selectedIcon: Icons.receipt_long,
+          builder: _vouchersTab,
         ),
     ];
 
@@ -146,6 +155,7 @@ class _HomeScreenState extends State<HomeScreen> {
   static Widget _shiftTab(AppState state) => ShiftScreen(state: state);
   static Widget _lowStockTab(AppState state) => LowStockScreen(state: state);
   static Widget _debtsTab(AppState state) => DebtsScreen(state: state);
+  static Widget _vouchersTab(AppState state) => VouchersScreen(state: state);
 }
 
 /// شعار كليفر في هيدر الشاشة — على مربع أبيض عشان يبان على الأخضر.
@@ -174,4 +184,5 @@ class _HomeTab {
   final IconData selectedIcon;
   final Widget Function(AppState state) builder;
 }
+
 

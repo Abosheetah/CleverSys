@@ -5,6 +5,7 @@ import '../data/models.dart';
 import '../data/repository.dart';
 import '../theme/clever_theme.dart';
 import '../widgets/ui.dart';
+import 'voucher_form_screen.dart';
 
 class CustomerScreen extends StatefulWidget {
   const CustomerScreen({
@@ -125,6 +126,29 @@ class _CustomerScreenState extends State<CustomerScreen> {
                       ],
                     ],
                   ),
+                ),
+                const SizedBox(height: 12),
+                FilledButton.icon(
+                  onPressed: () async {
+                    final created = await Navigator.of(context).push<bool>(
+                      MaterialPageRoute(
+                        builder: (_) => VoucherFormScreen(
+                          state: widget.state,
+                          kind: 'receipt',
+                          presetPartyId: c.customerId,
+                          presetPartyName: c.companyName.isEmpty ? c.name : c.companyName,
+                        ),
+                      ),
+                    );
+
+                    if (created == true && mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('سند القبض اتسجل — مستني المزامنة.')),
+                      );
+                    }
+                  },
+                  icon: const Icon(Icons.call_received, size: 18),
+                  label: const Text('تحصيل من العميل'),
                 ),
                 const SizedBox(height: 18),
                 const Text(
@@ -276,3 +300,4 @@ class _Field extends StatelessWidget {
     );
   }
 }
+

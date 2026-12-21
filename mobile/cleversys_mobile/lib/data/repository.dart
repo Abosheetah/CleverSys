@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../api/api_client.dart';
+import 'device_info.dart';
 import 'local_store.dart';
 import 'models.dart';
 
@@ -131,7 +132,126 @@ class Repository {
             })
         .toList());
 
+    // الموردين محتاجين في شاشة سند الصرف أوفلاين.
+    await store.upsertSuppliers(snapshot.suppliers
+        .map((s) => <String, Object?>{
+              'id': s.id,
+              'code': s.code,
+              'name': s.name,
+              'mobile': s.mobile,
+              'credit_limit': s.creditLimit,
+              'is_active': s.isActive ? 1 : 0,
+              'is_deleted': s.isDeleted ? 1 : 0,
+              'updated_at': s.updatedAt,
+            })
+        .toList());
+
     return snapshot;
+  }
+
+  // ── السندات: طابور محلي بيترحّل على جهاز المحل أول ما النت يرجع. ──
+
+  /// بحث في العملاء أو الموردين: من السيرفر لو متاح، وإلا من البيانات المحفوظة.
+  Future<List<PartyPickerItem>> searchParties(String kind, String term) async {
+    try {
+      return kind == 'supplier'
+          ? await api.suppliers(search: term)
+          : await api.customers(search: term);
+    } on ApiException {
+      final rows = await store.searchParties(kind, term);
+      return rows
+          .map((row) => PartyPickerItem(
+                id: '${row['id']}',
+                code: '${row['code'] ?? ''}',
+                name: '${row['name'] ?? ''}',
+                companyName: '',
+                mobile: '${row['mobile'] ?? ''}',
+                balance: 0,
+              ))
+          .toList();
+    }
+  }
+
+  Future<void> enqueueVoucher(QueuedVoucher voucher) => store.saveVoucher(voucher.toRow());
+
+  Future<List<QueuedVoucher>> vouchers() async =>
+      (await store.vouchers()).map(QueuedVoucher.fromRow).toList();
+
+  Future<int> pendingCount() async => (await store.pendingVouchers()).length;
+
+  Future<void> retryVoucher(String clientRequestId) =>
+      store.updateVoucher(clientRequestId, status: 'pending', error: '');
+
+  /// ترحيل طابور السندات على جهاز المحل.
+  /// - نجاح: sent مع رقم السند ووقت الترحيل واسم المستخدم من السيرفر.
+  /// - رفض منطقي (4xx): failed مع رسالة السيرفر، والسند بيفضل ظاهر للمستخدم.
+  /// - انقطاع شبكة: الباقي بيفضل pending وبنقف — عشان الترتيب ميتلخبطش.
+  Future<VoucherSyncSummary> syncVouchers({
+    required String deviceTag,
+    required DeviceIdentity device,
+  }) async {
+    final pending = await store.pendingVouchers();
+    var sent = 0;
+    var failed = 0;
+    String? lastError;
+
+    for (final row in pending) {
+      final voucher = QueuedVoucher.fromRow(row);
+
+      try {
+        final result = voucher.isReceipt
+            ? await api.createReceiptVoucher(
+                clientRequestId: voucher.clientRequestId,
+                customerId: voucher.partyId,
+                amount: voucher.amount,
+                method: voucher.method,
+                device: deviceTag,
+                deviceModel: device.model,
+                osVersion: device.osVersion,
+                notes: voucher.notes.isEmpty ? null : voucher.notes,
+              )
+            : await api.createPaymentVoucher(
+                clientRequestId: voucher.clientRequestId,
+                supplierId: voucher.partyId,
+                amount: voucher.amount,
+                method: voucher.method,
+                device: deviceTag,
+                deviceModel: device.model,
+                osVersion: device.osVersion,
+                notes: voucher.notes.isEmpty ? null : voucher.notes,
+              );
+
+        await store.updateVoucher(
+          voucher.clientRequestId,
+          status: 'sent',
+          number: result.number,
+          postedAtUtc: result.postedAtUtc,
+          createdBy: result.createdBy,
+          error: '',
+        );
+        sent++;
+      } on ApiException catch (e) {
+        if (e.statusCode == null) {
+          lastError = e.message;
+          break;
+        }
+
+        await store.updateVoucher(
+          voucher.clientRequestId,
+          status: 'failed',
+          error: e.message,
+        );
+        failed++;
+        lastError = e.message;
+      }
+    }
+
+    return VoucherSyncSummary(
+      sent: sent,
+      failed: failed,
+      stillPending: (await store.pendingVouchers()).length,
+      error: lastError,
+    );
   }
 
   // ── الوردية: قراءة حقيقية من السيرفر، بدون كاش — الكاشير لازم يشوف ورديته الحالية. ──
@@ -198,4 +318,20 @@ class Repository {
     await store.putCache('lastRefresh', now.toIso8601String());
     return now;
   }
+}
+
+class VoucherSyncSummary {
+  VoucherSyncSummary({
+    required this.sent,
+    required this.failed,
+    required this.stillPending,
+    this.error,
+  });
+
+  final int sent;
+  final int failed;
+  final int stillPending;
+  final String? error;
+
+  bool get isEmpty => sent == 0 && failed == 0;
 }

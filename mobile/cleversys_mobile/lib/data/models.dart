@@ -404,11 +404,13 @@ class SyncSnapshot {
     required this.serverTimeUtc,
     required this.items,
     required this.customers,
+    required this.suppliers,
   });
 
   final String serverTimeUtc;
   final List<SyncItem> items;
   final List<SyncCustomer> customers;
+  final List<SyncSupplier> suppliers;
 
   factory SyncSnapshot.fromJson(Map<String, dynamic> j) => SyncSnapshot(
         serverTimeUtc: _s(j['serverTimeUtc']),
@@ -417,6 +419,9 @@ class SyncSnapshot {
             .toList(),
         customers: ((j['customers'] as List?) ?? const [])
             .map((e) => SyncCustomer.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        suppliers: ((j['suppliers'] as List?) ?? const [])
+            .map((e) => SyncSupplier.fromJson(e as Map<String, dynamic>))
             .toList(),
       );
 }
@@ -521,5 +526,189 @@ class ShiftSummary {
         inTotal: _d(j['inTotal']),
         outTotal: _d(j['outTotal']),
         movementCount: ((j['rows'] as List?) ?? const []).length,
+      );
+}
+
+class PartyPickerItem {
+  PartyPickerItem({
+    required this.id,
+    required this.code,
+    required this.name,
+    required this.companyName,
+    required this.mobile,
+    required this.balance,
+  });
+
+  final String id;
+  final String code;
+  final String name;
+  final String companyName;
+  final String mobile;
+  final double balance;
+
+  String get displayName => companyName.isEmpty ? name : companyName;
+
+  factory PartyPickerItem.fromJson(Map<String, dynamic> j) => PartyPickerItem(
+        id: _s(j['id']),
+        code: _s(j['code']),
+        name: _s(j['name']),
+        companyName: _s(j['companyName']),
+        mobile: _s(j['mobile']),
+        balance: _d(j['balance']),
+      );
+}
+
+/// رد ترحيل سند على جهاز المحل.
+class VoucherResult {
+  VoucherResult({
+    required this.id,
+    required this.number,
+    required this.amount,
+    required this.kind,
+    required this.alreadyProcessed,
+    required this.postedAtUtc,
+    required this.createdBy,
+  });
+
+  final String id;
+  final String number;
+  final double amount;
+  final String kind;
+  final bool alreadyProcessed;
+  final String postedAtUtc;
+  final String createdBy;
+
+  factory VoucherResult.fromJson(Map<String, dynamic> j) => VoucherResult(
+        id: _s(j['id']),
+        number: _s(j['number']),
+        amount: _d(j['amount']),
+        kind: _s(j['kind']),
+        alreadyProcessed: j['alreadyProcessed'] == true,
+        postedAtUtc: _s(j['postedAtUtc']),
+        createdBy: _s(j['createdBy']),
+      );
+}
+
+/// سند في طابور الموبايل — بيترحّل أول ما الاتصال يرجع.
+class QueuedVoucher {
+  QueuedVoucher({
+    required this.clientRequestId,
+    required this.kind,
+    required this.partyId,
+    required this.partyName,
+    required this.amount,
+    required this.method,
+    required this.notes,
+    required this.createdAt,
+    required this.status,
+    required this.serverNumber,
+    required this.error,
+    required this.postedAtUtc,
+    required this.createdBy,
+  });
+
+  final String clientRequestId;
+
+  /// receipt = سند قبض، payment = سند صرف
+  final String kind;
+  final String partyId;
+  final String partyName;
+  final double amount;
+  final String method;
+  final String notes;
+  final DateTime createdAt;
+
+  /// pending | sent | failed
+  final String status;
+  final String serverNumber;
+  final String error;
+  final String postedAtUtc;
+  final String createdBy;
+
+  bool get isPending => status == 'pending';
+  bool get isFailed => status == 'failed';
+  bool get isSent => status == 'sent';
+  bool get isReceipt => kind == 'receipt';
+
+  QueuedVoucher copyWith({String? status, String? serverNumber, String? error, String? postedAtUtc, String? createdBy}) =>
+      QueuedVoucher(
+        clientRequestId: clientRequestId,
+        kind: kind,
+        partyId: partyId,
+        partyName: partyName,
+        amount: amount,
+        method: method,
+        notes: notes,
+        createdAt: createdAt,
+        status: status ?? this.status,
+        serverNumber: serverNumber ?? this.serverNumber,
+        error: error ?? this.error,
+        postedAtUtc: postedAtUtc ?? this.postedAtUtc,
+        createdBy: createdBy ?? this.createdBy,
+      );
+
+  Map<String, Object?> toRow() => <String, Object?>{
+        'client_request_id': clientRequestId,
+        'kind': kind,
+        'party_id': partyId,
+        'party_name': partyName,
+        'amount': amount,
+        'method': method,
+        'notes': notes,
+        'created_at': createdAt.toUtc().toIso8601String(),
+        'status': status,
+        'server_number': serverNumber,
+        'error': error,
+        'posted_at_utc': postedAtUtc,
+        'created_by': createdBy,
+      };
+
+  static QueuedVoucher fromRow(Map<String, Object?> row) => QueuedVoucher(
+        clientRequestId: '${row['client_request_id']}',
+        kind: '${row['kind']}',
+        partyId: '${row['party_id']}',
+        partyName: '${row['party_name']}',
+        amount: (row['amount'] as num?)?.toDouble() ?? 0,
+        method: '${row['method']}',
+        notes: '${row['notes'] ?? ''}',
+        createdAt: DateTime.tryParse('${row['created_at']}')?.toLocal() ?? DateTime.now(),
+        status: '${row['status']}',
+        serverNumber: '${row['server_number'] ?? ''}',
+        error: '${row['error'] ?? ''}',
+        postedAtUtc: '${row['posted_at_utc'] ?? ''}',
+        createdBy: '${row['created_by'] ?? ''}',
+      );
+}
+
+class SyncSupplier {
+  SyncSupplier({
+    required this.id,
+    required this.code,
+    required this.name,
+    required this.mobile,
+    required this.creditLimit,
+    required this.isActive,
+    required this.isDeleted,
+    required this.updatedAt,
+  });
+
+  final String id;
+  final String code;
+  final String name;
+  final String mobile;
+  final double creditLimit;
+  final bool isActive;
+  final bool isDeleted;
+  final String updatedAt;
+
+  factory SyncSupplier.fromJson(Map<String, dynamic> j) => SyncSupplier(
+        id: _s(j['id']),
+        code: _s(j['code']),
+        name: _s(j['name']),
+        mobile: _s(j['mobile']),
+        creditLimit: _d(j['creditLimit']),
+        isActive: j['isActive'] == true,
+        isDeleted: j['isDeleted'] == true,
+        updatedAt: _s(j['updatedAt']),
       );
 }

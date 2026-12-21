@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Encodings.Web;
 using CleverSys.Api.Contracts;
 using CleverSys.Api.Endpoints;
@@ -26,6 +27,7 @@ builder.Services.AddInfrastructure(connectionString);
 
 builder.Services.AddSingleton<ApiTokenService>();
 builder.Services.AddSingleton<LoginThrottle>();
+builder.Services.AddSingleton<IdempotencyStore>();
 
 // عشان العربي يطلع مقروء في استجابات الـ JSON (بدون \uXXXX)
 builder.Services.ConfigureHttpJsonOptions(options =>
@@ -33,11 +35,22 @@ builder.Services.ConfigureHttpJsonOptions(options =>
     options.SerializerOptions.Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping;
 });
 
-var urls = builder.Configuration["CleverSysApi:Urls"];
-if (!string.IsNullOrWhiteSpace(urls))
+// الربط الصريح بـ Kestrel بيتغلّب على أي إعداد تاني (launchSettings / ASPNETCORE_URLS / --urls)،
+// عشان الخدمة تسمع على واجهة الشبكة فعلًا مش على localhost بس.
+var bindAddress = builder.Configuration["CleverSysApi:BindAddress"];
+var port = builder.Configuration.GetValue<int?>("CleverSysApi:Port") ?? 5080;
+
+builder.WebHost.ConfigureKestrel(options =>
 {
-    builder.WebHost.UseUrls(urls);
-}
+    if (!string.IsNullOrWhiteSpace(bindAddress) && IPAddress.TryParse(bindAddress, out var ip))
+    {
+        options.Listen(ip, port);
+    }
+    else
+    {
+        options.ListenAnyIP(port);
+    }
+});
 
 var app = builder.Build();
 
@@ -67,7 +80,9 @@ app.MapHealthEndpoints();
 app.MapAuthEndpoints();
 app.MapDataEndpoints();
 app.MapShiftEndpoints();
+app.MapVoucherEndpoints();
 
 app.MapGet("/", () => Results.Ok(new { name = "CleverSys API", version = ApiInfo.Version }));
 
 app.Run();
+

@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api/api_client.dart';
 import 'data/app_state.dart';
+import 'data/device_info.dart';
 import 'data/local_store.dart';
 import 'data/repository.dart';
 import 'screens/home_screen.dart';
@@ -30,7 +31,15 @@ Future<void> main() async {
     },
   );
 
-  state = AppState(api: api, store: store, prefs: prefs, repository: repository);
+  final device = await resolveDeviceIdentity();
+
+  state = AppState(
+    api: api,
+    store: store,
+    prefs: prefs,
+    repository: repository,
+    device: device,
+  );
 
   runApp(CleverApp(state: state));
 }
@@ -84,3 +93,4 @@ class RootGate extends StatelessWidget {
     return state.isLoggedIn ? HomeScreen(state: state) : LoginScreen(state: state);
   }
 }
+
