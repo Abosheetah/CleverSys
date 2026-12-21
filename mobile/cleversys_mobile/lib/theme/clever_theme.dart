@@ -7,6 +7,7 @@ class CleverColors {
   static const brandGreenDeep = Color(0xFF052F26);
   static const brandGreenSoft = Color(0xFFE8F2ED);
   static const brandOrange = Color(0xFFFDA402);
+  static const brandOrangeHover = Color(0xFFE39400);
   static const brandOrangeSoft = Color(0xFFFFF3D0);
   static const ink = Color(0xFF1F2937);
   static const text = Color(0xFF374151);
@@ -105,3 +106,4 @@ ThemeData cleverTheme() {
     ),
   );
 }
+
