@@ -3,9 +3,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api/api_client.dart';
 import 'local_store.dart';
+import 'permissions.dart';
 import 'repository.dart';
 
-/// حالة التطبيق المشتركة: الجلسة، السيرفر، آخر مزامنة.
+/// حالة التطبيق المشتركة: الجلسة، الدور، الصلاحيات، السيرفر، آخر مزامنة.
 class AppState extends ChangeNotifier {
   AppState({required this.api, required this.store, required this.prefs, required this.repository});
 
@@ -19,10 +20,16 @@ class AppState extends ChangeNotifier {
   static const _kTokenExpiry = 'tokenExpiry';
   static const _kDisplayName = 'displayName';
   static const _kUsername = 'username';
+  static const _kRole = 'role';
+  static const _kPermissions = 'permissions';
   static const _kLastSync = 'lastSyncUtc';
 
   String get baseUrl => api.baseUrl;
   String get displayName => prefs.getString(_kDisplayName) ?? prefs.getString(_kUsername) ?? '';
+  String get role => prefs.getString(_kRole) ?? '';
+
+  /// الصلاحيات الفعلية اللي راجعة من السيرفر (نفس سياسة البرنامج).
+  int get permissions => prefs.getInt(_kPermissions) ?? 0;
 
   bool get isLoggedIn {
     final token = prefs.getString(_kToken);
@@ -31,6 +38,22 @@ class AppState extends ChangeNotifier {
     if (expiry != null && expiry.isBefore(DateTime.now().toUtc())) return false;
     return true;
   }
+
+  bool get isCashier => role == 'Cashier';
+
+  /// اسم الدور اللي يظهر في الشاشة.
+  String get roleLabel => switch (role) {
+        'Admin' => 'صاحب المحل',
+        'Manager' => 'مدير',
+        'Cashier' => 'كاشير',
+        'Viewer' => 'مشاهدة',
+        _ => '',
+      };
+
+  bool get canUseShifts => Permissions.has(permissions, Permissions.shifts);
+  bool get canSeeItems => Permissions.has(permissions, Permissions.items);
+  bool get canSeeDebts => Permissions.has(permissions, Permissions.customerLedger);
+  bool get canSeeReports => Permissions.has(permissions, Permissions.reports);
 
   DateTime? get lastSync {
     final value = prefs.getString(_kLastSync);
@@ -49,6 +72,8 @@ class AppState extends ChangeNotifier {
     await prefs.setString(_kTokenExpiry, result.expiresAtUtc.toIso8601String());
     await prefs.setString(_kUsername, result.username);
     await prefs.setString(_kDisplayName, result.displayName);
+    await prefs.setString(_kRole, result.role);
+    await prefs.setInt(_kPermissions, result.permissions);
     notifyListeners();
   }
 
@@ -56,6 +81,8 @@ class AppState extends ChangeNotifier {
     api.token = null;
     await prefs.remove(_kToken);
     await prefs.remove(_kTokenExpiry);
+    await prefs.remove(_kRole);
+    await prefs.remove(_kPermissions);
     notifyListeners();
   }
 

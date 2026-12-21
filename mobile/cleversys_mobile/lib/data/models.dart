@@ -420,3 +420,106 @@ class SyncSnapshot {
             .toList(),
       );
 }
+
+/// موظف في شاشة الدخول — الاسم والدور بس (مفيش اسم مستخدم ولا أي بيانات تانية).
+class LoginUser {
+  LoginUser({
+    required this.id,
+    required this.displayName,
+    required this.role,
+    required this.roleLabel,
+  });
+
+  final String id;
+  final String displayName;
+  final String role;
+  final String roleLabel;
+
+  bool get isCashier => role == 'Cashier';
+
+  factory LoginUser.fromJson(Map<String, dynamic> j) => LoginUser(
+        id: _s(j['id']),
+        displayName: _s(j['displayName']),
+        role: _s(j['role']),
+        roleLabel: _s(j['roleLabel']),
+      );
+}
+
+/// وردية الكاشير زي ما بترجع من الخدمة — الحالة كنص (open / closed).
+class ShiftInfo {
+  ShiftInfo({
+    required this.id,
+    required this.cashierName,
+    required this.openedAt,
+    required this.openingBalance,
+    required this.closedAt,
+    required this.expectedCash,
+    required this.countedCash,
+    required this.difference,
+    required this.status,
+    required this.statusLabel,
+    required this.notes,
+  });
+
+  final String id;
+  final String cashierName;
+  final DateTime? openedAt;
+  final double openingBalance;
+  final DateTime? closedAt;
+  final double expectedCash;
+  final double? countedCash;
+  final double? difference;
+  final String status;
+  final String statusLabel;
+  final String? notes;
+
+  bool get isOpen => status == 'open';
+
+  factory ShiftInfo.fromJson(Map<String, dynamic> j) => ShiftInfo(
+        id: _s(j['id']),
+        cashierName: _s(j['cashierName']),
+        openedAt: _dt(j['openedAt']),
+        openingBalance: _d(j['openingBalance']),
+        closedAt: _dt(j['closedAt']),
+        expectedCash: _d(j['expectedCash']),
+        countedCash: j['countedCash'] == null ? null : _d(j['countedCash']),
+        difference: j['difference'] == null ? null : _d(j['difference']),
+        status: _s(j['status']),
+        statusLabel: _s(j['statusLabel']),
+        notes: j['notes'] == null ? null : _s(j['notes']),
+      );
+}
+
+/// ملخص الإقفال قبل التأكيد: المتوقع في الخزنة، الوارد، والصادر.
+class ShiftSummary {
+  ShiftSummary({
+    required this.shiftId,
+    required this.cashierName,
+    required this.openedAt,
+    required this.openingBalance,
+    required this.expectedCash,
+    required this.inTotal,
+    required this.outTotal,
+    required this.movementCount,
+  });
+
+  final String shiftId;
+  final String cashierName;
+  final DateTime? openedAt;
+  final double openingBalance;
+  final double expectedCash;
+  final double inTotal;
+  final double outTotal;
+  final int movementCount;
+
+  factory ShiftSummary.fromJson(Map<String, dynamic> j) => ShiftSummary(
+        shiftId: _s(j['shiftId']),
+        cashierName: _s(j['cashierName']),
+        openedAt: _dt(j['openedAt']),
+        openingBalance: _d(j['openingBalance']),
+        expectedCash: _d(j['expectedCash']),
+        inTotal: _d(j['inTotal']),
+        outTotal: _d(j['outTotal']),
+        movementCount: ((j['rows'] as List?) ?? const []).length,
+      );
+}

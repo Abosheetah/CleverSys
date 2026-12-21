@@ -134,18 +134,61 @@ class Repository {
     return snapshot;
   }
 
+  // ── الوردية: قراءة حقيقية من السيرفر، بدون كاش — الكاشير لازم يشوف ورديته الحالية. ──
+
+  /// الوردية المفتوحة للمستخدم الحالي، أو null لو مفيش.
+  Future<ShiftInfo?> currentShift() async {
+    final json = await api.getRaw('/api/shifts/current');
+    if (json is Map) {
+      return ShiftInfo.fromJson(json.cast<String, dynamic>());
+    }
+    return null;
+  }
+
+  /// ملخص الإقفال: المتوقع في الخزنة، الوارد، والصادر.
+  Future<ShiftSummary> shiftSummary() async {
+    final json = await api.getJson('/api/shifts/current/summary');
+    return ShiftSummary.fromJson(json);
+  }
+
+  /// فتح وردية برصيد البداية — نفس أمر البرنامج، فوردية واحدة بس لكل مستخدم.
+  Future<ShiftInfo> openShift(double openingBalance) async {
+    final json = await api.postJson('/api/shifts/open', {'openingBalance': openingBalance});
+    return ShiftInfo.fromJson((json as Map).cast<String, dynamic>());
+  }
+
+  /// إقفال الوردية المفتوحة بالنقدية المعدودة.
+  Future<ShiftInfo> closeShift(double countedCash, String? notes) async {
+    final json = await api.postJson('/api/shifts/close', {
+      'countedCash': countedCash,
+      'notes': (notes == null || notes.trim().isEmpty) ? null : notes.trim(),
+    });
+    return ShiftInfo.fromJson((json as Map).cast<String, dynamic>());
+  }
+
   /// تحديث كل الشاشات مرة واحدة — بيتنادى من زر «مزامنة الآن».
   /// بيرمي ApiException لو مفيش بيانات خالص (لا من السيرفر ولا من الكاش).
-  Future<DateTime?> refreshAll() async {
-    final dashboardResult = await dashboard();
-    final lowStockResult = await lowStock();
-    final debtsResult = await debts();
+  Future<DateTime?> refreshAll({
+    bool includeDashboard = true,
+    bool includeLowStock = true,
+    bool includeDebts = true,
+  }) async {
+    final errors = <String?>[];
 
-    final errors = <String?>[
-      if (!dashboardResult.hasData) dashboardResult.error,
-      if (!lowStockResult.hasData) lowStockResult.error,
-      if (!debtsResult.hasData) debtsResult.error,
-    ].whereType<String>().toList();
+    if (includeDashboard) {
+      final result = await dashboard();
+      if (!result.hasData) errors.add(result.error);
+    }
+
+    if (includeLowStock) {
+      final result = await lowStock();
+      if (!result.hasData) errors.add(result.error);
+    }
+
+    if (includeDebts) {
+      final result = await debts();
+      if (!result.hasData) errors.add(result.error);
+    }
 
     if (errors.isNotEmpty) {
       throw ApiException(errors.first);

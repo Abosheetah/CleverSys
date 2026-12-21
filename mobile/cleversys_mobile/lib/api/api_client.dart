@@ -4,6 +4,8 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
+import '../data/models.dart';
+
 class ApiException implements Exception {
   ApiException(this.message, {this.statusCode});
 
@@ -23,6 +25,7 @@ class LoginResult {
     required this.username,
     required this.displayName,
     required this.role,
+    this.permissions = 0,
   });
 
   final String token;
@@ -30,6 +33,9 @@ class LoginResult {
   final String username;
   final String displayName;
   final String role;
+
+  /// الصلاحيات الفعلية جاية من نفس سياسة البرنامج (bitmask) — منها بنعرف شاشات الموبايل.
+  final int permissions;
 }
 
 /// عميل خدمة CleverSys.Api — بيتكلم HTTP مع جهاز المحل على Tailscale.
@@ -84,16 +90,41 @@ class ApiClient {
       requireAuth: false,
     );
 
-    final map = json as Map<String, dynamic>;
+    return _loginResult(json, username);
+  }
+
+  /// دخول الموظف المختار من القائمة: الكاشير برقمه السري، وصاحب المحل/المدير بكلمة مروره.
+  Future<LoginResult> loginSelected(String userId, String secret) async {
+    final json = await _send(
+      'POST',
+      '/api/auth/login',
+      body: {'userId': userId, 'pin': secret},
+      requireAuth: false,
+    );
+
+    return _loginResult(json, '');
+  }
+
+  /// موظفو المحل لعرضهم في شاشة الدخول (أسماء وأدوار بس — بدون توكن).
+  Future<List<LoginUser>> loginUsers() async {
+    final json = await _send('GET', '/api/auth/users', requireAuth: false);
+    final map = (json is Map) ? json.cast<String, dynamic>() : const <String, dynamic>{};
+    final list = (map['users'] as List?) ?? const [];
+    return list.map((e) => LoginUser.fromJson((e as Map).cast<String, dynamic>())).toList();
+  }
+
+  LoginResult _loginResult(dynamic json, String fallbackUsername) {
+    final map = (json is Map) ? json.cast<String, dynamic>() : const <String, dynamic>{};
     final user = (map['user'] as Map?)?.cast<String, dynamic>() ?? const {};
     _token = map['token'] as String?;
 
     return LoginResult(
       token: _token ?? '',
       expiresAtUtc: DateTime.tryParse('${map['expiresAtUtc']}')?.toUtc() ?? DateTime.now().toUtc(),
-      username: '${user['username'] ?? username}',
-      displayName: '${user['displayName'] ?? username}',
+      username: '${user['username'] ?? fallbackUsername}',
+      displayName: '${user['displayName'] ?? fallbackUsername}',
       role: '${user['role'] ?? ''}',
+      permissions: (user['effectivePermissions'] as num?)?.toInt() ?? 0,
     );
   }
 
@@ -101,6 +132,10 @@ class ApiClient {
     final json = await getRaw(path, query: query);
     return json as Map<String, dynamic>;
   }
+
+  /// إرسال أمر كتابة (فتح وردية / إقفالها) — بيرجع JSON زي ما هو.
+  Future<dynamic> postJson(String path, Map<String, dynamic> body) =>
+      _send('POST', path, body: body);
 
   /// بيرجع JSON زي ما هو — للردود اللي بتبقى قائمة مش كائن.
   Future<dynamic> getRaw(String path, {Map<String, String>? query}) =>

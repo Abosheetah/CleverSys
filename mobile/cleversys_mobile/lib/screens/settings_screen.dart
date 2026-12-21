@@ -54,7 +54,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     try {
       final snapshot = await widget.state.repository.pullChanges(widget.state.lastSync);
-      await widget.state.repository.refreshAll();
+      // بنحدّث بس الشاشات اللي حساب الموظف عنده صلاحيتها —
+      // الكاشير مبيشوفش تقارير، فمش هنديه 403 على شاشة النهاردة.
+      await widget.state.repository.refreshAll(
+        includeDashboard: widget.state.canSeeReports,
+        includeLowStock: widget.state.canSeeItems,
+        includeDebts: widget.state.canSeeDebts,
+      );
 
       // بنخزّن وقت السيرفر مش وقت الموبايل — عشان فرق الساعة ميبوّظش المزامنة.
       final serverTime = DateTime.tryParse(snapshot.serverTimeUtc) ?? DateTime.now().toUtc();
@@ -179,7 +185,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  state.displayName.isEmpty ? '—' : state.displayName,
+                  state.roleLabel.isEmpty ? (state.displayName.isEmpty ? '—' : state.displayName) : '${state.displayName} — ${state.roleLabel}',
                   style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
                 ),
                 const SizedBox(height: 6),
