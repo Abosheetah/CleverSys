@@ -38,6 +38,7 @@ public static class MauiProgram
         builder.Services.AddSingleton<Services.IPdfFileSaver, Services.PdfFileSaver>();
         builder.Services.AddSingleton<Services.Printing.IReceiptRenderer, Services.Printing.ReceiptRenderer>();
         builder.Services.AddSingleton<Services.Printing.ILabelZplBuilder, Services.Printing.LabelZplBuilder>();
+        builder.Services.AddSingleton<Services.Printing.ILabelTsplBuilder, Services.Printing.LabelTsplBuilder>();
         builder.Services.AddSingleton<Services.Printing.ILabelImageRenderer, Services.Printing.LabelImageRenderer>();
         builder.Services.AddSingleton<Services.Printing.IInstalledPrinterProvider, Services.Printing.WindowsInstalledPrinterProvider>();
         builder.Services.AddSingleton<Services.Printing.IBarcodeLabelPrinter, Services.Printing.BarcodeLabelPrinter>();
