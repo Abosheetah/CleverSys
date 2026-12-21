@@ -238,7 +238,8 @@ public sealed class ReceiptPrintWorker : IReceiptPrintWorker
         // نسخة تشخيصية من نفس الأوامر اللي اتبعتت — بتفيد لو الطابعة طبعت غلط.
         try
         {
-            var path = Path.Combine(directory, $"{Sanitize(job.DocumentNumber)}_{job.Id:N}.zpl");
+            var extension = string.Equals(outcome.Language, "TSPL", StringComparison.OrdinalIgnoreCase) ? ".tspl" : ".zpl";
+            var path = Path.Combine(directory, $"{Sanitize(job.DocumentNumber)}_{job.Id:N}{extension}");
             await File.WriteAllBytesAsync(path, outcome.Payload, ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -248,10 +249,11 @@ public sealed class ReceiptPrintWorker : IReceiptPrintWorker
 
         await sender.Send(new CompletePrintJobCommand(job.Id), ct);
         _logger.LogInformation(
-            "طُبعت مهمة الملصقات {JobId} على الطابعة {Printer} ({Mode})",
+            "طُبعت مهمة الملصقات {JobId} على الطابعة {Printer} ({Language}، {Mode})",
             job.Id,
             outcome.PrinterName,
-            outcome.UsedGraphic ? "نص كصورة + باركود ZPL" : "ZPL نصي");
+            outcome.Language,
+            outcome.UsedGraphic ? "نص كصورة + باركود أصلي" : "نص أصلي");
     }
 
     /// <summary>
