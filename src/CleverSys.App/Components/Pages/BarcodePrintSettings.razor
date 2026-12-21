@@ -34,6 +34,7 @@
         <div class="form-section-title">الطابعات</div>
         <p class="page-desc" style="margin:-6px 0 10px">
             لغة الأوامر بتتحدد لكل طابعة: TSPL لطابعات Xprinter وTSC، وZPL لطابعات Zebra.
+            اختار موديل الطابعة من القائمة فيمتلأ عرض الملصق والدقة، أو اكتبهم بنفسك لو الموديل مش موجود.
             عرض الملصق لازم يطابق عرض رأس الطباعة — XP-235B: 56 مم = 448 نقطة عند 203 dpi.
         </p>
         @foreach (var p in printers)
@@ -87,6 +88,15 @@
                     </label>
                     <label class="field">الارتفاع (مم)
                         <input class="form-control" type="number" min="20" max="400" @bind="@p.LabelHeight" />
+                    </label>
+                    <label class="field">موديل الطابعة (يملأ العرض والدقة)
+                        <select class="form-control" @onchange="e => ApplyPreset(p, e.Value?.ToString())">
+                            <option value="">— مخصص —</option>
+                            @foreach (var preset in LabelPrinterPresets.All)
+                            {
+                                <option value="@preset.Display">@preset.Display</option>
+                            }
+                        </select>
                     </label>
                     <label class="field">الدقة (dpi)
                         <select class="form-control" @bind="@p.Dpi">
@@ -526,6 +536,25 @@
     private bool IsInstalled(string? name) =>
         !string.IsNullOrWhiteSpace(name)
         && installedPrinters.Any(q => string.Equals(q, name.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// اختيار موديل من القائمة بيملأ عرض الملصق والدقة والفجوة من كتالوج المصنّع.
+    /// الارتفاع بيفضل زي ما هو لأن ارتفاع الملصق بيخص الورق اللي عنده، مش الطابعة.
+    /// </summary>
+    private void ApplyPreset(PrinterEdit printer, string? display)
+    {
+        var preset = LabelPrinterPresets.Find(display);
+        if (preset is null)
+        {
+            return;
+        }
+
+        printer.LabelWidth = preset.PrintWidthMm;
+        printer.Dpi = preset.Dpi;
+        printer.GapSensor = preset.GapMm;
+        printer.Msg = $"اتملأت أبعاد {preset.Model} — راجع الارتفاع واحفظ الطابعة.";
+        printer.MsgIsErr = false;
+    }
 
     /// <summary>عرض/ارتفاع الملصق بالنقاط عند دقة الطابعة — نفس حساب أوامر ZPL/TSPL.</summary>
     private static int Dots(int millimeters, int dpi) =>
