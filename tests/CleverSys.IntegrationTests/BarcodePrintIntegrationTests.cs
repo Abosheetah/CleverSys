@@ -55,4 +55,44 @@ public sealed class BarcodePrintIntegrationTests(TestFixture fixture)
         context.PrintJobs.Remove(job);
         await context.SaveChangesAsync();
     }
+
+    /// <summary>
+    /// مسار الفشل: إرسال الملصق بيرمي استثناء ⇒ المهمة فاشلة بـLastError ظاهر في قائمة الطباعة
+    /// وتفضل قابلة لإعادة المحاولة (بدون تصفير عدد المحاولات).
+    /// </summary>
+    [Fact]
+    public async Task FailedLabelJob_RecordsLastError_AndStaysRetryable()
+    {
+        using var scope = fixture.CreateScope();
+        var sender = scope.ServiceProvider.GetRequiredService<ISender>();
+        var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var template = await context.LabelTemplates.FirstAsync(t => t.IsActive);
+
+        var created = await sender.Send(new EnqueueBarcodePrintCommand(
+            Guid.NewGuid(),
+            "Item",
+            "62910",
+            template.Id));
+        Assert.True(created.IsSuccess, created.Error);
+
+        var started = await sender.Send(new StartPrintJobCommand(created.Value!.Id));
+        Assert.True(started.IsSuccess, started.Error);
+
+        var failed = await sender.Send(new FailPrintJobCommand(
+            created.Value.Id,
+            "الطابعة «Zebra ZD230» غير مثبتة على الجهاز — اختر طابعة من القائمة في إعدادات ملصقات الباركود."));
+        Assert.True(failed.IsSuccess, failed.Error);
+        Assert.Equal(PrintJobStatus.Failed, failed.Value!.Status);
+        Assert.False(string.IsNullOrWhiteSpace(failed.Value.LastError));
+
+        var retried = await sender.Send(new RetryPrintJobCommand(created.Value.Id));
+        Assert.True(retried.IsSuccess, retried.Error);
+        Assert.Equal(PrintJobStatus.Queued, retried.Value!.Status);
+        Assert.Equal(1, retried.Value.Attempts);
+
+        var job = await context.PrintJobs.SingleAsync(j => j.Id == created.Value.Id);
+        context.PrintJobs.Remove(job);
+        await context.SaveChangesAsync();
+    }
 }
+
