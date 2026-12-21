@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 /// أشكال البيانات اللي بترجع من CleverSys.Api — نفس أسماء الـ JSON بالحرف.
 
 double _d(dynamic v) {
@@ -521,5 +523,531 @@ class ShiftSummary {
         inTotal: _d(j['inTotal']),
         outTotal: _d(j['outTotal']),
         movementCount: ((j['rows'] as List?) ?? const []).length,
+      );
+}
+
+
+// ── شاشة البيع (نقطة البيع) ──────────────────────────────────────────────
+// نفس أسماء JSON اللي بترجع من نقاط /api/sale — من غير أي حساب أسعار هنا:
+// السعر بتيجي من السيرفر، والتطبيق بيعرضها ويجمعها بس.
+
+/// مخزن ممكن الكاشير يبيع منه.
+class SaleWarehouse {
+  SaleWarehouse({required this.id, required this.name});
+
+  final String id;
+  final String name;
+
+  factory SaleWarehouse.fromJson(Map<String, dynamic> j) =>
+      SaleWarehouse(id: _s(j['id']), name: _s(j['name']));
+}
+
+/// سياق شاشة البيع: المخازن، نسبة الخصم المسموحة، وهل اللي داخل مدير.
+class SaleContext {
+  SaleContext({
+    required this.warehouses,
+    required this.defaultWarehouseId,
+    required this.cashierDiscountPercent,
+    required this.canApproveDiscount,
+    required this.cashierName,
+    required this.role,
+  });
+
+  final List<SaleWarehouse> warehouses;
+  final String? defaultWarehouseId;
+  final double cashierDiscountPercent;
+  final bool canApproveDiscount;
+  final String cashierName;
+  final String role;
+
+  factory SaleContext.fromJson(Map<String, dynamic> j) => SaleContext(
+        warehouses: ((j['warehouses'] as List?) ?? const [])
+            .map((e) => SaleWarehouse.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        defaultWarehouseId: j['defaultWarehouseId'] == null ? null : _s(j['defaultWarehouseId']),
+        cashierDiscountPercent: _d(j['cashierDiscountPercent']),
+        canApproveDiscount: j['canApproveDiscount'] == true,
+        cashierName: _s(j['cashierName']),
+        role: _s(j['role']),
+      );
+}
+
+/// نتيجة بحث سريع في أصناف البيع.
+class SaleItemHit {
+  SaleItemHit({
+    required this.id,
+    required this.code,
+    required this.name,
+    required this.sellingPrice,
+    required this.availableQuantity,
+    required this.isWeighed,
+  });
+
+  final String id;
+  final String code;
+  final String name;
+  final double sellingPrice;
+  final double availableQuantity;
+  final bool isWeighed;
+
+  factory SaleItemHit.fromJson(Map<String, dynamic> j) => SaleItemHit(
+        id: _s(j['id']),
+        code: _s(j['code']),
+        name: _s(j['name']),
+        sellingPrice: _d(j['sellingPrice']),
+        availableQuantity: _d(j['availableQuantity']),
+        isWeighed: j['isWeighed'] == true,
+      );
+}
+
+/// وحدة بيع للصنف (قطعة / كرتونة / كيلو).
+class SaleUnit {
+  SaleUnit({
+    required this.id,
+    required this.name,
+    required this.conversionFactor,
+    required this.sellingPrice,
+  });
+
+  final String id;
+  final String name;
+  final double conversionFactor;
+  final double sellingPrice;
+
+  factory SaleUnit.fromJson(Map<String, dynamic> j) => SaleUnit(
+        id: _s(j['id']),
+        name: _s(j['name']),
+        conversionFactor: _d(j['conversionFactor']),
+        sellingPrice: _d(j['sellingPrice']),
+      );
+}
+
+/// صنف جاهز للإضافة للسلة: السعر والمتاح والوحدات.
+class SaleItemDetails {
+  SaleItemDetails({
+    required this.id,
+    required this.code,
+    required this.name,
+    required this.isActive,
+    required this.unitName,
+    required this.sellingPrice,
+    required this.availableQuantity,
+    required this.units,
+    required this.expiryDate,
+  });
+
+  final String id;
+  final String code;
+  final String name;
+  final bool isActive;
+  final String unitName;
+  final double sellingPrice;
+  final double availableQuantity;
+  final List<SaleUnit> units;
+  final DateTime? expiryDate;
+
+  /// الوحدة الأساسية (معامل تحويل 1) — اللي التطبيق بيضيف بيها افتراضيًا.
+  SaleUnit? get baseUnit {
+    if (units.isEmpty) return null;
+    for (final u in units) {
+      if (u.conversionFactor == 1) return u;
+    }
+    return units.first;
+  }
+
+  factory SaleItemDetails.fromJson(Map<String, dynamic> j) => SaleItemDetails(
+        id: _s(j['id']),
+        code: _s(j['code']),
+        name: _s(j['name']),
+        isActive: j['isActive'] != false,
+        unitName: _s(j['unitName']),
+        sellingPrice: _d(j['sellingPrice']),
+        availableQuantity: _d(j['availableQuantity']),
+        units: ((j['units'] as List?) ?? const [])
+            .map((e) => SaleUnit.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        expiryDate: _dt(j['expiryDate']),
+      );
+}
+
+/// رد الباركود: الصنف + الوحدة اللي الباركود بيخصها + النوع لو مربوط بنوع.
+class SaleBarcodeHit {
+  SaleBarcodeHit({
+    required this.item,
+    required this.itemUnitId,
+    required this.variantDescription,
+    required this.unitPriceOverride,
+    required this.quantityOverride,
+  });
+
+  final SaleItemDetails item;
+  final String? itemUnitId;
+  final String? variantDescription;
+  final double? unitPriceOverride;
+  final double? quantityOverride;
+
+  factory SaleBarcodeHit.fromJson(Map<String, dynamic> j) => SaleBarcodeHit(
+        item: SaleItemDetails.fromJson((j['item'] as Map).cast<String, dynamic>()),
+        itemUnitId: j['itemUnitId'] == null ? null : _s(j['itemUnitId']),
+        variantDescription:
+            j['variantDescription'] == null ? null : _s(j['variantDescription']),
+        unitPriceOverride: j['unitPriceOverride'] == null ? null : _d(j['unitPriceOverride']),
+        quantityOverride: j['quantityOverride'] == null ? null : _d(j['quantityOverride']),
+      );
+}
+
+/// عميل البيع الآجل: الرصيد وحد الائتمان عشان التطبيق ينبّه.
+class SaleCustomer {
+  SaleCustomer({
+    required this.id,
+    required this.code,
+    required this.name,
+    required this.companyName,
+    required this.mobile,
+    required this.balance,
+    required this.creditLimit,
+    required this.isActive,
+  });
+
+  final String id;
+  final String code;
+  final String name;
+  final String companyName;
+  final String mobile;
+  final double balance;
+  final double creditLimit;
+  final bool isActive;
+
+  /// الرصيد الحالي + الفاتورة الجديدة عدّى حد الائتمان.
+  bool exceedsLimit(double invoiceTotal) => creditLimit > 0 && balance + invoiceTotal > creditLimit;
+
+  String get displayName => companyName.isNotEmpty ? '$companyName — $name' : name;
+
+  factory SaleCustomer.fromJson(Map<String, dynamic> j) => SaleCustomer(
+        id: _s(j['id']),
+        code: _s(j['code']),
+        name: _s(j['name']),
+        companyName: _s(j['companyName']),
+        mobile: _s(j['mobile']),
+        balance: _d(j['balance']),
+        creditLimit: _d(j['creditLimit']),
+        isActive: j['isActive'] != false,
+      );
+}
+
+/// بند في تذكرة البيع — بيتخزن على الموبايل كجزء من التذكرة (أوفلاين).
+class SaleDraftLine {
+  SaleDraftLine({
+    required this.itemId,
+    required this.itemUnitId,
+    required this.itemName,
+    required this.unitName,
+    required this.quantity,
+    required this.unitPrice,
+    required this.cataloguePrice,
+    this.scannedBarcode,
+    this.variantDescription,
+  });
+
+  final String itemId;
+  final String itemUnitId;
+  final String itemName;
+  final String unitName;
+  final double quantity;
+
+  /// السعر اللي الكاشير باع بيه (بعد أي تخفيض).
+  final double unitPrice;
+
+  /// سعر الصنف الأصلي من السيرفر — بيه بنحسب الخصم اللي اتعمل.
+  final double cataloguePrice;
+  final String? scannedBarcode;
+  final String? variantDescription;
+
+  double get lineTotal => unitPrice * quantity;
+
+  double get lineDiscount {
+    final diff = (cataloguePrice - unitPrice) * quantity;
+    return diff > 0 ? diff : 0;
+  }
+
+  SaleDraftLine copyWith({double? quantity, double? unitPrice, String? itemUnitId, String? unitName}) =>
+      SaleDraftLine(
+        itemId: itemId,
+        itemUnitId: itemUnitId ?? this.itemUnitId,
+        itemName: itemName,
+        unitName: unitName ?? this.unitName,
+        quantity: quantity ?? this.quantity,
+        unitPrice: unitPrice ?? this.unitPrice,
+        cataloguePrice: cataloguePrice,
+        scannedBarcode: scannedBarcode,
+        variantDescription: variantDescription,
+      );
+
+  Map<String, dynamic> toApiJson() => {
+        'itemId': itemId,
+        'itemUnitId': itemUnitId,
+        'quantity': quantity,
+        'unitPrice': unitPrice,
+        if (scannedBarcode != null) 'scannedBarcode': scannedBarcode,
+        if (variantDescription != null) 'variantDescription': variantDescription,
+      };
+
+  Map<String, dynamic> toJson() => {
+        'itemId': itemId,
+        'itemUnitId': itemUnitId,
+        'itemName': itemName,
+        'unitName': unitName,
+        'quantity': quantity,
+        'unitPrice': unitPrice,
+        'cataloguePrice': cataloguePrice,
+        'scannedBarcode': scannedBarcode,
+        'variantDescription': variantDescription,
+      };
+
+  factory SaleDraftLine.fromJson(Map<String, dynamic> j) => SaleDraftLine(
+        itemId: _s(j['itemId']),
+        itemUnitId: _s(j['itemUnitId']),
+        itemName: _s(j['itemName']),
+        unitName: _s(j['unitName']),
+        quantity: _d(j['quantity']),
+        unitPrice: _d(j['unitPrice']),
+        cataloguePrice: _d(j['cataloguePrice']),
+        scannedBarcode: j['scannedBarcode'] == null ? null : _s(j['scannedBarcode']),
+        variantDescription:
+            j['variantDescription'] == null ? null : _s(j['variantDescription']),
+      );
+}
+
+/// تذكرة البيع كاملة — هي اللي بتتبعت للسيرفر وبتتخزن في طابور الأوفلاين.
+class SaleDraft {
+  SaleDraft({
+    required this.clientRequestId,
+    required this.warehouseId,
+    required this.warehouseName,
+    required this.paymentType,
+    this.customerId,
+    this.customerName,
+    this.paidAmount = 0,
+    this.notes,
+    required this.lines,
+  });
+
+  final String clientRequestId;
+  final String warehouseId;
+  final String warehouseName;
+
+  /// cash أو credit.
+  final String paymentType;
+  final String? customerId;
+  final String? customerName;
+  final double paidAmount;
+  final String? notes;
+  final List<SaleDraftLine> lines;
+
+  bool get isCash => paymentType == 'cash';
+
+  double get subTotal => lines.fold(0, (sum, l) => sum + l.lineTotal);
+
+  double get discountGiven => lines.fold(0, (sum, l) => sum + l.lineDiscount);
+
+  double get catalogueTotal => lines.fold(0, (sum, l) => sum + l.cataloguePrice * l.quantity);
+
+  double get paidNow => isCash ? subTotal : paidAmount;
+
+  double get remaining => subTotal - paidNow;
+
+  SaleDraft copyWith({List<SaleDraftLine>? lines, double? paidAmount, String? notes}) => SaleDraft(
+        clientRequestId: clientRequestId,
+        warehouseId: warehouseId,
+        warehouseName: warehouseName,
+        paymentType: paymentType,
+        customerId: customerId,
+        customerName: customerName,
+        paidAmount: paidAmount ?? this.paidAmount,
+        notes: notes ?? this.notes,
+        lines: lines ?? this.lines,
+      );
+
+  Map<String, dynamic> toApiJson({
+    String? managerUsername,
+    String? managerPassword,
+    bool allowExpiredLots = false,
+  }) =>
+      {
+        'warehouseId': warehouseId,
+        'paymentType': paymentType,
+        'customerId': customerId,
+        'paidAmount': paidNow,
+        'notes': (notes == null || notes!.trim().isEmpty) ? null : notes!.trim(),
+        'clientRequestId': clientRequestId,
+        'managerUsername': managerUsername,
+        'managerPassword': managerPassword,
+        'allowExpiredLots': allowExpiredLots,
+        'lines': lines.map((l) => l.toApiJson()).toList(),
+      };
+
+  Map<String, dynamic> toJson() => {
+        'clientRequestId': clientRequestId,
+        'warehouseId': warehouseId,
+        'warehouseName': warehouseName,
+        'paymentType': paymentType,
+        'customerId': customerId,
+        'customerName': customerName,
+        'paidAmount': paidAmount,
+        'notes': notes,
+        'lines': lines.map((l) => l.toJson()).toList(),
+      };
+
+  factory SaleDraft.fromJson(Map<String, dynamic> j) => SaleDraft(
+        clientRequestId: _s(j['clientRequestId']),
+        warehouseId: _s(j['warehouseId']),
+        warehouseName: _s(j['warehouseName']),
+        paymentType: _s(j['paymentType']),
+        customerId: j['customerId'] == null ? null : _s(j['customerId']),
+        customerName: j['customerName'] == null ? null : _s(j['customerName']),
+        paidAmount: _d(j['paidAmount']),
+        notes: j['notes'] == null ? null : _s(j['notes']),
+        lines: ((j['lines'] as List?) ?? const [])
+            .map((e) => SaleDraftLine.fromJson((e as Map).cast<String, dynamic>()))
+            .toList(),
+      );
+}
+
+/// بند في إيصال البيع اللي بيرجع من السيرفر.
+class SaleReceiptLine {
+  SaleReceiptLine({
+    required this.itemName,
+    required this.unitName,
+    required this.quantity,
+    required this.unitPrice,
+    required this.lineTotal,
+  });
+
+  final String itemName;
+  final String unitName;
+  final double quantity;
+  final double unitPrice;
+  final double lineTotal;
+
+  factory SaleReceiptLine.fromJson(Map<String, dynamic> j) => SaleReceiptLine(
+        itemName: _s(j['itemName']),
+        unitName: _s(j['unitName']),
+        quantity: _d(j['quantity']),
+        unitPrice: _d(j['unitPrice']),
+        lineTotal: _d(j['lineTotal']),
+      );
+}
+
+/// إيصال البيع: أرقام الفاتورة زي ما اتسجلت في البرنامج.
+class SaleReceipt {
+  SaleReceipt({
+    required this.id,
+    required this.number,
+    required this.invoiceDate,
+    required this.paymentType,
+    required this.customerName,
+    required this.warehouseName,
+    required this.subTotal,
+    required this.total,
+    required this.paidAmount,
+    required this.remainingAmount,
+    required this.discountGiven,
+    required this.discountCeiling,
+    required this.discountApprovedBy,
+    required this.alreadyProcessed,
+    required this.lines,
+  });
+
+  final String id;
+  final String number;
+  final DateTime? invoiceDate;
+  final String paymentType;
+  final String? customerName;
+  final String warehouseName;
+  final double subTotal;
+  final double total;
+  final double paidAmount;
+  final double remainingAmount;
+  final double discountGiven;
+  final double discountCeiling;
+  final String? discountApprovedBy;
+
+  /// السيرفر لاقى فاتورة بنفس clientRequestId — يعني التذكرة دي اتحفظت قبل كده.
+  final bool alreadyProcessed;
+  final List<SaleReceiptLine> lines;
+
+  bool get isCredit => paymentType == 'credit';
+
+  factory SaleReceipt.fromJson(Map<String, dynamic> j) => SaleReceipt(
+        id: _s(j['id']),
+        number: _s(j['number']),
+        invoiceDate: _dt(j['invoiceDate']),
+        paymentType: _s(j['paymentType']),
+        customerName: j['customerName'] == null ? null : _s(j['customerName']),
+        warehouseName: _s(j['warehouseName']),
+        subTotal: _d(j['subTotal']),
+        total: _d(j['total']),
+        paidAmount: _d(j['paidAmount']),
+        remainingAmount: _d(j['remainingAmount']),
+        discountGiven: _d(j['discountGiven']),
+        discountCeiling: _d(j['discountCeiling']),
+        discountApprovedBy:
+            j['discountApprovedBy'] == null ? null : _s(j['discountApprovedBy']),
+        alreadyProcessed: j['alreadyProcessed'] == true,
+        lines: ((j['lines'] as List?) ?? const [])
+            .map((e) => SaleReceiptLine.fromJson((e as Map<String, dynamic>)))
+            .toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'number': number,
+        'invoiceDate': invoiceDate?.toUtc().toIso8601String(),
+        'paymentType': paymentType,
+        'customerName': customerName,
+        'warehouseName': warehouseName,
+        'subTotal': subTotal,
+        'total': total,
+        'paidAmount': paidAmount,
+        'remainingAmount': remainingAmount,
+        'discountGiven': discountGiven,
+        'discountCeiling': discountCeiling,
+        'discountApprovedBy': discountApprovedBy,
+        'alreadyProcessed': alreadyProcessed,
+        'lines': lines
+            .map((l) => {
+                  'itemName': l.itemName,
+                  'unitName': l.unitName,
+                  'quantity': l.quantity,
+                  'unitPrice': l.unitPrice,
+                  'lineTotal': l.lineTotal,
+                })
+            .toList(),
+      };
+}
+
+/// تذكرة مستنية في طابور الأوفلاين.
+class PendingSale {
+  PendingSale({
+    required this.clientRequestId,
+    required this.draft,
+    required this.createdAt,
+    required this.attempts,
+    this.lastError,
+  });
+
+  final String clientRequestId;
+  final SaleDraft draft;
+  final DateTime createdAt;
+  final int attempts;
+  final String? lastError;
+
+  factory PendingSale.fromRow(Map<String, Object?> row) => PendingSale(
+        clientRequestId: '${row['client_request_id']}',
+        draft: SaleDraft.fromJson(
+            jsonDecode('${row['payload']}') as Map<String, dynamic>),
+        createdAt: DateTime.tryParse('${row['created_at']}')?.toLocal() ?? DateTime.now(),
+        attempts: (row['attempts'] as num?)?.toInt() ?? 0,
+        lastError: row['last_error'] == null ? null : '${row['last_error']}',
       );
 }

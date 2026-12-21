@@ -191,11 +191,74 @@ class Repository {
     }
 
     if (errors.isNotEmpty) {
-      throw ApiException(errors.first);
+      throw ApiException(errors.first ?? 'تعذر تحديث البيانات.');
     }
 
     final now = DateTime.now();
     await store.putCache('lastRefresh', now.toIso8601String());
     return now;
+  }
+
+  // ── البيع من الموبايل (نقطة البيع) ────────────────────────────────────
+  // كلها بتروح على /api/sale اللي بينادي أوامر البرنامج نفسها.
+
+  /// سياق شاشة البيع: المخازن ونسبة الخصم المسموحة.
+  Future<SaleContext> saleContext() async {
+    final json = await api.getJson('/api/sale/context');
+    return SaleContext.fromJson(json);
+  }
+
+  /// بحث بالاسم أو الكود أو الباركود.
+  Future<List<SaleItemHit>> searchSaleItems(String term, {int limit = 30}) async {
+    final json = await api.getRaw('/api/sale/items', query: {'q': term.trim(), 'limit': '$limit'});
+    return (json as List)
+        .map((e) => SaleItemHit.fromJson((e as Map).cast<String, dynamic>()))
+        .toList();
+  }
+
+  /// تفاصيل صنف بالسعر والوحدات والمتاح.
+  Future<SaleItemDetails> saleItem(String id) async {
+    final json = await api.getJson('/api/sale/items/$id');
+    return SaleItemDetails.fromJson(json);
+  }
+
+  /// باركود: بيرجع الصنف والوحدة، وبيرفض الصنف الموقوف برسالة واضحة.
+  Future<SaleBarcodeHit> itemByBarcode(String code) async {
+    final json = await api.getJson('/api/sale/items/by-barcode', query: {'code': code.trim()});
+    return SaleBarcodeHit.fromJson(json);
+  }
+
+  /// عملاء البيع الآجل بالرصيد وحد الائتمان.
+  Future<List<SaleCustomer>> searchSaleCustomers(String term, {int limit = 30}) async {
+    final json = await api.getRaw('/api/sale/customers', query: {'q': term.trim(), 'limit': '$limit'});
+    return (json as List)
+        .map((e) => SaleCustomer.fromJson((e as Map).cast<String, dynamic>()))
+        .toList();
+  }
+
+  /// إصدار الفاتورة — نفس أمر البيع بتاع البرنامج.
+  /// managerUsername/managerPassword بيتبعتوا بس لو الخصم عدّى المسموح للكاشير.
+  Future<SaleReceipt> createSale(
+    SaleDraft draft, {
+    String? managerUsername,
+    String? managerPassword,
+    bool allowExpiredLots = false,
+  }) async {
+    final json = await api.postJson(
+      '/api/sale/invoices',
+      draft.toApiJson(
+        managerUsername: managerUsername,
+        managerPassword: managerPassword,
+        allowExpiredLots: allowExpiredLots,
+      ),
+    );
+    return SaleReceipt.fromJson((json as Map).cast<String, dynamic>());
+  }
+
+  /// طباعة الإيصال على طابعة جهاز المحل — نفس أمر الطباعة بتاع البرنامج.
+  Future<String> printReceipt(String invoiceId) async {
+    final json = await api.postJson('/api/sale/invoices/$invoiceId/print', const {});
+    final map = (json as Map).cast<String, dynamic>();
+    return '${map['documentNumber'] ?? ''}';
   }
 }

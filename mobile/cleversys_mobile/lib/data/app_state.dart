@@ -51,6 +51,14 @@ class AppState extends ChangeNotifier {
       };
 
   bool get canUseShifts => Permissions.has(permissions, Permissions.shifts);
+
+  /// البيع من الموبايل: صلاحية نقطة البيع أو المبيعات — زي البرنامج.
+  bool get canSell =>
+      Permissions.has(permissions, Permissions.quickSale) ||
+      Permissions.has(permissions, Permissions.sales);
+
+  /// المدير وصاحب المحل بس اللي يقدروا يوافقوا على خصم أعلى من المسموح للكاشير.
+  bool get canApproveDiscount => role == 'Admin' || role == 'Manager';
   bool get canSeeItems => Permissions.has(permissions, Permissions.items);
   bool get canSeeDebts => Permissions.has(permissions, Permissions.customerLedger);
   bool get canSeeReports => Permissions.has(permissions, Permissions.reports);
@@ -91,3 +99,4 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 }
+

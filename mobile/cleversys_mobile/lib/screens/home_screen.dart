@@ -2,15 +2,18 @@ import 'package:flutter/material.dart';
 
 import '../data/app_state.dart';
 import '../theme/clever_theme.dart';
-import '../widgets/ui.dart';
 import 'debts_screen.dart';
 import 'low_stock_screen.dart';
+import 'sale_screen.dart';
 import 'settings_screen.dart';
 import 'shift_screen.dart';
 import 'today_screen.dart';
 
 /// الشاشة الرئيسية: التابات بتتحدد بصلاحيات اللي داخل.
-/// الكاشير بيشوف ورديته والأصناف والمديونيات، وصاحب المحل بيشوف النهاردة كمان.
+/// الكاشير بيشوف البيع وورديته، وصاحب المحل بيشوف النهاردة كمان.
+///
+/// لو الكاشير داخل وعنده وردية مفتوحة، التطبيق بيفتح على تاب الوردية
+/// وبيلاقي فيها بياناته — مش شاشة فاضية ومش على النهاردة.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, required this.state});
 
@@ -22,48 +25,118 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   int _index = 0;
+  bool _resolved = false;
+  bool _shiftOpen = false;
+  Key _saleKey = UniqueKey();
+
+  @override
+  void initState() {
+    super.initState();
+    _resolveStartTab();
+  }
+
+  List<_HomeTab> _tabsFor(AppState state) => [
+        if (state.canSell)
+          const _HomeTab(
+            key: 'sale',
+            title: 'بيع',
+            icon: Icons.point_of_sale_outlined,
+            selectedIcon: Icons.point_of_sale,
+            builder: _saleTab,
+          ),
+        if (state.canUseShifts)
+          const _HomeTab(
+            key: 'shift',
+            title: 'الوردية',
+            icon: Icons.lock_outline,
+            selectedIcon: Icons.lock_open,
+            builder: _shiftTab,
+          ),
+        if (state.canSeeReports)
+          const _HomeTab(
+            key: 'today',
+            title: 'النهاردة',
+            icon: Icons.today_outlined,
+            selectedIcon: Icons.today,
+            builder: _todayTab,
+          ),
+        if (state.canSeeItems)
+          const _HomeTab(
+            key: 'lowstock',
+            title: 'قرب يخلص',
+            icon: Icons.inventory_2_outlined,
+            selectedIcon: Icons.inventory_2,
+            builder: _lowStockTab,
+          ),
+        if (state.canSeeDebts)
+          const _HomeTab(
+            key: 'debts',
+            title: 'المديونيات',
+            icon: Icons.account_balance_wallet_outlined,
+            selectedIcon: Icons.account_balance_wallet,
+            builder: _debtsTab,
+          ),
+      ];
+
+  Future<bool> _hasOpenShift() async {
+    if (!widget.state.canUseShifts) return false;
+    try {
+      final shift = await widget.state.repository.currentShift();
+      return shift != null && shift.isOpen;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// أول شاشة بعد الدخول: لو فيه وردية مفتوحة نفتح عليها، وإلا أول تاب متاح.
+  Future<void> _resolveStartTab() async {
+    final open = await _hasOpenShift();
+    final tabs = _tabsFor(widget.state);
+    final shiftIndex = tabs.indexWhere((t) => t.key == 'shift');
+
+    if (!mounted) return;
+
+    setState(() {
+      _shiftOpen = open;
+      _index = (open && shiftIndex >= 0) ? shiftIndex : 0;
+      _resolved = true;
+    });
+  }
+
+  Future<void> _onDestinationSelected(int value) async {
+    final tabs = _tabsFor(widget.state);
+    if (value < 0 || value >= tabs.length) return;
+
+    setState(() => _index = value);
+
+    // رجع من تاب الوردية: لو الوردية اتفتحت أو اتقفلت، شاشة البيع تتبني من جديد
+    // (السلة اللي في النص مش بتضيع لأنها بتتبني من جديد بس لما الوردية تتغير).
+    if (tabs[value].key == 'shift') return;
+
+    final open = await _hasOpenShift();
+    if (!mounted || open == _shiftOpen) return;
+
+    setState(() {
+      _shiftOpen = open;
+      _saleKey = UniqueKey();
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     final state = widget.state;
+    final tabs = _tabsFor(state);
 
-    final tabs = <_HomeTab>[
-      if (state.canSeeReports)
-        const _HomeTab(
-          title: 'النهاردة',
-          icon: Icons.today_outlined,
-          selectedIcon: Icons.today,
-          builder: _todayTab,
-        ),
-      if (state.canUseShifts)
-        const _HomeTab(
-          title: 'الوردية',
-          icon: Icons.lock_outline,
-          selectedIcon: Icons.lock_open,
-          builder: _shiftTab,
-        ),
-      if (state.canSeeItems)
-        const _HomeTab(
-          title: 'قرب يخلص',
-          icon: Icons.inventory_2_outlined,
-          selectedIcon: Icons.inventory_2,
-          builder: _lowStockTab,
-        ),
-      if (state.canSeeDebts)
-        const _HomeTab(
-          title: 'المديونيات',
-          icon: Icons.account_balance_wallet_outlined,
-          selectedIcon: Icons.account_balance_wallet,
-          builder: _debtsTab,
-        ),
-    ];
+    if (!_resolved) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('كليفر')),
+        body: const Center(child: CircularProgressIndicator(color: CleverColors.brandGreen)),
+      );
+    }
 
     if (tabs.isEmpty) {
       return Scaffold(
-        appBar: AppBar(
-          leading: const _HeaderLogo(),
-          title: const Text('كليفر'),
-        ),
+        appBar: AppBar(title: const Text('كليفر')),
         body: Center(
           child: Padding(
             padding: const EdgeInsets.all(24),
@@ -95,14 +168,13 @@ class _HomeScreenState extends State<HomeScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        leading: const _HeaderLogo(),
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(tabs[safeIndex].title),
             Text(
               state.roleLabel.isEmpty ? state.displayName : '${state.displayName} — ${state.roleLabel}',
-              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w400, color: CleverColors.textMuted),
+              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w400, color: Colors.white70),
             ),
           ],
         ),
@@ -122,12 +194,16 @@ class _HomeScreenState extends State<HomeScreen> {
       body: IndexedStack(
         index: safeIndex,
         children: [
-          for (final tab in tabs) tab.builder(state),
+          for (final tab in tabs)
+            switch (tab.key) {
+              'sale' => KeyedSubtree(key: _saleKey, child: tab.builder(state)),
+              _ => tab.builder(state),
+            },
         ],
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: safeIndex,
-        onDestinationSelected: (value) => setState(() => _index = value),
+        onDestinationSelected: _onDestinationSelected,
         backgroundColor: Colors.white,
         indicatorColor: CleverColors.brandGreenSoft,
         destinations: [
@@ -142,36 +218,25 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  static Widget _todayTab(AppState state) => TodayScreen(state: state);
+  static Widget _saleTab(AppState state) => SaleScreen(state: state);
   static Widget _shiftTab(AppState state) => ShiftScreen(state: state);
+  static Widget _todayTab(AppState state) => TodayScreen(state: state);
   static Widget _lowStockTab(AppState state) => LowStockScreen(state: state);
   static Widget _debtsTab(AppState state) => DebtsScreen(state: state);
 }
 
-/// شعار كليفر في هيدر الشاشة — على مربع أبيض عشان يبان على الأخضر.
-class _HeaderLogo extends StatelessWidget {
-  const _HeaderLogo();
-
-  @override
-  Widget build(BuildContext context) {
-    return const Padding(
-      padding: EdgeInsets.symmetric(horizontal: 6, vertical: 9),
-      child: CleverLogo(size: 26, onLightTile: true),
-    );
-  }
-}
-
 class _HomeTab {
   const _HomeTab({
+    required this.key,
     required this.title,
     required this.icon,
     required this.selectedIcon,
     required this.builder,
   });
 
+  final String key;
   final String title;
   final IconData icon;
   final IconData selectedIcon;
   final Widget Function(AppState state) builder;
 }
-

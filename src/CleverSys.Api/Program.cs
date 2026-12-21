@@ -67,7 +67,9 @@ app.MapHealthEndpoints();
 app.MapAuthEndpoints();
 app.MapDataEndpoints();
 app.MapShiftEndpoints();
+app.MapSaleEndpoints();
 
 app.MapGet("/", () => Results.Ok(new { name = "CleverSys API", version = ApiInfo.Version }));
 
 app.Run();
+
