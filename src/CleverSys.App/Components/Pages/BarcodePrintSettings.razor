@@ -73,8 +73,9 @@
                     </label>
                     <label class="field">لغة أوامر الطابعة
                         <select class="form-control" @bind="@p.ConnectionType">
-                            <option value="TSPL">TSPL — Xprinter / TSC</option>
+                            <option value="TSPL">TSPL — Xprinter / TSC (وضع الملصقات)</option>
                             <option value="ZPL">ZPL — Zebra</option>
+                            <option value="ESCPOS">ESC/POS — وضع الإيصالات (الملصق يتبعت صورة)</option>
                             <option value="EPL">EPL</option>
                             <option value="HTTP">HTTP</option>
                             <option value="USB">USB</option>

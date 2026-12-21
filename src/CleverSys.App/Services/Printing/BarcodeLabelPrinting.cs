@@ -227,6 +227,38 @@ public sealed class BarcodeLabelPrinter(
 
         var copies = Math.Clamp(job.Copies, 1, 5);
         var language = LabelPrinterLanguage.Resolve(printer);
+
+        // نوع الترميز بيتحدد من القيمة نفسها: 13 رقم بكود تحقق سليم = EAN13، وغيره Code128،
+        // إلا لو القالب متحدد له ترميز صراحةً. وبعد الاختيار بنبعت القيمة بالشكل اللي يليق بالترميز
+        // (EAN13 بياخد 12 رقم — الطابعة بتحسب رقم التحقق).
+        var (symbology, encodedValue) = LabelBarcodeComposer.Choose(template, content.BarcodeValue);
+        template = template with { BarcodeType = symbology };
+        content = content with { BarcodeValue = encodedValue };
+
+        if (language == LabelCommandLanguage.EscPos)
+        {
+            // طابعة في وضع الإيصالات: أوامر TSPL/ZPL بتتطبع عندها كنص، فالملصق بيتبعت صورة نقطية
+            // واحدة (باركود مرسوم بمكتبة ZXing + النص) بنفس أمر GS v 0 اللي الإيصالات بتستخدمه.
+            LabelBitmap? textBitmap;
+            try
+            {
+                textBitmap = imageRenderer.Render(content, template, printer);
+            }
+            catch (Exception ex)
+            {
+                throw new InvalidOperationException($"تعذّر تجهيز الملصق كصورة: {ex.Message}", ex);
+            }
+
+            var composed = LabelBarcodeComposer.Compose(content, template, printer, textBitmap);
+            var image = PngImage.FromLuminance(composed.WidthDots, composed.HeightDots, ToLuminance(composed));
+            var raster = EscPosRasterEncoder.WrapForPrinter(
+                EscPosRasterEncoder.EncodeRaster(image, maxWidthDots: composed.WidthDots),
+                feedLines: 6);
+
+            var sentTo = transport.Send(target, raster, $"CleverSys label {job.DocumentNumber}");
+            return new LabelPrintOutcome(sentTo, true, LabelPrinterLanguage.Name(language), raster);
+        }
+
         var usedGraphic = false;
         byte[] payload;
 
@@ -262,6 +294,23 @@ public sealed class BarcodeLabelPrinter(
 
         var sentTo = transport.Send(target, payload, $"CleverSys label {job.DocumentNumber}");
         return new LabelPrintOutcome(sentTo, usedGraphic, LabelPrinterLanguage.Name(language), payload);
+    }
+
+    /// <summary>يحوّل صورة الملصق الأحادية اللون لسطوع (0 أسود / 255 أبيض) لأمر ESC/POS.</summary>
+    private static byte[] ToLuminance(LabelBitmap bitmap)
+    {
+        var pixels = new byte[bitmap.WidthDots * bitmap.HeightDots];
+        for (var y = 0; y < bitmap.HeightDots; y++)
+        {
+            var rowStart = y * bitmap.BytesPerRow;
+            for (var x = 0; x < bitmap.WidthDots; x++)
+            {
+                var isDark = (bitmap.Bits[rowStart + (x >> 3)] & (0x80 >> (x & 7))) != 0;
+                pixels[(y * bitmap.WidthDots) + x] = isDark ? (byte)0 : (byte)255;
+            }
+        }
+
+        return pixels;
     }
 
     private byte[] Build(

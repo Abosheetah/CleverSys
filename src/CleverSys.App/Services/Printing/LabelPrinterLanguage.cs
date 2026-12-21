@@ -10,6 +10,12 @@ public enum LabelCommandLanguage
 
     /// <summary>TSPL — لغة TSC، وهي الافتراضية في طابعات Xprinter الملصقات.</summary>
     Tspl = 1,
+
+    /// <summary>
+    /// ESC/POS — للطابعات اللي شغالة في وضع الإيصالات (بعض موديلات Xprinter زي XP-235B ليها وضعين).
+    /// في الوضع ده الملصق بيتبعت صورة نقطية (GS v 0) زي الإيصال، لأن أوامر TSPL بتتطبع كنص.
+    /// </summary>
+    EscPos = 2,
 }
 
 /// <summary>
@@ -26,6 +32,8 @@ public static class LabelPrinterLanguage
 
     public const string Tspl = "TSPL";
 
+    public const string EscPos = "ESCPOS";
+
     public static LabelCommandLanguage Resolve(PrinterConfigurationDto printer)
     {
         ArgumentNullException.ThrowIfNull(printer);
@@ -36,11 +44,21 @@ public static class LabelPrinterLanguage
             return LabelCommandLanguage.Tspl;
         }
 
+        if (value.StartsWith(EscPos, StringComparison.OrdinalIgnoreCase)
+            || value.StartsWith("ESC/POS", StringComparison.OrdinalIgnoreCase))
+        {
+            return LabelCommandLanguage.EscPos;
+        }
+
         return value.StartsWith(Tspl, StringComparison.OrdinalIgnoreCase)
             ? LabelCommandLanguage.Tspl
             : LabelCommandLanguage.Zpl;
     }
 
-    public static string Name(LabelCommandLanguage language) =>
-        language == LabelCommandLanguage.Tspl ? Tspl : Zpl;
+    public static string Name(LabelCommandLanguage language) => language switch
+    {
+        LabelCommandLanguage.Tspl => Tspl,
+        LabelCommandLanguage.EscPos => EscPos,
+        _ => Zpl,
+    };
 }
