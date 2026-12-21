@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/CleverSys.Api/CleverSys.Api.csproj" />
     <Project Path="src/CleverSys.Application/CleverSys.Application.csproj" />
     <Project Path="src/CleverSys.Domain/CleverSys.Domain.csproj" />
     <Project Path="src/CleverSys.Infrastructure/CleverSys.Infrastructure.csproj" />
