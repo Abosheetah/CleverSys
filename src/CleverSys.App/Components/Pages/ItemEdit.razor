@@ -216,6 +216,14 @@
                         <label>الباركود</label>
                         <input class="form-control barcode-scan-input" @ref="row.InputRef" @bind="row.Barcode" @bind:event="oninput"
                                @onkeydown="(e) => OnBarcodeKeyDown(e, row)" placeholder="امسح أو اكتب ثم Enter" />
+                        <button type="button" class="btn btn-outline" style="margin-top:6px; padding:6px 10px; font-size:12px"
+                                disabled="@_generatingBarcode" @onclick="() => GenerateBarcodeAsync(row)">
+                            <span class="octi octi-barcode"></span> توليد باركود
+                        </button>
+                        @if (ReferenceEquals(_barcodeMessageRow, row) && !string.IsNullOrEmpty(_barcodeMessage))
+                        {
+                            <div class="inline-msg" style="margin:6px 0 0">@_barcodeMessage</div>
+                        }
                     </div>
                     <div class="form-field">
                         <label>النوع/البديل</label>
@@ -246,6 +254,10 @@
             @if (!_barcodes.Any())
             {
                 <div class="inline-msg" style="margin:6px 0 10px">لم تُضف باركودات بعد — إن تُرك المجال فارغاً يُستخدم كود الصنف (SKU) تلقائياً كباركود أساسي.</div>
+                <button type="button" class="btn btn-outline" style="margin-bottom:10px; padding:6px 10px; font-size:12px"
+                        disabled="@_generatingBarcode" @onclick="GenerateFirstBarcodeAsync">
+                    <span class="octi octi-barcode"></span> توليد باركود
+                </button>
             }
         </div>
 
@@ -309,6 +321,10 @@
     private List<BarcodeRow> _barcodes = new();
 
     private bool _focusNewBarcodeRow;
+    private bool _generatingBarcode;
+    private string? _barcodeMessage;
+    private BarcodeRow? _barcodeMessageRow;
+    private BarcodeRow? _barcodeReplaceRow;
 
     private bool _printModalVisible;
     private string _printBarcode = "";
@@ -509,6 +525,17 @@
         return row;
     }
 
+    /// <summary>
+    /// الزر اللي بيظهر لما مفيش أي صف باركود: يضيف صف (أساسي، لأنه الوحيد) ويولّد له
+    /// باركود فريد في خطوة واحدة.
+    /// </summary>
+    private Task GenerateFirstBarcodeAsync()
+    {
+        var row = AddBarcodeRow();
+        row.IsPrimary = _barcodes.Count == 1;
+        return GenerateBarcodeAsync(row);
+    }
+
     private void RemoveBarcodeRow(BarcodeRow row) => _barcodes.Remove(row);
 
     private void SetPrimaryBarcode(BarcodeRow row)
@@ -525,6 +552,55 @@
         {
             AddBarcodeRow();
             _focusNewBarcodeRow = true;
+        }
+    }
+
+    /// <summary>
+    /// زر «توليد باركود»: يملأ خانة الباركود بباركود EAN-13 من نطاق الاستخدام الداخلي
+    /// (200–299) بعد التأكد إنه مش مسجّل لأي صنف ولا لصف تاني في نفس الشاشة.
+    /// لو الخانة فيها قيمة، أول ضغطة بتسأل قبل الاستبدال والتانية بتنفّذ — مش بنكتب
+    /// فوق باركود موجود من غير سؤال.
+    /// </summary>
+    private async Task GenerateBarcodeAsync(BarcodeRow row)
+    {
+        if (!string.IsNullOrWhiteSpace(row.Barcode) && !ReferenceEquals(_barcodeReplaceRow, row))
+        {
+            _barcodeReplaceRow = row;
+            _barcodeMessageRow = row;
+            _barcodeMessage = $"الخانة فيها «{row.Barcode.Trim()}» — اضغط «توليد باركود» تاني لو عايز تستبدله.";
+            return;
+        }
+
+        _barcodeReplaceRow = null;
+        _barcodeMessageRow = row;
+        _barcodeMessage = null;
+
+        var exclude = _barcodes
+            .Where(b => !ReferenceEquals(b, row) && !string.IsNullOrWhiteSpace(b.Barcode))
+            .Select(b => b.Barcode.Trim())
+            .ToList();
+
+        try
+        {
+            _generatingBarcode = true;
+            var result = await Mediator.Send(new GenerateItemBarcodeQuery(exclude));
+            if (result.IsSuccess)
+            {
+                row.Barcode = result.Value;
+                _barcodeMessage = $"تم توليد الباركود {result.Value} — فريد وغير مسجّل لأي صنف.";
+            }
+            else
+            {
+                _barcodeMessage = result.Error;
+            }
+        }
+        catch (Exception ex)
+        {
+            _barcodeMessage = "تعذّر توليد الباركود: " + ex.Message;
+        }
+        finally
+        {
+            _generatingBarcode = false;
         }
     }
 
