@@ -1,0 +1,226 @@
+using System.Text;
+using CleverSys.Domain.Entities;
+using CleverSys.Application.Features.Printing.Dtos;
+
+namespace CleverSys.App.Services.Printing;
+
+/// <summary>
+/// يبني أوامر TSPL (لغة TSC — وهي اللغة الافتراضية في طابعات Xprinter الملصقات) لمستند ملصق باركود.
+///
+/// نفس تقسيم ZPL: الباركود بأمر الطابعة الأصلي (حاد وقابل للمسح)، والنص العربي بيترسم صورة
+/// وتتبعت كـ <c>BITMAP</c> لأن TSPL مفيها تشكيل عربي ولا ترميز عربي في خطوطها المدمجة.
+/// أبعاد الملصق من إعدادات الطابعة (عرض/ارتفاع الملصق بالمليمتر × الدقة)، وعرض الصورة بيتظبط
+/// على عرض الملصق المعلن في <c>SIZE</c> عشان الملصق ما يطلعش مزحوط أو مقطوع.
+/// </summary>
+public interface ILabelTsplBuilder
+{
+    byte[] BuildTspl(LabelTemplateDto template, PrinterConfigurationDto printer, string barcodeValue, int copies = 1);
+
+    byte[] BuildTspl(LabelTemplateDto template, PrinterConfigurationDto printer, LabelContent content, int copies = 1);
+
+    /// <summary>يبني مستند الملصق كأمر TSPL + صورة نقطية للحقول النصية.</summary>
+    byte[] BuildGraphicTspl(LabelBitmap bitmap, LabelTemplateDto template, PrinterConfigurationDto printer, LabelContent content, int copies = 1);
+}
+
+public sealed class LabelTsplBuilder : ILabelTsplBuilder
+{
+    private const double MmPerInch = 25.4;
+
+    /// <summary>المسافة بين آخر الباركود وأول صورة نص، بالنقاط.</summary>
+    private const int BarcodeTextGapDots = 6;
+
+    /// <summary>خط TSPL المدمج اللي بيطبع الحروف اللاتينية (24×24 نقطة).</summary>
+    public const string DefaultFont = "TSS24.BF2";
+
+    public byte[] BuildTspl(LabelTemplateDto template, PrinterConfigurationDto printer, string barcodeValue, int copies = 1) =>
+        BuildTspl(template, printer, new LabelContent(barcodeValue ?? string.Empty), copies);
+
+    public byte[] BuildTspl(LabelTemplateDto template, PrinterConfigurationDto printer, LabelContent content, int copies = 1)
+    {
+        ArgumentNullException.ThrowIfNull(template);
+        ArgumentNullException.ThrowIfNull(printer);
+        ArgumentNullException.ThrowIfNull(content);
+
+        var sb = new StringBuilder();
+        var left = MmToDots(printer.LeftMargin, printer.Dpi);
+
+        BeginLabel(sb, printer);
+
+        var y = MmToDots(printer.TopMargin, printer.Dpi);
+        foreach (var field in ParseFieldOrder(template.FieldOrder))
+        {
+            if (field == "barcode")
+            {
+                y += WriteBarcode(sb, template, content.BarcodeValue, left, y);
+                continue;
+            }
+
+            var value = content.ValueFor(field);
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                // حقل مفعّل في الترتيب بس مفيش له بيانات — ما نطبعش سطر فاضي.
+                continue;
+            }
+
+            y += WriteTextLine(sb, printer, template, value, left, y);
+        }
+
+        EndLabel(sb, copies);
+        return Encoding.ASCII.GetBytes(sb.ToString());
+    }
+
+    /// <summary>الباركود بأمر TSPL أصلي (حاد وقابل للمسح)، والنص كصورة نقطية تحته.</summary>
+    public byte[] BuildGraphicTspl(LabelBitmap bitmap, LabelTemplateDto template, PrinterConfigurationDto printer, LabelContent content, int copies = 1)
+    {
+        ArgumentNullException.ThrowIfNull(bitmap);
+        ArgumentNullException.ThrowIfNull(template);
+        ArgumentNullException.ThrowIfNull(printer);
+        ArgumentNullException.ThrowIfNull(content);
+
+        var sb = new StringBuilder();
+        var left = MmToDots(printer.LeftMargin, printer.Dpi);
+
+        BeginLabel(sb, printer);
+
+        var y = MmToDots(printer.TopMargin, printer.Dpi);
+        if (ContainsField(template.FieldOrder, "barcode"))
+        {
+            y += WriteBarcode(sb, template, content.BarcodeValue, left, y);
+        }
+
+        WriteBitmap(sb, bitmap, printer, 0, y + BarcodeTextGapDots);
+
+        EndLabel(sb, copies);
+        return Encoding.ASCII.GetBytes(sb.ToString());
+    }
+
+    /// <summary>بداية المستند: أبعاد الملصق وفجوة المستشعر ومسح الذاكرة.</summary>
+    private static void BeginLabel(StringBuilder sb, PrinterConfigurationDto printer)
+    {
+        sb.Append("SIZE ").Append(Mm(printer.LabelWidth)).Append(" mm,").Append(Mm(printer.LabelHeight)).Append(" mm\r\n");
+        // فجوة 0 مم = ورق مستمر (نفس معنى ^MNN في مسار ZPL).
+        sb.Append("GAP ").Append(Mm(Math.Max(0, printer.GapSensor))).Append(" mm,0 mm\r\n");
+        sb.Append("CLS\r\n");
+    }
+
+    private static void EndLabel(StringBuilder sb, int copies) =>
+        sb.Append("PRINT 1,").Append(Math.Clamp(copies, 1, 999)).Append("\r\n");
+
+    private static int WriteBarcode(StringBuilder sb, LabelTemplateDto template, string barcodeValue, int left, int y)
+    {
+        var height = Math.Max(10, template.BarcodeHeight);
+        var value = Quote(barcodeValue);
+
+        switch (template.BarcodeType)
+        {
+            case BarcodeSymbology.QRCode:
+                // QR في TSPL أمر مستقل: ECC level, حجم الخلية, وضع الإدخال, الدوران.
+                sb.Append("QRCODE ").Append(left).Append(',').Append(y)
+                    .Append(",M,").Append(Math.Clamp(template.BarcodeWidth, 1, 10))
+                    .Append(",A,0,").Append(value).Append("\r\n");
+                break;
+
+            case BarcodeSymbology.DataMatrix:
+                sb.Append("BARCODE ").Append(left).Append(',').Append(y)
+                    .Append(",\"DATAMATRIX\",").Append(height).Append(",0,0,2,4,")
+                    .Append(value).Append("\r\n");
+                break;
+
+            case BarcodeSymbology.EAN13:
+                sb.Append("BARCODE ").Append(left).Append(',').Append(y)
+                    .Append(",\"EAN13\",").Append(height).Append(",0,0,2,4,")
+                    .Append(value).Append("\r\n");
+                break;
+
+            default:
+                sb.Append("BARCODE ").Append(left).Append(',').Append(y)
+                    .Append(",\"128\",").Append(height).Append(",0,0,2,4,")
+                    .Append(value).Append("\r\n");
+                break;
+        }
+
+        return height;
+    }
+
+    /// <summary>سطر نص بأمر TEXT — للحروف اللاتينية فقط؛ العربي بيتبعت صورة.</summary>
+    private static int WriteTextLine(StringBuilder sb, PrinterConfigurationDto printer, LabelTemplateDto template, string value, int left, int y)
+    {
+        var fontDots = Math.Max(15, template.TextFontSize * printer.Dpi / 72);
+        var multiplier = Math.Max(1, (int)Math.Round(fontDots / 24.0, MidpointRounding.AwayFromZero));
+
+        sb.Append("TEXT ").Append(left).Append(',').Append(y)
+            .Append(",\"").Append(DefaultFont).Append("\",0,")
+            .Append(multiplier).Append(',').Append(multiplier).Append(',')
+            .Append(Quote(value)).Append("\r\n");
+
+        return Math.Max(15, (int)Math.Round(fontDots * 1.5));
+    }
+
+    /// <summary>
+    /// صورة أحادية اللون: <c>BITMAP x,y,عرض بالبايت,ارتفاع بالنقاط,0,بيانات hex</c>.
+    /// عرض الصورة بيتمّد لعرض الملصق المعلن في <c>SIZE</c> (بصفوف فاضية) عشان العرضين يتطابقوا،
+    /// ولو الصورة أعرض من الملصق بنسيب العرض الحقيقي وما نقصّش بيانات.
+    /// </summary>
+    private static void WriteBitmap(StringBuilder sb, LabelBitmap bitmap, PrinterConfigurationDto printer, int x, int y)
+    {
+        var labelWidthDots = MmToDots(printer.LabelWidth, printer.Dpi);
+        var widthDots = Math.Max(labelWidthDots, bitmap.WidthDots);
+        var bytesPerRow = (widthDots + 7) / 8;
+        var sourceBytesPerRow = bitmap.BytesPerRow;
+
+        sb.Append("BITMAP ").Append(x).Append(',').Append(y).Append(',')
+            .Append(bytesPerRow).Append(',').Append(bitmap.HeightDots).Append(",0,");
+
+        for (var row = 0; row < bitmap.HeightDots; row++)
+        {
+            var sourceRow = row * sourceBytesPerRow;
+            for (var column = 0; column < bytesPerRow; column++)
+            {
+                var value = column < sourceBytesPerRow ? bitmap.Bits[sourceRow + column] : (byte)0;
+                sb.Append(Hex(value >> 4)).Append(Hex(value & 0x0F));
+            }
+        }
+
+        sb.Append("\r\n");
+    }
+
+    private static char Hex(int value) => value < 10 ? (char)('0' + value) : (char)('A' + value - 10);
+
+    /// <summary>
+    /// نص داخل أمر TSPL: بين علامتي تنصيص، والعلامة نفسها والشرطة المائلة العكسية بيتهرّبوا،
+    /// وأي سطر جديد بيتحوّل مسافة عشان ما يكسرش الأمر.
+    /// </summary>
+    private static string Quote(string? value)
+    {
+        var text = (value ?? string.Empty)
+            .Replace("\r", " ")
+            .Replace("\n", " ")
+            .Replace("\\", "\\\\")
+            .Replace("\"", "\\\"");
+
+        return "\"" + text + "\"";
+    }
+
+    /// <summary>عرض/ارتفاع بالمليمتر بأرقام إنجليزي وبلا كسور زايدة.</summary>
+    private static string Mm(int millimeters) =>
+        millimeters.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+
+    private static IEnumerable<string> ParseFieldOrder(string fieldOrder)
+    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var field in fieldOrder.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var key = field.ToLowerInvariant();
+            if (seen.Add(key))
+            {
+                yield return key;
+            }
+        }
+    }
+
+    private static bool ContainsField(string fieldOrder, string field) =>
+        ParseFieldOrder(fieldOrder).Contains(field, StringComparer.OrdinalIgnoreCase);
+
+    private static int MmToDots(int millimeters, int dpi) =>
+        (int)Math.Round(millimeters / MmPerInch * dpi, MidpointRounding.AwayFromZero);
+}
