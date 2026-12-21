@@ -1,3 +1,5 @@
+using CleverSys.Domain.Enums;
+
 namespace CleverSys.Api.Contracts;
 
 /// <summary>معلومات الإصدار — بتظهر في /api/health و /.</summary>
@@ -7,13 +9,81 @@ public static class ApiInfo
         typeof(ApiInfo).Assembly.GetName().Version?.ToString(3) ?? "1.0.0";
 }
 
+/// <summary>أسماء عربية للأدوار تظهر في شاشة دخول الموبايل.</summary>
+public static class ApiRoles
+{
+    public static string Label(UserRole role) => role switch
+    {
+        UserRole.Admin => "صاحب المحل",
+        UserRole.Manager => "مدير",
+        UserRole.Cashier => "كاشير",
+        UserRole.Viewer => "مشاهدة",
+        _ => role.ToString(),
+    };
+}
+
 /// <summary>شكل رسالة الخطأ الموحد لكل النقاط.</summary>
 public sealed record ApiError(string Error, string? Detail = null);
 
-public sealed record LoginRequest(string? Username, string? Password);
+/// <summary>
+/// طلب الدخول: يا إما اسم المستخدم وكلمة المرور (صاحب المحل والمدير)،
+/// يا إما الموظف المختار من القائمة ورقمه السري (الكاشير).
+/// </summary>
+public sealed record LoginRequest(string? Username, string? Password, Guid? UserId, string? Pin);
 
-public sealed record ApiUserDto(Guid Id, string Username, string DisplayName, string Role, long PermissionFlags);
+public sealed record ApiUserDto(
+    Guid Id,
+    string Username,
+    string DisplayName,
+    string Role,
+    long PermissionFlags,
+    long EffectivePermissions);
+
+/// <summary>موظف في شاشة الدخول — بدون أي بيانات حساسة، والاسم والدور بس.</summary>
+public sealed record ApiLoginUserDto(Guid Id, string DisplayName, string Role, string RoleLabel);
+
+public sealed record LoginUsersResponse(IReadOnlyList<ApiLoginUserDto> Users);
 
 public sealed record LoginResponse(string Token, DateTime ExpiresAtUtc, ApiUserDto User);
 
 public sealed record HealthResponse(string Status, string Database, DateTime ServerTimeUtc, string Version, string? Detail = null);
+
+/// <summary>فتح وردية من الموبايل برصيد البداية.</summary>
+public sealed record OpenShiftRequest(decimal OpeningBalance);
+
+/// <summary>إقفال الوردية بالنقدية المعدودة والملاحظات.</summary>
+public sealed record CloseShiftRequest(decimal CountedCash, string? Notes);
+
+/// <summary>شكل الوردية في ردود الخدمة — الحالة كنص عشان التطبيق يقراها من غير أرقام.</summary>
+public sealed record ApiShiftDto(
+    Guid Id,
+    Guid UserId,
+    string CashierName,
+    DateTime OpenedAt,
+    decimal OpeningBalance,
+    DateTime? ClosedAt,
+    decimal ExpectedCash,
+    decimal? CountedCash,
+    decimal? Difference,
+    string Status,
+    string StatusLabel,
+    string? Notes);
+
+/// <summary>ملخص الإقفال: المتوقع، الوارد، الصادر، وحركات الخزنة.</summary>
+public sealed record ApiShiftCloseSummary(
+    Guid ShiftId,
+    string CashierName,
+    DateTime OpenedAt,
+    decimal OpeningBalance,
+    decimal ExpectedCash,
+    decimal InTotal,
+    decimal OutTotal,
+    IReadOnlyList<ApiShiftMovement> Rows);
+
+public sealed record ApiShiftMovement(
+    DateTime PostingDate,
+    string Reference,
+    string? Description,
+    decimal InAmount,
+    decimal OutAmount,
+    decimal RunningBalance);

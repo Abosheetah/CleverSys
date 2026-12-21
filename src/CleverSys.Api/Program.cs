@@ -66,6 +66,7 @@ app.Use(async (context, next) =>
 app.MapHealthEndpoints();
 app.MapAuthEndpoints();
 app.MapDataEndpoints();
+app.MapShiftEndpoints();
 
 app.MapGet("/", () => Results.Ok(new { name = "CleverSys API", version = ApiInfo.Version }));
 

@@ -1,14 +1,14 @@
 using CleverSys.Api.Contracts;
 using CleverSys.Application.Abstractions;
-using CleverSys.Domain.Enums;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace CleverSys.Api.Security;
 
 /// <summary>
 /// بيتأكد من التوكن قبل كل نقطة بيانات، وبيحط جلسة المستخدم في ICurrentUser
-/// عشان استعلامات الطبقة اللي فوق تشتغل زي ما هي.
-/// التطبيق ده للأدمن والمدير بس — الكاشير والمندوب ليهم نسخة تانية بعدين.
+/// عشان الاستعلامات والأوامر تشتغل زي ما هي.
+/// الدور نفسه مش بيتحكم هنا: كل نقطة بتعلن الصلاحية اللي بتحتاجها
+/// (<see cref="RequirePermissionFilter"/>)، والكاشير بيدخل بصلاحياته هو.
 /// </summary>
 public sealed class ApiAuthFilter : IEndpointFilter
 {
@@ -28,13 +28,6 @@ public sealed class ApiAuthFilter : IEndpointFilter
             return Results.Json(
                 new ApiError("الجلسة انتهت أو غير صالحة — سجّل الدخول من جديد."),
                 statusCode: StatusCodes.Status401Unauthorized);
-        }
-
-        if (principal.Role is not (UserRole.Admin or UserRole.Manager))
-        {
-            return Results.Json(
-                new ApiError("التطبيق ده لصاحب المحل والمدير بس."),
-                statusCode: StatusCodes.Status403Forbidden);
         }
 
         var currentUser = services.GetRequiredService<ICurrentUser>();
