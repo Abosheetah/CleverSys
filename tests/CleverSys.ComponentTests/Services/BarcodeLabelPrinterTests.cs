@@ -3,6 +3,7 @@ using CleverSys.App.Services.Printing;
 using CleverSys.Application.Features.Printing;
 using CleverSys.Application.Features.Printing.Dtos;
 using CleverSys.ComponentTests.Support;
+using CleverSys.Domain.Entities;
 using CleverSys.Domain.Enums;
 using Xunit;
 
