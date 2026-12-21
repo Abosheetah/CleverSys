@@ -255,8 +255,8 @@ public sealed class BarcodeLabelPrinter(
                 EscPosRasterEncoder.EncodeRaster(image, maxWidthDots: composed.WidthDots),
                 feedLines: 6);
 
-            var sentTo = transport.Send(target, raster, $"CleverSys label {job.DocumentNumber}");
-            return new LabelPrintOutcome(sentTo, true, LabelPrinterLanguage.Name(language), raster);
+            var rasterTarget = transport.Send(target, raster, $"CleverSys label {job.DocumentNumber}");
+            return new LabelPrintOutcome(rasterTarget, true, LabelPrinterLanguage.Name(language), raster);
         }
 
         var usedGraphic = false;
