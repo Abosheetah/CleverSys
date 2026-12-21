@@ -19,6 +19,7 @@ public class BarcodeLabelPrinterTests
     private readonly FakePrinterProvider _printers = new();
     private readonly FakeImageRenderer _imageRenderer = new();
     private readonly LabelZplBuilder _zplBuilder = new();
+    private readonly LabelTsplBuilder _tsplBuilder = new();
 
     [Fact]
     public void Print_SendsPayloadOnce_ToTheInstalledQueue()
@@ -118,8 +119,61 @@ public class BarcodeLabelPrinterTests
         Assert.Contains("^FDQA,1001^FS", zpl);
     }
 
+    [Fact]
+    public void Print_TsplPrinter_SendsTsplCommandsInsteadOfZpl()
+    {
+        var printer = TestData.PrinterConfiguration(
+            name: "Xprinter XP-235B", connectionType: "TSPL", labelWidth: 56, labelHeight: 40);
+        var content = new LabelContent("629100000001", Name: "Milk 1L", Price: "12.50");
+
+        var outcome = Printer().Print(Job(), TestData.LabelTemplate(), printer, content);
+
+        Assert.Equal("TSPL", outcome.Language);
+        var tspl = Encoding.ASCII.GetString(Assert.Single(_transport.Sends).Payload);
+        Assert.StartsWith("SIZE 56 mm,40 mm", tspl);
+        Assert.Contains("CLS", tspl);
+        Assert.Contains("BARCODE", tspl);
+        // مفيش أي أمر ZPL في المسار الجديد
+        Assert.DoesNotContain("^XA", tspl);
+        Assert.DoesNotContain("^FD", tspl);
+    }
+
+    [Fact]
+    public void Print_TsplPrinter_WithArabic_SendsBitmapInsteadOfText()
+    {
+        _imageRenderer.Result = new LabelBitmap(8, 2, new byte[] { 0x80, 0x00 });
+
+        var printer = TestData.PrinterConfiguration(
+            name: "Xprinter XP-235B", connectionType: "TSPL", labelWidth: 56, labelHeight: 40);
+        var content = new LabelContent("629100000001", Name: "لبن جهينة ١ لتر", Price: "12.50");
+
+        var outcome = Printer().Print(Job(), TestData.LabelTemplate(), printer, content);
+
+        Assert.True(outcome.UsedGraphic);
+        var tspl = Encoding.ASCII.GetString(Assert.Single(_transport.Sends).Payload);
+        // عرض الصورة 56 بايت = عرض الملصق المعلن في SIZE (448 نقطة)
+        Assert.Contains("BITMAP 0,", tspl);
+        Assert.Contains(",56,2,0,", tspl);
+        Assert.Contains("BARCODE", tspl);
+        Assert.DoesNotContain("TEXT ", tspl);
+    }
+
+    [Fact]
+    public void Print_ZplPrinter_StillSendsZpl()
+    {
+        var printer = TestData.PrinterConfiguration(name: "Zebra ZD230", connectionType: "ZPL");
+        var content = new LabelContent("629100000001", Name: "Milk 1L");
+
+        var outcome = Printer().Print(Job(), TestData.LabelTemplate(), printer, content);
+
+        Assert.Equal("ZPL", outcome.Language);
+        var zpl = Encoding.UTF8.GetString(Assert.Single(_transport.Sends).Payload);
+        Assert.Contains("^XA", zpl);
+        Assert.DoesNotContain("SIZE ", zpl);
+    }
+
     private BarcodeLabelPrinter Printer() =>
-        new(_zplBuilder, _imageRenderer, _transport, _printers);
+        new(_zplBuilder, _tsplBuilder, _imageRenderer, _transport, _printers);
 
     private static PrintJobDto Job(int copies = 1) => new(
         Guid.NewGuid(),
