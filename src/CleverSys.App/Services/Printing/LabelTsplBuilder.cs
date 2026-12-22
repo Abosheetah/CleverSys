@@ -87,7 +87,11 @@ public sealed class LabelTsplBuilder : ILabelTsplBuilder
         var y = MmToDots(printer.TopMargin, printer.Dpi);
         if (ContainsField(template.FieldOrder, "barcode"))
         {
-            y += WriteBarcode(sb, template, content.BarcodeValue, left, y, printer);
+            // في الملصق اللي فيه صورة نص: الباركود ياخد ~60% من المساحة والباقي للنص.
+            var usable = MmToDots(printer.LabelHeight, printer.Dpi) - y;
+            var barcodeHeight = LabelLayoutPolicy.PlanGraphicBarcodeHeight(
+                usable, bitmap.HeightDots, BarcodeTextGapDots, template.BarcodeHeight);
+            y += WriteBarcode(sb, template, content.BarcodeValue, left, y, printer, barcodeHeight);
         }
 
         // TSPL بياخد بيانات الصورة بايتات خام (raw bytes) مش نص سداسي. إرسالها hex كان بيطبع
@@ -126,9 +130,9 @@ public sealed class LabelTsplBuilder : ILabelTsplBuilder
             y,
             template.BarcodeHeight);
 
-    private static int WriteBarcode(StringBuilder sb, LabelTemplateDto template, string barcodeValue, int left, int y, PrinterConfigurationDto printer)
+    private static int WriteBarcode(StringBuilder sb, LabelTemplateDto template, string barcodeValue, int left, int y, PrinterConfigurationDto printer, int? heightOverride = null)
     {
-        var height = FitBarcodeHeight(template, printer, y);
+        var height = heightOverride ?? FitBarcodeHeight(template, printer, y);
         var value = Quote(barcodeValue);
 
         switch (template.BarcodeType)
@@ -148,13 +152,13 @@ public sealed class LabelTsplBuilder : ILabelTsplBuilder
 
             case BarcodeSymbology.EAN13:
                 sb.Append("BARCODE ").Append(left).Append(',').Append(y)
-                    .Append(",\"EAN13\",").Append(height).Append(",0,0,2,4,")
+                    .Append(",\"EAN13\",").Append(height).Append(",1,0,2,4,")
                     .Append(value).Append("\r\n");
                 break;
 
             default:
                 sb.Append("BARCODE ").Append(left).Append(',').Append(y)
-                    .Append(",\"128\",").Append(height).Append(",0,0,2,4,")
+                    .Append(",\"128\",").Append(height).Append(",1,0,2,4,")
                     .Append(value).Append("\r\n");
                 break;
         }
