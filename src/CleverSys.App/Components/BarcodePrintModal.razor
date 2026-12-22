@@ -319,10 +319,19 @@
         message = null;
         try
         {
+            // ممنوع نبعت معرّف الكيان (GUID) كقيمة باركود — ده بيطبع باركود عريض بقيمة غلط.
+            var barcodeValue = string.IsNullOrWhiteSpace(BarcodeValue) ? preview?.BarcodeValue : BarcodeValue;
+            if (string.IsNullOrWhiteSpace(barcodeValue))
+            {
+                messageIsError = true;
+                message = "الصنف مش له باركود ولا كود، فمفيش قيمة تتطبع. راجع بيانات الصنف وأضف باركود أو كود الأول.";
+                return;
+            }
+
             var command = new EnqueueBarcodePrintCommand(
                 EntityId,
                 EntityType,
-                string.IsNullOrWhiteSpace(BarcodeValue) ? preview?.BarcodeValue ?? EntityId.ToString() : BarcodeValue,
+                barcodeValue,
                 selectedTemplateId.Value,
                 PrinterConfigurationId: null,
                 Copies: Math.Max(1, quantity));
