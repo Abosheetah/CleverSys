@@ -1,6 +1,7 @@
 @page "/items/{Id:guid}"
 @using MediatR
 @using CleverSys.Application.Features.Items
+@using CleverSys.Application.Features.Printing
 @using CleverSys.Application.Features.Lookups
 @using CleverSys.App.Services.BarcodeScanning
 @using Microsoft.AspNetCore.Components.Web
@@ -456,7 +457,10 @@
                 });
             }
 
-            _printBarcode = item.Barcodes.FirstOrDefault(b => b.IsPrimary)?.Barcode ?? item.Code;
+            _printBarcode = BarcodePrintValue.For(
+                item.Barcodes.FirstOrDefault(b => b.IsPrimary)?.Barcode,
+                item.Barcodes.FirstOrDefault()?.Barcode,
+                item.Code);
             _gateOk = true;
         }
         catch (Exception)
@@ -688,7 +692,10 @@
             if (result.IsSuccess && result.Value is { } savedItem)
             {
                 _success = "تم حفظ التعديلات بنجاح";
-                _printBarcode = savedItem.Barcodes.FirstOrDefault(b => b.IsPrimary)?.Barcode ?? _printBarcode;
+                _printBarcode = BarcodePrintValue.For(
+                    savedItem.Barcodes.FirstOrDefault(b => b.IsPrimary)?.Barcode,
+                    savedItem.Barcodes.FirstOrDefault()?.Barcode,
+                    string.IsNullOrWhiteSpace(savedItem.Code) ? _printBarcode : savedItem.Code);
             }
             else
             {
