@@ -142,6 +142,28 @@
             </div>
         </div>
 
+        <div class="form-section-title">طابعة الإيصالات</div>
+        <div class="form-row-card">
+            <label class="field">طابعة الريسيت
+                <select class="form-control" @bind="receiptPrinterName">
+                    <option value="">(الافتراضية في ويندوز)</option>
+                    @foreach (var name in installedPrinters)
+                    {
+                        <option value="@name">@name</option>
+                    }
+                </select>
+            </label>
+            <div class="form-actions">
+                <button class="btn btn-primary" disabled="@receiptPrinterBusy" @onclick="SaveReceiptPrinter">
+                    @(receiptPrinterBusy ? "جارٍ الحفظ…" : "حفظ طابعة الريسيت")
+                </button>
+                @if (receiptPrinterMsg != null)
+                {
+                    <span class="form-msg @(receiptPrinterMsgIsErr ? "text-danger" : "text-ok")">@receiptPrinterMsg</span>
+                }
+            </div>
+        </div>
+
         <div class="form-section-title">قوالب الملصقات</div>
         @foreach (var t in templates)
         {
@@ -286,9 +308,43 @@
         public bool MsgIsErr { get; set; }
     }
 
+    private readonly IReceiptPrinterSetting receiptPrinterSetting = new ReceiptPrinterSetting();
+    private string receiptPrinterName = string.Empty;
+    private bool receiptPrinterBusy;
+    private string? receiptPrinterMsg;
+    private bool receiptPrinterMsgIsErr;
+
+    /// <summary>
+    /// بيحفظ اسم طابعة الريسيت في ملف JSON محلي (مش في قاعدة البيانات).
+    /// القيمة الفاضية = الافتراضية في ويندوز.
+    /// </summary>
+    private async Task SaveReceiptPrinter()
+    {
+        receiptPrinterBusy = true;
+        receiptPrinterMsg = null;
+        try
+        {
+            await receiptPrinterSetting.SetPrinterNameAsync(receiptPrinterName);
+            receiptPrinterMsgIsErr = false;
+            receiptPrinterMsg = string.IsNullOrWhiteSpace(receiptPrinterName)
+                ? "تم الحفظ: الريسيت هيطبع على الافتراضية في ويندوز."
+                : $"تم الحفظ: الريسيت هيطبع على «{receiptPrinterName}».";
+        }
+        catch (Exception)
+        {
+            receiptPrinterMsgIsErr = true;
+            receiptPrinterMsg = "تعذّر حفظ إعداد طابعة الريسيت.";
+        }
+        finally
+        {
+            receiptPrinterBusy = false;
+        }
+    }
+
     protected override async Task OnInitializedAsync()
     {
         installedPrinters = LoadInstalledPrinters();
+        receiptPrinterName = receiptPrinterSetting.GetPrinterName() ?? string.Empty;
         var printersResult = await Sender.Send(new GetPrinterConfigurationsQuery(IncludeInactive: true));
         var templatesResult = await Sender.Send(new GetLabelTemplatesQuery(IncludeInactive: true));
         if (!printersResult.IsSuccess || !templatesResult.IsSuccess)
