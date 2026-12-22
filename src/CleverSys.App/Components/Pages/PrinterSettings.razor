@@ -1,0 +1,128 @@
+@page "/settings/printers"
+@using CleverSys.App.Services.Printing
+@using MediatR
+@inject IInstalledPrinterProvider InstalledPrinters
+
+<PageTitle>إعدادات الطابعة</PageTitle>
+
+<div class="content">
+    <div class="page-head">
+        <h1>إعدادات الطابعة</h1>
+        <p class="page-sub">كل نوع طباعة له طابعته — من غير ما تغيّر الطابعة الافتراضية في ويندوز.</p>
+    </div>
+
+    <div class="form-actions" style="margin-bottom:12px">
+        @foreach (var item in Tabs)
+        {
+            <button class="btn @(activeKind == item.Kind ? "btn-primary" : "btn-outline")"
+                    @onclick="() => SelectTab(item.Kind)">
+                @item.Title
+            </button>
+        }
+    </div>
+
+    <div class="form-row-card">
+        <label class="field">طابعة @ActiveTitle
+            <select class="form-control" @bind="selectedPrinter">
+                <option value="">(الافتراضية في ويندوز)</option>
+                @foreach (var name in installedPrinters)
+                {
+                    <option value="@name">@name</option>
+                }
+            </select>
+        </label>
+
+        @if (ActiveNote != null)
+        {
+            <p class="form-hint">@ActiveNote</p>
+        }
+
+        <div class="form-actions">
+            <button class="btn btn-primary" disabled="@saving" @onclick="SaveAsync">
+                @(saving ? "جارٍ الحفظ…" : "حفظ")
+            </button>
+            @if (activeKind == PrintKinds.Barcode)
+            {
+                <a class="btn btn-outline" href="settings/barcode-print">إعدادات الملصقات</a>
+            }
+            @if (message != null)
+            {
+                <span class="form-msg @(messageIsError ? "text-danger" : "text-ok")">@message</span>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    private sealed record TabItem(string Kind, string Title, string? Note);
+
+    private static readonly TabItem[] Tabs =
+    [
+        new(PrintKinds.Receipt, "الإيصالات", null),
+        new(PrintKinds.Barcode, "ملصقات الباركود",
+            "طابعة الملصقات بتتحدد في إعدادات القالب نفسه (مقاس ودقة وهامش)، والاختيار هنا بيتحفظ كمرجع."),
+        new(PrintKinds.A5, "A5", "طباعة A5 لسه بتتولّد PDF — الاختيار بيتحفظ لحد ما نوصّل الطباعة المباشرة."),
+        new(PrintKinds.A4, "A4", "طباعة A4 لسه بتتولّد PDF — الاختيار بيتحفظ لحد ما نوصّل الطباعة المباشرة."),
+    ];
+
+    private readonly IReceiptPrinterSetting printerSetting = new ReceiptPrinterSetting();
+
+    private string activeKind = PrintKinds.Receipt;
+    private IReadOnlyList<string> installedPrinters = Array.Empty<string>();
+    private string selectedPrinter = string.Empty;
+    private bool saving;
+    private string? message;
+    private bool messageIsError;
+
+    private string ActiveTitle => Tabs.FirstOrDefault(t => t.Kind == activeKind)?.Title ?? "الإيصالات";
+
+    private string? ActiveNote => Tabs.FirstOrDefault(t => t.Kind == activeKind)?.Note;
+
+    protected override void OnInitialized()
+    {
+        installedPrinters = LoadInstalledPrinters();
+        selectedPrinter = printerSetting.GetPrinterName(activeKind) ?? string.Empty;
+    }
+
+    private void SelectTab(string kind)
+    {
+        activeKind = kind;
+        selectedPrinter = printerSetting.GetPrinterName(kind) ?? string.Empty;
+        message = null;
+    }
+
+    private async Task SaveAsync()
+    {
+        saving = true;
+        message = null;
+        try
+        {
+            await printerSetting.SetPrinterNameAsync(activeKind, selectedPrinter);
+            messageIsError = false;
+            message = string.IsNullOrWhiteSpace(selectedPrinter)
+                ? $"تم الحفظ: {ActiveTitle} هتطبع على الافتراضية في ويندوز."
+                : $"تم الحفظ: {ActiveTitle} هتطبع على «{selectedPrinter}».";
+        }
+        catch (Exception)
+        {
+            messageIsError = true;
+            message = "تعذّر حفظ إعداد الطابعة.";
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
+    private IReadOnlyList<string> LoadInstalledPrinters()
+    {
+        try
+        {
+            return InstalledPrinters.GetInstalledPrinters();
+        }
+        catch (Exception)
+        {
+            return Array.Empty<string>();
+        }
+    }
+}
