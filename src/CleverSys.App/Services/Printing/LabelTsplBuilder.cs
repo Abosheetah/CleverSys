@@ -49,7 +49,7 @@ public sealed class LabelTsplBuilder : ILabelTsplBuilder
         BeginLabel(sb, printer);
 
         var y = MmToDots(printer.TopMargin, printer.Dpi);
-        foreach (var field in ParseFieldOrder(template.FieldOrder))
+        foreach (var field in ParseFieldOrder(template))
         {
             if (field == "barcode")
             {
@@ -85,7 +85,7 @@ public sealed class LabelTsplBuilder : ILabelTsplBuilder
         BeginLabel(sb, printer);
 
         var y = MmToDots(printer.TopMargin, printer.Dpi);
-        if (ContainsField(template.FieldOrder, "barcode"))
+        if (ContainsField(template, "barcode"))
         {
             // في الملصق اللي فيه صورة نص: الباركود ياخد ~60% من المساحة والباقي للنص.
             var usable = MmToDots(printer.LabelHeight, printer.Dpi) - y;
@@ -238,6 +238,18 @@ public sealed class LabelTsplBuilder : ILabelTsplBuilder
     /// <summary>عرض/ارتفاع بالمليمتر بأرقام إنجليزي وبلا كسور زايدة.</summary>
     private static string Mm(int millimeters) =>
         millimeters.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>ترتيب الحقول بعد ما نشيل اللي المستخدم شال علامته في شاشة القالب.</summary>
+    private static IEnumerable<string> ParseFieldOrder(LabelTemplateDto template) =>
+        LabelLayoutPolicy.VisibleFields(
+            template.FieldOrder,
+            template.IncludePrice,
+            template.IncludeExpiryDate,
+            template.IncludeWarehouse,
+            template.IncludeLocation);
+
+    private static bool ContainsField(LabelTemplateDto template, string field) =>
+        ParseFieldOrder(template).Contains(field, StringComparer.OrdinalIgnoreCase);
 
     private static IEnumerable<string> ParseFieldOrder(string fieldOrder)
     {
