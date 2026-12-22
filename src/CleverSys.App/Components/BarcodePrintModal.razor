@@ -200,9 +200,11 @@
                 error = result.Error;
             }
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            error = "تعذر إنشاء صورة الباركود للمعاينة.";
+            // الرسالة العامة لوحدها مش بتقول السبب، والاستثناء بيتبلع من غير تسجيل،
+            // فبنحط نص الاستثناء الحقيقي عشان المشكلة تبان على جهاز العميل من غير ديباجر.
+            error = "تعذر إنشاء صورة الباركود للمعاينة: " + ExceptionDetail(ex);
         }
         finally
         {
@@ -295,7 +297,9 @@
         }
 
         // الزر شغّال دايماً — لو فيه حاجة ناقصة بنقولها بالعربي بدل ما نسيبه ميّت.
-        if (selectedTemplateId is null || preview is null)
+        // المعاينة صورة للعرض بس، ومهمة الطباعة مش محتاجاها: لو المعاينة فشلت لأي سبب
+        // على جهاز العميل (مكتبة ناقصة مثلاً) لازم الطباعة تفضل شغالة بدل ما تتقفل خالص.
+        if (selectedTemplateId is null)
         {
             messageIsError = true;
             message = blocker
@@ -315,10 +319,19 @@
         message = null;
         try
         {
+            // ممنوع نبعت معرّف الكيان (GUID) كقيمة باركود — ده بيطبع باركود عريض بقيمة غلط.
+            var barcodeValue = string.IsNullOrWhiteSpace(BarcodeValue) ? preview?.BarcodeValue : BarcodeValue;
+            if (string.IsNullOrWhiteSpace(barcodeValue))
+            {
+                messageIsError = true;
+                message = "الصنف مش له باركود ولا كود، فمفيش قيمة تتطبع. راجع بيانات الصنف وأضف باركود أو كود الأول.";
+                return;
+            }
+
             var command = new EnqueueBarcodePrintCommand(
                 EntityId,
                 EntityType,
-                string.IsNullOrWhiteSpace(BarcodeValue) ? preview?.BarcodeValue ?? EntityId.ToString() : BarcodeValue,
+                barcodeValue,
                 selectedTemplateId.Value,
                 PrinterConfigurationId: null,
                 Copies: Math.Max(1, quantity));
@@ -345,15 +358,37 @@
             messageIsError = true;
             message = "الطلب اتأخر من غير رد — راجع قائمة الطباعة قبل ما تحاول تاني.";
         }
-        catch (Exception)
+        catch (Exception ex)
         {
             messageIsError = true;
-            message = "حصل خطأ وإحنا بنبعت مهمة الطباعة — جرّب تاني، ولو اتكرر راجع قائمة الطباعة.";
+            message = "حصل خطأ وإحنا بنبعت مهمة الطباعة: " + ExceptionDetail(ex)
+                + " — جرّب تاني، ولو اتكرر ابعتلنا النص ده وراجع قائمة الطباعة.";
         }
         finally
         {
             busy = false;
         }
+    }
+
+    /// <summary>
+    /// نص الاستثناء الحقيقي (الأعمق) — بيتحط في رسالة الخطأ عشان السبب يبان على جهاز
+    /// العميل من غير ما نحتاج ديباجر، بدل الرسالة العامة اللي مش بتقول حاجة.
+    /// </summary>
+    private static string ExceptionDetail(Exception ex)
+    {
+        var inner = ex;
+        while (inner.InnerException is not null)
+        {
+            inner = inner.InnerException;
+        }
+
+        var text = inner.Message?.Trim();
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return inner.GetType().Name;
+        }
+
+        return text.Length <= 300 ? text : text[..300] + "…";
     }
 
     private static readonly TimeSpan EnqueueTimeout = TimeSpan.FromSeconds(20);

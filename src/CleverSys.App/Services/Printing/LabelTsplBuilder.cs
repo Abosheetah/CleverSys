@@ -1,5 +1,6 @@
 using System.Text;
 using CleverSys.Domain.Entities;
+using CleverSys.Application.Features.Printing;
 using CleverSys.Application.Features.Printing.Dtos;
 
 namespace CleverSys.App.Services.Printing;
@@ -29,6 +30,7 @@ public sealed class LabelTsplBuilder : ILabelTsplBuilder
     /// <summary>المسافة بين آخر الباركود وأول صورة نص، بالنقاط.</summary>
     private const int BarcodeTextGapDots = 6;
 
+
     /// <summary>خط TSPL المدمج اللي بيطبع الحروف اللاتينية (24×24 نقطة).</summary>
     public const string DefaultFont = "TSS24.BF2";
 
@@ -51,7 +53,7 @@ public sealed class LabelTsplBuilder : ILabelTsplBuilder
         {
             if (field == "barcode")
             {
-                y += WriteBarcode(sb, template, content.BarcodeValue, left, y);
+                y += WriteBarcode(sb, template, content.BarcodeValue, left, y, printer);
                 continue;
             }
 
@@ -85,13 +87,18 @@ public sealed class LabelTsplBuilder : ILabelTsplBuilder
         var y = MmToDots(printer.TopMargin, printer.Dpi);
         if (ContainsField(template.FieldOrder, "barcode"))
         {
-            y += WriteBarcode(sb, template, content.BarcodeValue, left, y);
+            y += WriteBarcode(sb, template, content.BarcodeValue, left, y, printer);
         }
 
-        WriteBitmap(sb, bitmap, printer, 0, y + BarcodeTextGapDots);
-
-        EndLabel(sb, copies);
-        return Encoding.ASCII.GetBytes(sb.ToString());
+        // TSPL بياخد بيانات الصورة بايتات خام (raw bytes) مش نص سداسي. إرسالها hex كان بيطبع
+        // كل حرف كتمانية نقط (0x30 = أعمدة منتظمة) — اللي بيبان «باركود صغير» مكان النص.
+        using var stream = new MemoryStream();
+        var head = Encoding.ASCII.GetBytes(sb.ToString());
+        stream.Write(head, 0, head.Length);
+        WriteBitmap(stream, bitmap, printer, 0, y + BarcodeTextGapDots);
+        var tail = Encoding.ASCII.GetBytes(EndLabelText(copies));
+        stream.Write(tail, 0, tail.Length);
+        return stream.ToArray();
     }
 
     /// <summary>بداية المستند: أبعاد الملصق وفجوة المستشعر ومسح الذاكرة.</summary>
@@ -103,12 +110,25 @@ public sealed class LabelTsplBuilder : ILabelTsplBuilder
         sb.Append("CLS\r\n");
     }
 
-    private static void EndLabel(StringBuilder sb, int copies) =>
-        sb.Append("PRINT 1,").Append(Math.Clamp(copies, 1, 999)).Append("\r\n");
+    private static void EndLabel(StringBuilder sb, int copies) => sb.Append(EndLabelText(copies));
 
-    private static int WriteBarcode(StringBuilder sb, LabelTemplateDto template, string barcodeValue, int left, int y)
+    private static string EndLabelText(int copies) =>
+        "PRINT 1," + Math.Clamp(copies, 1, 999) + "\r\n";
+
+    /// <summary>
+    /// ارتفاع الباركود لازم يسيب مكان للنص جوه الملصق. القالب ممكن يطلب ارتفاع أكبر من الملصق نفسه
+    /// (300 نقطة على ملصق 40 مم)، وكان الباركود بياخد الملصق كله والنص بيتحسب بره الحدود —
+    /// يعني ملصق بباركود كبير من غير اسم ولا سعر، واللي تحته من الاستيكر اللي بعده.
+    /// </summary>
+    private static int FitBarcodeHeight(LabelTemplateDto template, PrinterConfigurationDto printer, int y) =>
+        LabelLayoutPolicy.FitBarcodeHeight(
+            MmToDots(printer.LabelHeight, printer.Dpi),
+            y,
+            template.BarcodeHeight);
+
+    private static int WriteBarcode(StringBuilder sb, LabelTemplateDto template, string barcodeValue, int left, int y, PrinterConfigurationDto printer)
     {
-        var height = Math.Max(10, template.BarcodeHeight);
+        var height = FitBarcodeHeight(template, printer, y);
         var value = Quote(barcodeValue);
 
         switch (template.BarcodeType)
@@ -161,30 +181,38 @@ public sealed class LabelTsplBuilder : ILabelTsplBuilder
     /// عرض الصورة بيتمّد لعرض الملصق المعلن في <c>SIZE</c> (بصفوف فاضية) عشان العرضين يتطابقوا،
     /// ولو الصورة أعرض من الملصق بنسيب العرض الحقيقي وما نقصّش بيانات.
     /// </summary>
-    private static void WriteBitmap(StringBuilder sb, LabelBitmap bitmap, PrinterConfigurationDto printer, int x, int y)
+    /// <summary>
+    /// BITMAP x,y,width_bytes,height,mode + بيانات خام (بايت لكل 8 نقط، الأكثر أهمية أولًا).
+    /// الأمر نفسه نص، لكن البيانات اللي بعده بايتات مش نص سداسي.
+    /// </summary>
+    private static void WriteBitmap(Stream stream, LabelBitmap bitmap, PrinterConfigurationDto printer, int x, int y)
     {
         var labelWidthDots = MmToDots(printer.LabelWidth, printer.Dpi);
         var widthDots = Math.Max(labelWidthDots, bitmap.WidthDots);
         var bytesPerRow = (widthDots + 7) / 8;
         var sourceBytesPerRow = bitmap.BytesPerRow;
 
-        sb.Append("BITMAP ").Append(x).Append(',').Append(y).Append(',')
-            .Append(bytesPerRow).Append(',').Append(bitmap.HeightDots).Append(",0,");
+        var header = Encoding.ASCII.GetBytes(
+            $"BITMAP {x},{y},{bytesPerRow},{bitmap.HeightDots},0,");
+        stream.Write(header, 0, header.Length);
 
-        for (var row = 0; row < bitmap.HeightDots; row++)
+        var row = new byte[bytesPerRow];
+        for (var index = 0; index < bitmap.HeightDots; index++)
         {
-            var sourceRow = row * sourceBytesPerRow;
+            Array.Clear(row, 0, row.Length);
+            var sourceRow = index * sourceBytesPerRow;
             for (var column = 0; column < bytesPerRow; column++)
             {
-                var value = column < sourceBytesPerRow ? bitmap.Bits[sourceRow + column] : (byte)0;
-                sb.Append(Hex(value >> 4)).Append(Hex(value & 0x0F));
+                row[column] = column < sourceBytesPerRow ? bitmap.Bits[sourceRow + column] : (byte)0;
             }
+
+            stream.Write(row, 0, row.Length);
         }
 
-        sb.Append("\r\n");
+        var ending = Encoding.ASCII.GetBytes("\r\n");
+        stream.Write(ending, 0, ending.Length);
     }
 
-    private static char Hex(int value) => value < 10 ? (char)('0' + value) : (char)('A' + value - 10);
 
     /// <summary>
     /// نص داخل أمر TSPL: بين علامتي تنصيص، والعلامة نفسها والشرطة المائلة العكسية بيتهرّبوا،

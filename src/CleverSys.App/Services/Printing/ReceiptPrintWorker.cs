@@ -229,7 +229,7 @@ public sealed class ReceiptPrintWorker : IReceiptPrintWorker
             throw new InvalidOperationException("لا يمكن استكمال إعدادات الطابعة للملصقات.");
         }
 
-        var content = await BuildLabelContentAsync(sender, job, ct);
+        var content = await BuildLabelContentAsync(sender, job, template, ct);
 
         // الإرسال الفعلي للطابعة المثبتة — أي استثناء بيطلع للـcatch اللي تحت
         // فيتسجّل LastError وتفضل المهمة قابلة لإعادة المحاولة من قائمة الطباعة.
@@ -260,14 +260,28 @@ public sealed class ReceiptPrintWorker : IReceiptPrintWorker
     /// حقول الملصق من الصنف المرتبط بالمهمة: الاسم والسعر وتاريخ الانتهاء والمخزن.
     /// لو المهمة مش لصنف (كيان تاني) بنطبع الباركود لوحده بدل ما نفشل المهمة.
     /// </summary>
-    private static async Task<LabelContent> BuildLabelContentAsync(ISender sender, PrintJobDto job, CancellationToken ct)
+    private static async Task<LabelContent> BuildLabelContentAsync(
+        ISender sender,
+        PrintJobDto job,
+        LabelTemplateDto template,
+        CancellationToken ct)
     {
         var barcode = string.IsNullOrWhiteSpace(job.BarcodeValue) ? job.DocumentNumber : job.BarcodeValue!;
 
         var itemResult = await sender.Send(new GetItemQuery(job.DocumentId), ct);
         if (!itemResult.IsSuccess || itemResult.Value is null)
         {
-            return new LabelContent(barcode);
+            // قالب مفيهوش أي حقل نصي = ملصق باركود بس، وده اختيار المستخدم في القالب.
+            if (!HasTextFields(template.FieldOrder))
+            {
+                return new LabelContent(barcode);
+            }
+
+            // القالب فيه حقول نصية وبيانات الصنف مجتش: ملصق بباركود بس ومن غير اسم وسعر
+            // أسوأ من مهمة فاشلة برسالة واضحة، فبنفشل ونقول السبب بدل ما نطبع ناقص بسكوت.
+            throw new InvalidOperationException(
+                "تعذّر تجهيز بيانات الصنف للملصق: بيانات الصنف مجتش (الصنف مش موجود أو مش مقروء). "
+                + "المهمة اتلغت بدل ما تتطبع من غير اسم وسعر — راجع الصنف في شاشة الأصناف وحاول تاني.");
         }
 
         var item = itemResult.Value;
@@ -283,6 +297,12 @@ public sealed class ReceiptPrintWorker : IReceiptPrintWorker
             // مفيش حقل «موقع» في بيانات الصنف أو المخزن لحد دلوقتي — بنسيبه فاضي بدل ما نطبع قيمة غلط.
             Location: null);
     }
+
+    /// <summary>هل القالب فيه أي حقل نصي (غير الباركود) في ترتيب حقوله؟</summary>
+    private static bool HasTextFields(string fieldOrder) =>
+        fieldOrder
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Any(field => !string.Equals(field, "barcode", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// اسم الطابعة: المثبت على المهمة، وإلا أول طابعة مفعّلة في إعدادات الطباعة، وإلا null (الافتراضية في ويندوز).
@@ -306,3 +326,4 @@ public sealed class ReceiptPrintWorker : IReceiptPrintWorker
     private static string Sanitize(string value) =>
         value.Length == 0 ? "receipt" : new string(value.Select(c => char.IsLetterOrDigit(c) ? c : '-').ToArray());
 }
+

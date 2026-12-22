@@ -28,6 +28,10 @@ public sealed class BarcodeImageService : IBarcodeImageService
 
     private static BitMatrix Encode(string value, BarcodeSymbology symbology, int height, int moduleWidth)
     {
+        // EAN13 بياخد 12 أو 13 رقم بصيغة صحيحة بس؛ أي قيمة تانية بترمّز Code128
+        // بدل ما ZXing يرمي ArgumentException بالإنجليزي وتفشل المعاينة/الطباعة.
+        symbology = BarcodeValuePolicy.Resolve(symbology, value);
+
         var format = symbology switch
         {
             BarcodeSymbology.EAN13 => BarcodeFormat.EAN_13,
@@ -55,10 +59,11 @@ public sealed class BarcodeImageService : IBarcodeImageService
             var linear = writer.encode(value, format, width, Math.Max(height, 56));
             return linear;
         }
-        catch (WriterException ex)
+        catch (Exception ex) when (ex is WriterException or ArgumentException)
         {
+            // رسالة عربية مفهومة بدل نص ZXing الإنجليزي اللي مش بيقول للمستخدم يعمل إيه.
             throw new InvalidOperationException(
-                $"تعذر توليد الباركود للقيمة \"{value}\" بنوع الترميز المحدد. {ex.Message}", ex);
+                $"القيمة \"{value}\" مش مناسبة لنوع الترميز المختار — استخدم Code128 أو قيمة صحيحة للترميز. ({ex.Message})", ex);
         }
     }
 

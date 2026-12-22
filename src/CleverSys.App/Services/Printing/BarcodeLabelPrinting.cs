@@ -274,6 +274,15 @@ public sealed class BarcodeLabelPrinter(
                 throw new InvalidOperationException($"تعذّر تجهيز الملصق كصورة: {ex.Message}", ex);
             }
 
+            if (bitmap is not null && bitmap.WidthDots <= 1 && bitmap.HeightDots <= 1)
+            {
+                // الصورة رجعت بكسل واحد فاضي: الرسم اتم من غير أي محتوى (خط عربي مش متاح على الجهاز
+                // مثلًا)، والنتيجة ملصق بباركود بس من غير اسم ولا سعر. بنوقف برسالة واضحة بدل ملصق ناقص.
+                throw new InvalidOperationException(
+                    "الملصق هيطلع من غير نص: تعذّر رسم اسم الصنف أو السعر على الجهاز. "
+                    + "تأكد من وجود خط Tahoma ومن إن الصنف له اسم، أو راجع ترتيب الحقول في قالب الملصق.");
+            }
+
             if (bitmap is null)
             {
                 // مفيش حقل نصي فيه بيانات — الباركود لوحده.

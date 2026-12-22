@@ -1,5 +1,6 @@
 using System.Text;
 using CleverSys.Domain.Entities;
+using CleverSys.Application.Features.Printing;
 using CleverSys.Application.Features.Printing.Dtos;
 
 namespace CleverSys.App.Services.Printing;
@@ -28,6 +29,7 @@ public sealed class LabelZplBuilder : ILabelZplBuilder
     /// <summary>المسافة بين آخر الباركود وأول سطر نص، بالنقاط.</summary>
     private const int BarcodeTextGapDots = 6;
 
+
     public byte[] BuildZpl(LabelTemplateDto template, PrinterConfigurationDto printer, string barcodeValue, int copies = 1) =>
         BuildZpl(template, printer, new LabelContent(barcodeValue ?? string.Empty), copies);
 
@@ -47,7 +49,7 @@ public sealed class LabelZplBuilder : ILabelZplBuilder
         {
             if (field == "barcode")
             {
-                y += WriteBarcode(sb, template, content.BarcodeValue, left, y);
+                y += WriteBarcode(sb, template, content.BarcodeValue, left, y, printer);
                 continue;
             }
 
@@ -81,7 +83,7 @@ public sealed class LabelZplBuilder : ILabelZplBuilder
         var y = 0;
         if (ContainsField(template.FieldOrder, "barcode"))
         {
-            y += WriteBarcode(sb, template, content.BarcodeValue, left, y);
+            y += WriteBarcode(sb, template, content.BarcodeValue, left, y, printer);
         }
 
         sb.Append($"^FO{left},{y + BarcodeTextGapDots}^GFA,")
@@ -149,9 +151,20 @@ public sealed class LabelZplBuilder : ILabelZplBuilder
     private static bool ContainsField(string fieldOrder, string field) =>
         ParseFieldOrder(fieldOrder).Contains(field, StringComparer.OrdinalIgnoreCase);
 
-    private static int WriteBarcode(StringBuilder sb, LabelTemplateDto template, string barcodeValue, int left, int y)
+    /// <summary>
+    /// ارتفاع الباركود لازم يسيب مكان للنص جوه الملصق. القالب ممكن يطلب ارتفاع أكبر من الملصق نفسه
+    /// (300 نقطة على ملصق 40 مم)، وكان الباركود بياخد الملصق كله والنص بيتحسب بره الحدود —
+    /// يعني ملصق بباركود كبير من غير اسم ولا سعر، واللي تحته من الاستيكر اللي بعده.
+    /// </summary>
+    private static int FitBarcodeHeight(LabelTemplateDto template, PrinterConfigurationDto printer, int y) =>
+        LabelLayoutPolicy.FitBarcodeHeight(
+            MmToDots(printer.LabelHeight, printer.Dpi),
+            y,
+            template.BarcodeHeight);
+
+    private static int WriteBarcode(StringBuilder sb, LabelTemplateDto template, string barcodeValue, int left, int y, PrinterConfigurationDto printer)
     {
-        var height = Math.Max(10, template.BarcodeHeight);
+        var height = FitBarcodeHeight(template, printer, y);
         sb.Append($"^FO{left},{y}");
         sb.Append(template.BarcodeType switch
         {
