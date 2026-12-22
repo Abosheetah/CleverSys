@@ -38,4 +38,43 @@ public sealed class LabelLayoutPolicyTests
     {
         Assert.Equal(LabelLayoutPolicy.MinBarcodeHeightDots, LabelLayoutPolicy.FitBarcodeHeight(100, y: 90, requestedHeight: 300));
     }
+
+    [Fact]
+    public void VisibleFields_OnlyPriceSelected_PrintsBarcodeNameAndPrice()
+    {
+        var fields = LabelLayoutPolicy.VisibleFields(
+            "barcode,name,price,expiry,warehouse,location",
+            includePrice: true,
+            includeExpiryDate: false,
+            includeWarehouse: false,
+            includeLocation: false);
+
+        Assert.Equal(new[] { "barcode", "name", "price" }, fields);
+    }
+
+    [Fact]
+    public void VisibleFields_NothingSelected_KeepsBarcodeAndName()
+    {
+        var fields = LabelLayoutPolicy.VisibleFields(
+            "barcode,name,price,expiry,warehouse,location",
+            includePrice: false,
+            includeExpiryDate: false,
+            includeWarehouse: false,
+            includeLocation: false);
+
+        Assert.Equal(new[] { "barcode", "name" }, fields);
+    }
+
+    [Fact]
+    public void VisibleFields_KeepsTemplateOrder()
+    {
+        var fields = LabelLayoutPolicy.VisibleFields(
+            "name,price,barcode",
+            includePrice: true,
+            includeExpiryDate: true,
+            includeWarehouse: true,
+            includeLocation: true);
+
+        Assert.Equal(new[] { "name", "price", "barcode" }, fields);
+    }
 }
