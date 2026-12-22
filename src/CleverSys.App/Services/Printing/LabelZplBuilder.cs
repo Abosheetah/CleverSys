@@ -83,7 +83,11 @@ public sealed class LabelZplBuilder : ILabelZplBuilder
         var y = 0;
         if (ContainsField(template.FieldOrder, "barcode"))
         {
-            y += WriteBarcode(sb, template, content.BarcodeValue, left, y, printer);
+            // في الملصق اللي فيه صورة نص: الباركود ياخد ~60% من المساحة والباقي للنص.
+            var usable = MmToDots(printer.LabelHeight, printer.Dpi) - y;
+            var barcodeHeight = LabelLayoutPolicy.PlanGraphicBarcodeHeight(
+                usable, bitmap.HeightDots, BarcodeTextGapDots, template.BarcodeHeight);
+            y += WriteBarcode(sb, template, content.BarcodeValue, left, y, printer, barcodeHeight);
         }
 
         sb.Append($"^FO{left},{y + BarcodeTextGapDots}^GFA,")
@@ -162,9 +166,9 @@ public sealed class LabelZplBuilder : ILabelZplBuilder
             y,
             template.BarcodeHeight);
 
-    private static int WriteBarcode(StringBuilder sb, LabelTemplateDto template, string barcodeValue, int left, int y, PrinterConfigurationDto printer)
+    private static int WriteBarcode(StringBuilder sb, LabelTemplateDto template, string barcodeValue, int left, int y, PrinterConfigurationDto printer, int? heightOverride = null)
     {
-        var height = FitBarcodeHeight(template, printer, y);
+        var height = heightOverride ?? FitBarcodeHeight(template, printer, y);
         sb.Append($"^FO{left},{y}");
         sb.Append(template.BarcodeType switch
         {
