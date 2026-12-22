@@ -297,7 +297,9 @@
         }
 
         // الزر شغّال دايماً — لو فيه حاجة ناقصة بنقولها بالعربي بدل ما نسيبه ميّت.
-        if (selectedTemplateId is null || preview is null)
+        // المعاينة صورة للعرض بس، ومهمة الطباعة مش محتاجاها: لو المعاينة فشلت لأي سبب
+        // على جهاز العميل (مكتبة ناقصة مثلاً) لازم الطباعة تفضل شغالة بدل ما تتقفل خالص.
+        if (selectedTemplateId is null)
         {
             messageIsError = true;
             message = blocker
