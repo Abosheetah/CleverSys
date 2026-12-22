@@ -236,7 +236,13 @@ public sealed class ReceiptPrintWorker : IReceiptPrintWorker
         }
 
         var template = templateResult.Value!;
-        var printerId = job.PrinterConfigurationId ?? template.PrinterConfigurationId;
+
+        // اختيار المستخدم من شاشة «إعدادات الطابعة» (تاب الملصقات) بيسجل معرّف PrinterConfiguration
+        // مش اسم طابعة، عشان المقاس والدقة والهوامش تفضل مع الطابعة.
+        var localSelection = ReceiptPrinterSetting.GetPrinterName(PrintKinds.Barcode);
+        Guid? localPrinterId = Guid.TryParse(localSelection, out var parsedPrinterId) ? parsedPrinterId : null;
+
+        var printerId = job.PrinterConfigurationId ?? localPrinterId ?? template.PrinterConfigurationId;
         if (printerId is null)
         {
             throw new InvalidOperationException("لا توجد طابعة مربوطة بقالب الملصق.");
