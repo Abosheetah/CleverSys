@@ -424,6 +424,21 @@
         }
     }
 
+    /// <summary>
+    /// ترتيب الحقول اللي بيتطبع: الباركود والاسم دايماً، والباقي حسب اختيارات الشاشة.
+    /// قبل كده الشاشة كانت بتحفظ الأعلام بس، وFieldOrder يفضل على قيمته الافتراضية (كل الحقول)
+    /// فالمخزن والسعر يظهروا حتى لو مش مختارين.
+    /// </summary>
+    private static string BuildFieldOrder(bool includePrice, bool includeExpiryDate, bool includeWarehouse, bool includeLocation)
+    {
+        var fields = new List<string> { "barcode", "name" };
+        if (includePrice) fields.Add("price");
+        if (includeExpiryDate) fields.Add("expiry");
+        if (includeWarehouse) fields.Add("warehouse");
+        if (includeLocation) fields.Add("location");
+        return string.Join(',', fields);
+    }
+
     private async Task SaveTemplate(TemplateEdit t)
     {
         t.Busy = true;
@@ -440,6 +455,7 @@
                 IncludeExpiryDate: t.IncludeExpiryDate,
                 IncludeWarehouse: t.IncludeWarehouse,
                 IncludeLocation: t.IncludeLocation,
+                FieldOrder: BuildFieldOrder(t.IncludePrice, t.IncludeExpiryDate, t.IncludeWarehouse, t.IncludeLocation),
                 TextFont: t.TextFont,
                 TextFontSize: t.TextFontSize,
                 TextBold: t.TextBold,
