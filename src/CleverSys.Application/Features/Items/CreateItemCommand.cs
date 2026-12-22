@@ -279,9 +279,17 @@ public sealed class CreateItemCommandHandler(
             return $"تعذّر الحفظ: كود الوزن{quotedValue} مستخدم لصنف آخر.";
         }
 
+        if (index.Contains("Code", StringComparison.OrdinalIgnoreCase))
+        {
+            return $"تعذّر الحفظ: كود الصنف{quotedValue} مسجّل مسبقاً لصنف آخر.";
+        }
+
+        // أي قيد تاني: بنذكر اسمه في آخر الرسالة عشان يبان على طول أنهي فهرس بيرفض.
+        var suffix = indexMatch.Success ? $" (القيد: {index})" : string.Empty;
+
         return string.IsNullOrWhiteSpace(value)
-            ? "تعذّر الحفظ: سجل مكرر — القيمة مسجّلة مسبقاً في حقل فريد."
-            : $"تعذّر الحفظ: القيمة{quotedValue} مسجّلة مسبقاً في حقل فريد.";
+            ? $"تعذّر الحفظ: سجل مكرر — القيمة مسجّلة مسبقاً في حقل فريد{suffix}."
+            : $"تعذّر الحفظ: القيمة{quotedValue} مسجّلة مسبقاً في حقل فريد{suffix}.";
     }
 
     /// <summary>
