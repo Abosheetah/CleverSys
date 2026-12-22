@@ -140,11 +140,13 @@ public class WindowsRawPrinterTransportTests
     }
 
     [Fact]
-    public void ResolveTarget_FallsBackToDefaultWhenPreferredIsNotInstalled()
+    public void ResolveTarget_ThrowsWhenPreferredIsNotInstalled()
     {
-        var target = WindowsRawPrinterTransport.ResolveTarget("مش موجودة", _ => false, () => "Default");
+        // السقوط الصامت على الافتراضية اتشال: المهمة تفشل باسم الطابعة المطلوبة بدل ما تتطبع في مكان تاني.
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            WindowsRawPrinterTransport.ResolveTarget("مش موجودة", _ => false, () => "Default"));
 
-        Assert.Equal("Default", target);
+        Assert.Contains("مش موجودة", error.Message);
     }
 
     [Fact]
