@@ -3,14 +3,28 @@ using System.Text.Json;
 namespace CleverSys.App.Services.Printing;
 
 /// <summary>
-/// إعداد طابعة الريسيت — محلي على الجهاز في ملف JSON، مش في قاعدة البيانات.
+/// إعدادات الطابعات — محلية على الجهاز في ملف JSON، مش في قاعدة البيانات.
 /// </summary>
 public interface IReceiptPrinterSetting
 {
-    /// <summary>اسم الطابعة المختار، أو null لو المستخدم سايبها على الافتراضية.</summary>
+    /// <summary>اسم طابعة الإيصالات، أو null لو المستخدم سايبها على الافتراضية.</summary>
     string? GetPrinterName();
 
     Task SetPrinterNameAsync(string? printerName, CancellationToken ct = default);
+
+    /// <summary>اسم طابعة لنوع طباعة معيّن (receipt / barcode / a5 / a4).</summary>
+    string? GetPrinterName(string printKind);
+
+    Task SetPrinterNameAsync(string printKind, string? printerName, CancellationToken ct = default);
+}
+
+/// <summary>أنواع الطباعة اللي ليها طابعة خاصة — زوّد هنا لما نضيف نوع جديد.</summary>
+public static class PrintKinds
+{
+    public const string Receipt = "receipt";
+    public const string Barcode = "barcode";
+    public const string A5 = "a5";
+    public const string A4 = "a4";
 }
 
 /// <summary>ترتيب اختيار طابعة الريسيت — دالة نقية عشان تتختبر من غير ملفات.</summary>
@@ -34,11 +48,15 @@ public static class ReceiptPrinterResolver
 /// <summary>شكل ملف الإعدادات على القرص. أي حقول تانية بتتحفظ زي ما هي.</summary>
 public sealed class PrintSettingsFile
 {
+    /// <summary>الطابعة لكل نوع طباعة. المفتاح من <see cref="PrintKinds"/>.</summary>
+    public Dictionary<string, string?> Printers { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>الشكل القديم (طابعة الإيصالات لوحدها) — بيتقرا للتوافق.</summary>
     public string? ReceiptPrinterName { get; set; }
 }
 
 /// <summary>
-/// بيقرا ويكتب اسم طابعة الريسيت في <c>print-settings.json</c> جوه مجلد بيانات التطبيق.
+/// بيقرا ويكتب أسماء الطابعات في print-settings.json جوه مجلد بيانات التطبيق.
 /// أي خطأ في القراءة (ملف تالف/مش موجود) بيرجع null — يعني الافتراضية، من غير ما نكسر الطباعة.
 /// </summary>
 public sealed class ReceiptPrinterSetting : IReceiptPrinterSetting
@@ -62,17 +80,42 @@ public sealed class ReceiptPrinterSetting : IReceiptPrinterSetting
         _path = path;
     }
 
-    public string? GetPrinterName()
+    public string? GetPrinterName() => GetPrinterName(PrintKinds.Receipt);
+
+    public Task SetPrinterNameAsync(string? printerName, CancellationToken ct = default) =>
+        SetPrinterNameAsync(PrintKinds.Receipt, printerName, ct);
+
+    public string? GetPrinterName(string printKind)
     {
         var settings = ReadFile();
-        var name = settings?.ReceiptPrinterName?.Trim();
-        return string.IsNullOrEmpty(name) ? null : name;
+        if (settings is null)
+        {
+            return null;
+        }
+
+        if (settings.Printers.TryGetValue(printKind, out var name) && !string.IsNullOrWhiteSpace(name))
+        {
+            return name.Trim();
+        }
+
+        if (string.Equals(printKind, PrintKinds.Receipt, StringComparison.OrdinalIgnoreCase)
+            && !string.IsNullOrWhiteSpace(settings.ReceiptPrinterName))
+        {
+            return settings.ReceiptPrinterName.Trim();
+        }
+
+        return null;
     }
 
-    public async Task SetPrinterNameAsync(string? printerName, CancellationToken ct = default)
+    public async Task SetPrinterNameAsync(string printKind, string? printerName, CancellationToken ct = default)
     {
         var settings = ReadFile() ?? new PrintSettingsFile();
-        settings.ReceiptPrinterName = string.IsNullOrWhiteSpace(printerName) ? null : printerName.Trim();
+        settings.Printers[printKind] = string.IsNullOrWhiteSpace(printerName) ? null : printerName.Trim();
+
+        if (string.Equals(printKind, PrintKinds.Receipt, StringComparison.OrdinalIgnoreCase))
+        {
+            settings.ReceiptPrinterName = settings.Printers[printKind];
+        }
 
         var directory = Path.GetDirectoryName(_path);
         if (!string.IsNullOrEmpty(directory))
@@ -96,7 +139,6 @@ public sealed class ReceiptPrinterSetting : IReceiptPrinterSetting
         }
         catch (Exception)
         {
-            // ملف تالف أو مقفول — نكمل بالافتراضية بدل ما نرمي.
             return null;
         }
     }
