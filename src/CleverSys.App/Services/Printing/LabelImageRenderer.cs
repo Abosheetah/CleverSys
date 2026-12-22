@@ -1,3 +1,4 @@
+using CleverSys.Application.Features.Printing;
 using CleverSys.Application.Features.Printing.Dtos;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
@@ -33,7 +34,12 @@ public sealed class LabelImageRenderer : ILabelImageRenderer
         ArgumentNullException.ThrowIfNull(printer);
 
         var lines = new List<string>();
-        foreach (var field in FieldOrder(template.FieldOrder))
+        foreach (var field in LabelLayoutPolicy.VisibleFields(
+                     template.FieldOrder,
+                     template.IncludePrice,
+                     template.IncludeExpiryDate,
+                     template.IncludeWarehouse,
+                     template.IncludeLocation))
         {
             if (field == "barcode")
             {
