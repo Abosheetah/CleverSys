@@ -1,6 +1,7 @@
 @using MediatR
 @using CleverSys.Application.Abstractions
 @using CleverSys.Application.Features.Printing
+@using CleverSys.Application.Features.Items
 @using CleverSys.Application.Features.Printing.Dtos
 @using CleverSys.App.Services.Printing
 @using CleverSys.Domain.Entities
@@ -45,6 +46,17 @@
                     <label class="field">عدد النسخ
                         <input class="form-control" type="number" min="1" max="5" @bind="quantity" />
                     </label>
+                    @if (barcodeOptions.Count > 1)
+                    {
+                        <label class="field">الباركود
+                            <select class="form-control" value="@selectedBarcode" @onchange="OnBarcodeChanged">
+                                @foreach (var b in barcodeOptions)
+                                {
+                                    <option value="@b">@b</option>
+                                }
+                            </select>
+                        </label>
+                    }
                 </div>
             }
         </div>
@@ -102,6 +114,8 @@
     private bool lastVisible;
     private Guid lastEntityId;
     private string lastBarcodeValue = string.Empty;
+    private List<string> barcodeOptions = new();
+    private string? selectedBarcode;
 
     protected override async Task OnParametersSetAsync()
     {
@@ -131,6 +145,8 @@
         fixText = null;
         quantity = 1;
         preview = null;
+        barcodeOptions = new List<string>();
+        selectedBarcode = null;
         templates = new List<LabelTemplateDto>();
         selectedTemplateId = null;
         try
@@ -156,6 +172,7 @@
             if (templates.Count > 0)
             {
                 selectedTemplateId = templates[0].Id;
+                await LoadBarcodeOptionsAsync();
                 await LoadPreviewAsync(selectedTemplateId.Value);
                 await CheckPrinterAsync(selectedTemplateId.Value);
             }
@@ -179,6 +196,51 @@
         }
     }
 
+    /// <summary>
+    /// باركودات الصنف للاختيار. القيمة الافتراضية بنفس قاعدة القائمة والكارت (الأساسي ← أول باركود ← الكود)،
+    /// ولو الصنف له أكتر من باركود بيظهر اختيار صغير فوق.
+    /// </summary>
+    private async Task LoadBarcodeOptionsAsync()
+    {
+        var current = BarcodeValue?.Trim();
+
+        if (!string.Equals(EntityType, "Item", StringComparison.OrdinalIgnoreCase) || EntityId == Guid.Empty)
+        {
+            selectedBarcode = string.IsNullOrWhiteSpace(current) ? null : current;
+            return;
+        }
+
+        var itemResult = await Sender.Send(new GetItemQuery(EntityId));
+        var item = itemResult.IsSuccess ? itemResult.Value : null;
+        if (item?.Barcodes is null)
+        {
+            selectedBarcode = string.IsNullOrWhiteSpace(current) ? null : current;
+            return;
+        }
+
+        barcodeOptions = item.Barcodes
+            .Select(b => b.Barcode)
+            .Where(b => !string.IsNullOrWhiteSpace(b))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        var fallback = BarcodePrintValue.For(
+            item.Barcodes.FirstOrDefault(b => b.IsPrimary)?.Barcode,
+            item.Barcodes.FirstOrDefault()?.Barcode,
+            item.Code);
+
+        selectedBarcode = string.IsNullOrWhiteSpace(current) ? fallback : current;
+    }
+
+    private async Task OnBarcodeChanged(ChangeEventArgs e)
+    {
+        selectedBarcode = e.Value?.ToString();
+        if (selectedTemplateId is Guid templateId)
+        {
+            await LoadPreviewAsync(templateId);
+        }
+    }
+
     private async Task LoadPreviewAsync(Guid templateId)
     {
         loading = true;
@@ -190,7 +252,7 @@
                 EntityType,
                 templateId,
                 Math.Max(1, quantity),
-                BarcodeValue));
+                selectedBarcode ?? BarcodeValue));
             if (result.IsSuccess)
             {
                 preview = result.Value;
