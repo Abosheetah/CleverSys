@@ -1,6 +1,7 @@
 @page "/settings/printers"
 @using CleverSys.App.Services.Printing
 @using MediatR
+@inject ISender Sender
 @inject IInstalledPrinterProvider InstalledPrinters
 
 <PageTitle>إعدادات الطابعة</PageTitle>
@@ -22,15 +23,30 @@
     </div>
 
     <div class="form-row-card">
-        <label class="field">طابعة @ActiveTitle
-            <select class="form-control" @bind="selectedPrinter">
-                <option value="">(الافتراضية في ويندوز)</option>
-                @foreach (var name in installedPrinters)
-                {
-                    <option value="@name">@name</option>
-                }
-            </select>
-        </label>
+        @if (activeKind == PrintKinds.Barcode)
+        {
+            <label class="field">طابعة الملصقات
+                <select class="form-control" @bind="selectedBarcodeConfigId">
+                    <option value="">(حسب القالب)</option>
+                    @foreach (var printer in barcodeConfigs)
+                    {
+                        <option value="@printer.Id">@printer.Label</option>
+                    }
+                </select>
+            </label>
+        }
+        else
+        {
+            <label class="field">طابعة @ActiveTitle
+                <select class="form-control" @bind="selectedPrinter">
+                    <option value="">(الافتراضية في ويندوز)</option>
+                    @foreach (var name in installedPrinters)
+                    {
+                        <option value="@name">@name</option>
+                    }
+                </select>
+            </label>
+        }
 
         @if (ActiveNote != null)
         {
@@ -78,16 +94,19 @@
 
     private string? ActiveNote => Tabs.FirstOrDefault(t => t.Kind == activeKind)?.Note;
 
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
         installedPrinters = LoadInstalledPrinters();
+        await LoadBarcodeConfigsAsync();
         selectedPrinter = printerSetting.GetPrinterName(activeKind) ?? string.Empty;
+        selectedBarcodeConfigId = printerSetting.GetPrinterName(PrintKinds.Barcode) ?? string.Empty;
     }
 
     private void SelectTab(string kind)
     {
         activeKind = kind;
         selectedPrinter = printerSetting.GetPrinterName(kind) ?? string.Empty;
+        selectedBarcodeConfigId = printerSetting.GetPrinterName(PrintKinds.Barcode) ?? string.Empty;
         message = null;
     }
 
@@ -97,11 +116,22 @@
         message = null;
         try
         {
-            await printerSetting.SetPrinterNameAsync(activeKind, selectedPrinter);
-            messageIsError = false;
-            message = string.IsNullOrWhiteSpace(selectedPrinter)
-                ? $"تم الحفظ: {ActiveTitle} هتطبع على الافتراضية في ويندوز."
-                : $"تم الحفظ: {ActiveTitle} هتطبع على «{selectedPrinter}».";
+            if (activeKind == PrintKinds.Barcode)
+            {
+                await printerSetting.SetPrinterNameAsync(PrintKinds.Barcode, selectedBarcodeConfigId);
+                messageIsError = false;
+                message = string.IsNullOrWhiteSpace(selectedBarcodeConfigId)
+                    ? "تم الحفظ: الملصقات هتطبع على الطابعة المربوطة بالقالب."
+                    : "تم الحفظ: الملصقات هتطبع على الطابعة المختارة.";
+            }
+            else
+            {
+                await printerSetting.SetPrinterNameAsync(activeKind, selectedPrinter);
+                messageIsError = false;
+                message = string.IsNullOrWhiteSpace(selectedPrinter)
+                    ? $"تم الحفظ: {ActiveTitle} هتطبع على الافتراضية في ويندوز."
+                    : $"تم الحفظ: {ActiveTitle} هتطبع على «{selectedPrinter}».";
+            }
         }
         catch (Exception)
         {
@@ -111,6 +141,32 @@
         finally
         {
             saving = false;
+        }
+    }
+
+    private sealed record BarcodeConfigOption(string Id, string Label);
+
+    private List<BarcodeConfigOption> barcodeConfigs = new();
+    private string selectedBarcodeConfigId = string.Empty;
+
+    private async Task LoadBarcodeConfigsAsync()
+    {
+        barcodeConfigs = new List<BarcodeConfigOption>();
+        try
+        {
+            var result = await Sender.Send(new GetPrinterConfigurationsQuery(IncludeInactive: false));
+            if (result.IsSuccess && result.Value is { Count: > 0 } printers)
+            {
+                barcodeConfigs = printers
+                    .Select(p => new BarcodeConfigOption(
+                        p.Id.ToString(),
+                        $"{p.Name} — {p.LabelWidth}×{p.LabelHeight} مم @ {p.Dpi}dpi"))
+                    .ToList();
+            }
+        }
+        catch (Exception)
+        {
+            barcodeConfigs = new List<BarcodeConfigOption>();
         }
     }
 
