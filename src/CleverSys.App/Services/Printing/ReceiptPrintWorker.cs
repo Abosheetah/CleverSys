@@ -158,6 +158,7 @@ public sealed class ReceiptPrintWorker : IReceiptPrintWorker
                     if (image.Luminance.Any(value => value < 128))
                     {
                         var rasterPayload = EscPosRasterEncoder.WrapForPrinter(EscPosRasterEncoder.EncodeRaster(image));
+                        await SavePayloadAsync(directory, job, rasterPayload, ct);
                         var imageTarget = _transport.Send(printerName, rasterPayload, $"CleverSys {job.DocumentNumber}");
                         await sender.Send(new CompletePrintJobCommand(job.Id), ct);
                         _logger.LogInformation(
@@ -192,6 +193,7 @@ public sealed class ReceiptPrintWorker : IReceiptPrintWorker
             var thermalText = System.Text.Encoding.UTF8.GetString(
                 renderer.BuildThermalText(job, template, profile, branch, lines));
             var payload = _encoder.Encode(thermalText);
+            await SavePayloadAsync(directory, job, payload, ct);
             var printedOn = _transport.Send(printerName, payload, $"CleverSys {job.DocumentNumber}");
 
             await sender.Send(new CompletePrintJobCommand(job.Id), ct);
@@ -203,6 +205,16 @@ public sealed class ReceiptPrintWorker : IReceiptPrintWorker
             await sender.Send(new FailPrintJobCommand(job.Id, ex.Message), ct);
         }
     }
+
+    /// <summary>
+    /// نسخة من البايتات اللي اتبعتت للطابعة — نفس فكرة ملفات الملصقات (.zpl/.tspl).
+    /// من غيرها أي مشكلة ريسيت بتتشخص بالتخمين، لأن الـlogs مش بتتحفظ في ملف.
+    /// </summary>
+    private static Task SavePayloadAsync(string directory, PrintJobDto job, byte[] payload, CancellationToken ct) =>
+        File.WriteAllBytesAsync(
+            Path.Combine(directory, $"{Sanitize(job.DocumentNumber)}_{job.Id:N}.escpos"),
+            payload,
+            ct);
 
     private async Task ProcessBarcodeLabelJobAsync(ISender sender, PrintJobDto job, string directory, CancellationToken ct)
     {
