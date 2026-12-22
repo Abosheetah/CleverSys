@@ -46,4 +46,37 @@ public static class LabelLayoutPolicy
 
         return Math.Max(floor, Math.Min(height, usableDots - gapDots));
     }
+
+    /// <summary>
+    /// الحقول اللي تتطبع فعلًا: ترتيب القالب ناقص الحقول اللي المستخدم شال علامتها في شاشة القالب.
+    /// الاسم والباركود مالهمش checkbox — بيتطبعوا دايماً لو موجودين في الترتيب.
+    /// </summary>
+    public static IReadOnlyList<string> VisibleFields(
+        string fieldOrder,
+        bool includePrice,
+        bool includeExpiryDate,
+        bool includeWarehouse,
+        bool includeLocation)
+    {
+        var fields = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var raw in (fieldOrder ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var field = raw.ToLowerInvariant();
+            if (!seen.Add(field))
+            {
+                continue;
+            }
+
+            if (field == "price" && !includePrice) continue;
+            if (field == "expiry" && !includeExpiryDate) continue;
+            if (field == "warehouse" && !includeWarehouse) continue;
+            if (field == "location" && !includeLocation) continue;
+
+            fields.Add(field);
+        }
+
+        return fields;
+    }
 }
