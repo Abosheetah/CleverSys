@@ -97,16 +97,21 @@ public sealed class UpdateItemCommandHandler(
             return Result<ItemDto>.Failure("الباركود مكرر داخل الطلب نفسه.");
         }
 
+        // الفهرس الفريد على الباركود عالمي (مش مربوط بالصنف)، والفحص لازم يطابق
+        // الفهرس بالظبط: أي صف في الجدول بيحجز القيمة، حتى لو صنفه اتوقف أو اتحذف.
+        // الفحص القديم كان بيستثني أصناف IsDeleted، فالقيمة كانت بتعدّي الفحص
+        // وتضرب duplicate key من القاعدة برسالة «سجل مكرر» مش مفهومة.
+        // الاستثناء الوحيد هو صفوف الصنف نفسه (بتتحدّث في مكانها تحت).
         if (barcodeCodes.Count > 0)
         {
             var conflict = await barcodes.Query()
-                .Where(b => b.ItemId != item.Id && !b.Item.IsDeleted && barcodeCodes.Contains(b.Barcode))
+                .Where(b => b.ItemId != item.Id && barcodeCodes.Contains(b.Barcode))
                 .Select(b => b.Barcode)
                 .FirstOrDefaultAsync(ct);
 
             if (conflict is not null)
             {
-                return Result<ItemDto>.Failure($"الباركود «{conflict}» مسجّل مسبقاً لصنف آخر.");
+                return Result<ItemDto>.Failure($"الباركود «{conflict}» مسجّل مسبقاً لصنف آخر — استخدم باركودًا مختلفًا.");
             }
         }
 
@@ -162,6 +167,10 @@ public sealed class UpdateItemCommandHandler(
             .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
         var usedBarcodeIds = new HashSet<Guid>();
 
+        // الأساسي مش بيتحدد جوه الحلقة: تعيينه أثناء المرور على الصفوف كان ممكن
+        // يسيب صفّين أساسيين في نفس الحفظ، والفهرس الفريد بيرفض ده برسالة «سجل مكرر».
+        Guid? requestedPrimaryId = null;
+
         foreach (var barcode in request.Barcodes)
         {
             ItemBarcode? target = null;
@@ -190,11 +199,20 @@ public sealed class UpdateItemCommandHandler(
                 target.ChangeBarcode(barcode.Barcode);
                 target.UpdateVariantDescription(barcode.Description);
                 target.SetUnit(itemUnitId);
-                target.SetPrimary(barcode.IsPrimary);
+
+                if (barcode.IsPrimary && requestedPrimaryId is null)
+                {
+                    requestedPrimaryId = target.Id;
+                }
             }
             else
             {
-                item.AddBarcode(barcode.Barcode, barcode.IsPrimary, itemUnitId, barcode.Description);
+                var created = item.AddBarcode(barcode.Barcode, isPrimary: false, itemUnitId, barcode.Description);
+
+                if (barcode.IsPrimary && requestedPrimaryId is null)
+                {
+                    requestedPrimaryId = created.Id;
+                }
             }
         }
 
@@ -205,7 +223,28 @@ public sealed class UpdateItemCommandHandler(
             item.Barcodes.Remove(stale);
         }
 
-        // Guarantee exactly one primary barcode; fall back to the SKU when cleared.
+        // الأساسي يتطبّق مرة واحدة بعد ما الصفوف كلها اتظبطت، فيفضل أساسي واحد بالظبط.
+        if (requestedPrimaryId is { } primaryId && item.Barcodes.Any(b => b.Id == primaryId))
+        {
+            item.SetPrimaryBarcode(primaryId);
+        }
+
+        // ضمان باركود أساسي واحد؛ ولو الصنف مالوش باركودات خالص بيرجع لكود الصنف.
+        // الفهرس الفريد على الباركود عالمي، فكود الصنف نفسه ممكن يكون محجوز كباركود
+        // لصنف تاني، ووقتها الحفظ كان بيرمي duplicate key برسالة «سجل مكرر» مش مفهومة.
+        if (item.Barcodes.Count == 0)
+        {
+            var sku = item.Code.Trim();
+            var skuTaken = await barcodes.Query()
+                .AnyAsync(b => b.ItemId != item.Id && b.Barcode == sku, ct);
+
+            if (skuTaken)
+            {
+                return Result<ItemDto>.Failure(
+                    $"كود الصنف «{item.Code}» مستخدم كباركود لصنف آخر، فمينفعش يتحوّل لباركود تلقائي — أضف باركودًا خاصًا بالصنف.");
+            }
+        }
+
         item.EnsurePrimaryBarcodeOrDefault(item.Code);
 
         // الصفوف الجديدة تُكتشف عبر مجموعة الصنف المُتتبَّعة، ومفاتيحها تُولَّد داخل
@@ -233,3 +272,4 @@ public sealed class UpdateItemCommandHandler(
         return Result<ItemDto>.Success(ItemMapper.ToDto(item));
     }
 }
+
