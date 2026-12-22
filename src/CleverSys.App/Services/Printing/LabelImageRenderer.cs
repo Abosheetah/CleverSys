@@ -71,12 +71,15 @@ public sealed class LabelImageRenderer : ILabelImageRenderer
                     .FontColor(PdfColors.Black));
                 page.ContentFromRightToLeft();
 
-                page.Content().Column(col =>
+                // هامش صغير من اليمين (4 نقط ≈ 1.4 مم) عشان النص ما يلزقش في حرف الاستيكر.
+                page.Content().PaddingRight(4).Column(col =>
                 {
                     col.Spacing(0.4f);
                     foreach (var line in lines)
                     {
-                        var text = col.Item().Text(line).FontSize(fontSize);
+                        // ContentFromRightToLeft بيضبط اتجاه النص بس مش المحاذاة — من غير AlignRight
+                        // السطور بتترص على الشمال والملصق بيطلع فاضي من اليمين.
+                        var text = col.Item().AlignRight().Text(line).FontSize(fontSize);
                         if (template.TextBold)
                         {
                             text.Bold();
