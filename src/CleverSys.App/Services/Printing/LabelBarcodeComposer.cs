@@ -1,4 +1,5 @@
 using CleverSys.Application.Features.Printing.Dtos;
+using CleverSys.Application.Services.Barcode;
 using CleverSys.Domain.Entities;
 using ZXing;
 using ZXing.Common;
@@ -45,7 +46,12 @@ public static class LabelBarcodeComposer
 
         if (template.BarcodeType == BarcodeSymbology.EAN13)
         {
-            return (BarcodeSymbology.EAN13, ToEan13Payload(raw));
+            // القالب متحدد EAN13، بس الترميز ده بياخد 12 أو 13 رقم بصيغة صحيحة بس.
+            // أي قيمة تانية (أكواد أصناف قصيرة زي «42») بترمّز Code128 عشان الملصق
+            // ما يفشلش في الطباعة بعد ما المعاينة عدّت.
+            return BarcodeValuePolicy.IsEan13(raw)
+                ? (BarcodeSymbology.EAN13, ToEan13Payload(raw))
+                : (BarcodeSymbology.Code128, raw);
         }
 
         // القالب على الافتراضي (Code128): لو القيمة 13 رقم بكود تحقق سليم فهي باركود مصنّع EAN13.
@@ -239,3 +245,4 @@ public static class LabelBarcodeComposer
     private static int MmToDots(int millimeters, int dpi) =>
         (int)Math.Round(millimeters / MmPerInch * dpi, MidpointRounding.AwayFromZero);
 }
+
