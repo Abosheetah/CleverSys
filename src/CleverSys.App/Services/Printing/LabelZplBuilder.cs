@@ -45,7 +45,7 @@ public sealed class LabelZplBuilder : ILabelZplBuilder
         BeginLabel(sb, template, printer, copies);
 
         var y = 0;
-        foreach (var field in ParseFieldOrder(template.FieldOrder))
+        foreach (var field in ParseFieldOrder(template))
         {
             if (field == "barcode")
             {
@@ -81,7 +81,7 @@ public sealed class LabelZplBuilder : ILabelZplBuilder
         BeginLabel(sb, template, printer, copies);
 
         var y = 0;
-        if (ContainsField(template.FieldOrder, "barcode"))
+        if (ContainsField(template, "barcode"))
         {
             // في الملصق اللي فيه صورة نص: الباركود ياخد ~60% من المساحة والباقي للنص.
             var usable = MmToDots(printer.LabelHeight, printer.Dpi) - y;
@@ -138,6 +138,18 @@ public sealed class LabelZplBuilder : ILabelZplBuilder
         var darkness = (int)Math.Round((printer.BurnRate - 50) * 0.6, MidpointRounding.AwayFromZero);
         return Math.Clamp(darkness, -30, 30);
     }
+
+    /// <summary>ترتيب الحقول بعد ما نشيل اللي المستخدم شال علامته في شاشة القالب.</summary>
+    private static IEnumerable<string> ParseFieldOrder(LabelTemplateDto template) =>
+        LabelLayoutPolicy.VisibleFields(
+            template.FieldOrder,
+            template.IncludePrice,
+            template.IncludeExpiryDate,
+            template.IncludeWarehouse,
+            template.IncludeLocation);
+
+    private static bool ContainsField(LabelTemplateDto template, string field) =>
+        ParseFieldOrder(template).Contains(field, StringComparer.OrdinalIgnoreCase);
 
     private static IEnumerable<string> ParseFieldOrder(string fieldOrder)
     {
