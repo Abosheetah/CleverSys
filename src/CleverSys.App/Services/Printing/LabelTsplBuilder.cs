@@ -203,7 +203,9 @@ public sealed class LabelTsplBuilder : ILabelTsplBuilder
             var sourceRow = index * sourceBytesPerRow;
             for (var column = 0; column < bytesPerRow; column++)
             {
-                row[column] = column < sourceBytesPerRow ? bitmap.Bits[sourceRow + column] : (byte)0;
+                // طابعات TSPL (زي Xprinter XP-235B) بتعتبر 0 = أسود، عكس ZPL.
+                // النقطة السودا في صورة الملصق (1) لازم تتبعت 0 عشان تطلع سودا على الورق.
+                row[column] = column < sourceBytesPerRow ? (byte)~bitmap.Bits[sourceRow + column] : (byte)0xFF;
             }
 
             stream.Write(row, 0, row.Length);
