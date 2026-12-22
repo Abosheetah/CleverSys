@@ -1,5 +1,6 @@
 using System.Text;
 using CleverSys.Domain.Entities;
+using CleverSys.Application.Features.Printing;
 using CleverSys.Application.Features.Printing.Dtos;
 
 namespace CleverSys.App.Services.Printing;
@@ -29,6 +30,7 @@ public sealed class LabelTsplBuilder : ILabelTsplBuilder
     /// <summary>المسافة بين آخر الباركود وأول صورة نص، بالنقاط.</summary>
     private const int BarcodeTextGapDots = 6;
 
+
     /// <summary>خط TSPL المدمج اللي بيطبع الحروف اللاتينية (24×24 نقطة).</summary>
     public const string DefaultFont = "TSS24.BF2";
 
@@ -51,7 +53,7 @@ public sealed class LabelTsplBuilder : ILabelTsplBuilder
         {
             if (field == "barcode")
             {
-                y += WriteBarcode(sb, template, content.BarcodeValue, left, y);
+                y += WriteBarcode(sb, template, content.BarcodeValue, left, y, printer);
                 continue;
             }
 
@@ -85,7 +87,7 @@ public sealed class LabelTsplBuilder : ILabelTsplBuilder
         var y = MmToDots(printer.TopMargin, printer.Dpi);
         if (ContainsField(template.FieldOrder, "barcode"))
         {
-            y += WriteBarcode(sb, template, content.BarcodeValue, left, y);
+            y += WriteBarcode(sb, template, content.BarcodeValue, left, y, printer);
         }
 
         WriteBitmap(sb, bitmap, printer, 0, y + BarcodeTextGapDots);
@@ -106,9 +108,20 @@ public sealed class LabelTsplBuilder : ILabelTsplBuilder
     private static void EndLabel(StringBuilder sb, int copies) =>
         sb.Append("PRINT 1,").Append(Math.Clamp(copies, 1, 999)).Append("\r\n");
 
-    private static int WriteBarcode(StringBuilder sb, LabelTemplateDto template, string barcodeValue, int left, int y)
+    /// <summary>
+    /// ارتفاع الباركود لازم يسيب مكان للنص جوه الملصق. القالب ممكن يطلب ارتفاع أكبر من الملصق نفسه
+    /// (300 نقطة على ملصق 40 مم)، وكان الباركود بياخد الملصق كله والنص بيتحسب بره الحدود —
+    /// يعني ملصق بباركود كبير من غير اسم ولا سعر، واللي تحته من الاستيكر اللي بعده.
+    /// </summary>
+    private static int FitBarcodeHeight(LabelTemplateDto template, PrinterConfigurationDto printer, int y) =>
+        LabelLayoutPolicy.FitBarcodeHeight(
+            MmToDots(printer.LabelHeight, printer.Dpi),
+            y,
+            template.BarcodeHeight);
+
+    private static int WriteBarcode(StringBuilder sb, LabelTemplateDto template, string barcodeValue, int left, int y, PrinterConfigurationDto printer)
     {
-        var height = Math.Max(10, template.BarcodeHeight);
+        var height = FitBarcodeHeight(template, printer, y);
         var value = Quote(barcodeValue);
 
         switch (template.BarcodeType)
@@ -127,16 +140,14 @@ public sealed class LabelTsplBuilder : ILabelTsplBuilder
                 break;
 
             case BarcodeSymbology.EAN13:
-                // المعامل الخامس = سطر الأرقام تحت الباركود (1 = اطبعه) — زي ما ZPL بيعمل بـ ^BC...,Y
                 sb.Append("BARCODE ").Append(left).Append(',').Append(y)
-                    .Append(",\"EAN13\",").Append(height).Append(",1,0,2,4,")
+                    .Append(",\"EAN13\",").Append(height).Append(",0,0,2,4,")
                     .Append(value).Append("\r\n");
                 break;
 
             default:
-                // المعامل الخامس = سطر الأرقام تحت الباركود (1 = اطبعه) — زي ما ZPL بيعمل بـ ^BC...,Y
                 sb.Append("BARCODE ").Append(left).Append(',').Append(y)
-                    .Append(",\"128\",").Append(height).Append(",1,0,2,4,")
+                    .Append(",\"128\",").Append(height).Append(",0,0,2,4,")
                     .Append(value).Append("\r\n");
                 break;
         }
@@ -226,4 +237,3 @@ public sealed class LabelTsplBuilder : ILabelTsplBuilder
     private static int MmToDots(int millimeters, int dpi) =>
         (int)Math.Round(millimeters / MmPerInch * dpi, MidpointRounding.AwayFromZero);
 }
-
