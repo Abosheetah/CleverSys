@@ -127,14 +127,16 @@ public sealed class LabelTsplBuilder : ILabelTsplBuilder
                 break;
 
             case BarcodeSymbology.EAN13:
+                // المعامل الخامس = سطر الأرقام تحت الباركود (1 = اطبعه) — زي ما ZPL بيعمل بـ ^BC...,Y
                 sb.Append("BARCODE ").Append(left).Append(',').Append(y)
-                    .Append(",\"EAN13\",").Append(height).Append(",0,0,2,4,")
+                    .Append(",\"EAN13\",").Append(height).Append(",1,0,2,4,")
                     .Append(value).Append("\r\n");
                 break;
 
             default:
+                // المعامل الخامس = سطر الأرقام تحت الباركود (1 = اطبعه) — زي ما ZPL بيعمل بـ ^BC...,Y
                 sb.Append("BARCODE ").Append(left).Append(',').Append(y)
-                    .Append(",\"128\",").Append(height).Append(",0,0,2,4,")
+                    .Append(",\"128\",").Append(height).Append(",1,0,2,4,")
                     .Append(value).Append("\r\n");
                 break;
         }
@@ -224,3 +226,4 @@ public sealed class LabelTsplBuilder : ILabelTsplBuilder
     private static int MmToDots(int millimeters, int dpi) =>
         (int)Math.Round(millimeters / MmPerInch * dpi, MidpointRounding.AwayFromZero);
 }
+
