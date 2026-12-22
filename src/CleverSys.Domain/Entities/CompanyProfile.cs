@@ -57,6 +57,12 @@ public class CompanyProfile : AuditableEntity
     /// <summary>إصدار تخطيط الترويسة/التذييل — يزداد مع كل تغيير فيسجل في اللقطات.</summary>
     public int LayoutVersion { get; private set; } = 1;
 
+    /// <summary>
+    /// اسم طابعة الريسيت المثبتة في ويندوز. فاضي = الطابعة الافتراضية في ويندوز،
+    /// وهو السلوك اللي كان شغال قبل ما الإعداد ده يتوجد.
+    /// </summary>
+    public string? ReceiptPrinterName { get; private set; }
+
     protected CompanyProfile()
     {
     }
@@ -77,6 +83,15 @@ public class CompanyProfile : AuditableEntity
     public string ResolveLegalFooter(string? language = null) => ResolveText(LegalFooters, language);
 
     public string ResolveReturnPolicy(string? language = null) => ResolveText(ReturnPolicies, language);
+
+    public const int ReceiptPrinterNameMaxLength = 150;
+
+    /// <summary>بيحدد طابعة الريسيت؛ نص فاضي أو مسافات = ارجع للافتراضية في ويندوز.</summary>
+    public void SetReceiptPrinterName(string? printerName)
+    {
+        var trimmed = printerName?.Trim();
+        ReceiptPrinterName = string.IsNullOrEmpty(trimmed) ? null : trimmed;
+    }
 
     public void SetName(string language, string text) => SetText(Names, language, text);
 
