@@ -47,9 +47,17 @@ public sealed class WindowsRawPrinterTransport : IRawPrinterTransport
         getDefault ??= GetDefaultPrinterName;
 
         var preferred = preferredPrinterName?.Trim();
-        if (!string.IsNullOrEmpty(preferred) && isInstalled(preferred))
+        if (!string.IsNullOrEmpty(preferred))
         {
-            return preferred;
+            if (isInstalled(preferred))
+            {
+                return preferred;
+            }
+
+            // السقوط الصامت على الافتراضية كان بيبعت المهمة لطابعة تانية ويعلّمها «تمت» من غير أي إشارة.
+            // دلوقتي المهمة بتفشل برسالة بتقول الاسم المطلوب، والسبب بيتسجّل في PrintJobs.LastError.
+            throw new InvalidOperationException(
+                $"الطابعة «{preferred}» مش متسطّبة على الجهاز. راجع اسم الطابعة في إعدادات الطباعة، أو ثبّتها في ويندوز بنفس الاسم بالظبط.");
         }
 
         var fallback = getDefault();
