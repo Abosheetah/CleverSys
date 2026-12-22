@@ -2,6 +2,7 @@ using System.Globalization;
 using CleverSys.Application.Features.CompanyProfile;
 using CleverSys.Application.Features.Items;
 using CleverSys.Application.Features.Printing;
+using CleverSys.Application.Features.Printing.Dtos;
 using CleverSys.Application.Features.ReceiptTemplates;
 using CleverSys.Application.Features.Sales;
 using CleverSys.Domain.Enums;
