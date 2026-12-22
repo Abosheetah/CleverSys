@@ -24,6 +24,9 @@ public interface IReceiptPrintWorker
 
 public sealed class ReceiptPrintWorker : IReceiptPrintWorker
 {
+    /// <summary>اسم طابعة الريسيت (اختياري) — فاضي = الطابعة الافتراضية في ويندوز.</summary>
+    public const string ReceiptPrinterEnvironmentVariable = "CLEVER_RECEIPT_PRINTER";
+
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<ReceiptPrintWorker> _logger;
     private static readonly byte[] CutCommand = { 0x1D, 0x56, 0x42, 0x00 };
@@ -320,20 +323,17 @@ public sealed class ReceiptPrintWorker : IReceiptPrintWorker
     /// <summary>
     /// اسم الطابعة: المثبت على المهمة، وإلا أول طابعة مفعّلة في إعدادات الطباعة، وإلا null (الافتراضية في ويندوز).
     /// </summary>
-    private static async Task<string?> ResolvePrinterNameAsync(ISender sender, PrintJobDto job, CancellationToken ct)
+    private static Task<string?> ResolvePrinterNameAsync(ISender sender, PrintJobDto job, CancellationToken ct)
     {
         if (!string.IsNullOrWhiteSpace(job.PrinterName))
         {
-            return job.PrinterName;
+            return Task.FromResult<string?>(job.PrinterName);
         }
 
-        var printers = await sender.Send(new GetPrinterConfigurationsQuery(), ct);
-        if (printers.IsSuccess && printers.Value is { Count: > 0 } configured)
-        {
-            return configured[0].Name;
-        }
-
-        return null;
+        // إعداد طابعات الملصقات مالوش علاقة بالريسيت. الريسيت بيروح للطابعة اللي اسمها في
+        // CLEVER_RECEIPT_PRINTER (اختياري)، وإلا الطابعة الافتراضية في ويندوز.
+        var configured = Environment.GetEnvironmentVariable(ReceiptPrinterEnvironmentVariable)?.Trim();
+        return Task.FromResult(string.IsNullOrEmpty(configured) ? null : configured);
     }
 
     private static string Sanitize(string value) =>
