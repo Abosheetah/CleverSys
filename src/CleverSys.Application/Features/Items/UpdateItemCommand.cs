@@ -97,21 +97,21 @@ public sealed class UpdateItemCommandHandler(
             return Result<ItemDto>.Failure("الباركود مكرر داخل الطلب نفسه.");
         }
 
-        // الفهرس الفريد على الباركود عالمي (مش مربوط بالصنف)، والفحص لازم يطابق
-        // الفهرس بالظبط: أي صف في الجدول بيحجز القيمة، حتى لو صنفه اتوقف أو اتحذف.
-        // الفحص القديم كان بيستثني أصناف IsDeleted، فالقيمة كانت بتعدّي الفحص
-        // وتضرب duplicate key من القاعدة برسالة «سجل مكرر» مش مفهومة.
-        // الاستثناء الوحيد هو صفوف الصنف نفسه (بتتحدّث في مكانها تحت).
+        // الفهرس الفريد على الباركود عالمي (مش مربوط بالصنف) ولا يستثني باركودات
+        // الأصناف المحذوفة، فالفحص لازم يطابق الفهرس بالظبط: أي صف في الجدول بيحجز
+        // القيمة. الاستثناء الوحيد صفوف الصنف اللي بيتعدّل ده.
+        // الرسالة بتقول الصنف التاني بالاسم والكود عشان محمد يلاقيه من الواجهة.
         if (barcodeCodes.Count > 0)
         {
             var conflict = await barcodes.Query()
                 .Where(b => b.ItemId != item.Id && barcodeCodes.Contains(b.Barcode))
-                .Select(b => b.Barcode)
+                .Select(b => new { b.Barcode, OwnerCode = b.Item.Code, OwnerName = b.Item.Name })
                 .FirstOrDefaultAsync(ct);
 
             if (conflict is not null)
             {
-                return Result<ItemDto>.Failure($"الباركود «{conflict}» مسجّل مسبقاً لصنف آخر — استخدم باركودًا مختلفًا.");
+                return Result<ItemDto>.Failure(
+                    $"الباركود «{conflict.Barcode}» مسجّل للصنف «{conflict.OwnerName}» (كود {conflict.OwnerCode}) — استخدم باركودًا مختلفًا.");
             }
         }
 
@@ -207,11 +207,11 @@ public sealed class UpdateItemCommandHandler(
             }
             else
             {
-                var created = item.AddBarcode(barcode.Barcode, isPrimary: false, itemUnitId, barcode.Description);
+                var addedBarcode = item.AddBarcode(barcode.Barcode, isPrimary: false, itemUnitId, barcode.Description);
 
                 if (barcode.IsPrimary && requestedPrimaryId is null)
                 {
-                    requestedPrimaryId = created.Id;
+                    requestedPrimaryId = addedBarcode.Id;
                 }
             }
         }
@@ -231,17 +231,20 @@ public sealed class UpdateItemCommandHandler(
 
         // ضمان باركود أساسي واحد؛ ولو الصنف مالوش باركودات خالص بيرجع لكود الصنف.
         // الفهرس الفريد على الباركود عالمي، فكود الصنف نفسه ممكن يكون محجوز كباركود
-        // لصنف تاني، ووقتها الحفظ كان بيرمي duplicate key برسالة «سجل مكرر» مش مفهومة.
+        // لصنف تاني (أشهر سبب: صنفين بنفس الكود) — ووقتها الحفظ كان بيرمي duplicate
+        // key برسالة «سجل مكرر» مش مفهومة ومش بتقول لمحمد يصلّح إيه.
         if (item.Barcodes.Count == 0)
         {
             var sku = item.Code.Trim();
-            var skuTaken = await barcodes.Query()
-                .AnyAsync(b => b.ItemId != item.Id && b.Barcode == sku, ct);
+            var skuOwner = await barcodes.Query()
+                .Where(b => b.ItemId != item.Id && b.Barcode == sku)
+                .Select(b => new { b.Item.Code, b.Item.Name })
+                .FirstOrDefaultAsync(ct);
 
-            if (skuTaken)
+            if (skuOwner is not null)
             {
                 return Result<ItemDto>.Failure(
-                    $"كود الصنف «{item.Code}» مستخدم كباركود لصنف آخر، فمينفعش يتحوّل لباركود تلقائي — أضف باركودًا خاصًا بالصنف.");
+                    $"كود الصنف «{item.Code}» مستخدم كباركود للصنف «{skuOwner.Name}» (كود {skuOwner.Code}) — يعني فيه صنفين بنفس الكود؛ غيّر كود واحد منهم أو أضف باركودًا خاصًا بالصنف.");
             }
         }
 

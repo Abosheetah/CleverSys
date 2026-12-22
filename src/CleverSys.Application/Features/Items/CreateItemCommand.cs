@@ -170,16 +170,20 @@ public sealed class CreateItemCommandHandler(
         // the first, and with no barcode at all the item's own code (SKU) becomes
         // the primary barcode — the contract the scanner needs to sell the item.
         // كود الصنف بيرجع باركود أساسي افتراضي، والفهرس الفريد على الباركود عالمي:
-        // لو صنف تاني حاجز نفس القيمة، الحفظ بيرمي duplicate key بدل رسالة مفهومة.
+        // لو صنف تاني حاجز نفس القيمة، الحفظ بيرمي duplicate key بدل رسالة مفهومة
+        // بتقول لمحمد يصلّح أنهي صنف.
         if (item.Barcodes.Count == 0)
         {
             var sku = item.Code.Trim();
-            var skuTaken = await barcodes.Query().AnyAsync(b => b.Barcode == sku, ct);
+            var skuOwner = await barcodes.Query()
+                .Where(b => b.Barcode == sku)
+                .Select(b => new { b.Item.Code, b.Item.Name })
+                .FirstOrDefaultAsync(ct);
 
-            if (skuTaken)
+            if (skuOwner is not null)
             {
                 return Result<ItemDto>.Failure(
-                    $"كود الصنف «{request.Code}» مستخدم كباركود لصنف آخر — غيّر الكود أو أضف باركودًا خاصًا بالصنف.");
+                    $"كود الصنف «{request.Code}» مستخدم كباركود للصنف «{skuOwner.Name}» (كود {skuOwner.Code}) — فيه صنفين بنفس الكود؛ غيّر كود واحد منهم أو أضف باركودًا خاصًا بالصنف.");
             }
         }
 
