@@ -57,6 +57,7 @@ public class CompanyProfile : AuditableEntity
     /// <summary>إصدار تخطيط الترويسة/التذييل — يزداد مع كل تغيير فيسجل في اللقطات.</summary>
     public int LayoutVersion { get; private set; } = 1;
 
+
     protected CompanyProfile()
     {
     }

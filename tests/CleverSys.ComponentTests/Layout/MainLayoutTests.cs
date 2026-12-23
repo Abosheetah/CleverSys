@@ -1,5 +1,6 @@
 using Bunit;
 using CleverSys.Application.Abstractions;
+using CleverSys.Application.Features.Licensing;
 using CleverSys.Application.Features.Shifts;
 using CleverSys.ComponentTests.Support;
 using CleverSys.Domain.Enums;
@@ -128,6 +129,33 @@ public class MainLayoutTests
             b => b.Add(p => p.Body, Body("<p id=\"secret\">S</p>")));
 
         Assert.Equal("http://localhost/", nav.Uri);
+    }
+
+    [Fact]
+    public void MainLayout_Unauthenticated_OnLicenseRoute_RendersBody()
+    {
+        // جهاز جديد غير مفعّل: الشاشة الوحيدة اللي لازم تُفتح قبل الدخول هي شاشة الترخيص.
+        var (ctx, _, _) = ComponentTestFactory.Create(sender: s => s.Returns<GetLicenseQuery, LicenseStatusDto>(
+            new LicenseStatusDto(false, "REQ-1", "trial", null, null, null, IsReadOnly: true, ReadOnlyReason: "غير مفعّلة")));
+        ctx.Navigation().NavigateTo("/settings/license");
+
+        using var cut = ctx.Render<CleverSys.App.Components.Layout.MainLayout>(
+            b => b.Add(p => p.Body, Body("<p id=\"license-screen\">L</p>")));
+
+        Assert.NotNull(cut.Find("#license-screen"));
+        Assert.Equal(0, cut.FindAll(".login-required-card").Count);
+    }
+
+    [Fact]
+    public void MainLayout_Unauthenticated_LoginCard_OpensLicenseScreen()
+    {
+        var (ctx, _, _) = ComponentTestFactory.Create();
+        var nav = ctx.Navigation();
+        using var cut = ctx.Render<CleverSys.App.Components.Layout.MainLayout>();
+
+        cut.Find(".login-required-card button.btn-outline").Click();
+
+        Assert.Equal("http://localhost/settings/license", nav.Uri);
     }
 
     [Fact]

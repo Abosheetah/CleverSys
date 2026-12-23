@@ -1,0 +1,174 @@
+import 'package:flutter/material.dart';
+
+import '../data/app_state.dart';
+import '../data/models.dart';
+import '../data/repository.dart';
+import '../theme/clever_theme.dart';
+import '../widgets/ui.dart';
+
+class ItemScreen extends StatefulWidget {
+  const ItemScreen({
+    super.key,
+    required this.state,
+    required this.itemId,
+    required this.title,
+  });
+
+  final AppState state;
+  final String itemId;
+  final String title;
+
+  @override
+  State<ItemScreen> createState() => _ItemScreenState();
+}
+
+class _ItemScreenState extends State<ItemScreen> {
+  LoadResult<ItemDetails>? _result;
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+  }
+
+  Future<void> _load() async {
+    setState(() => _loading = true);
+    final result = await widget.state.repository.item(widget.itemId);
+    if (!mounted) return;
+    setState(() {
+      _result = result;
+      _loading = false;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text(widget.title)),
+      body: Builder(
+        builder: (context) {
+          if (_loading && _result == null) {
+            return const LoadingBox();
+          }
+
+          final result = _result;
+          if (result == null || !result.hasData) {
+            return StateMessage(
+              message: result?.error ?? 'مفيش بيانات.',
+              icon: Icons.inventory_2_outlined,
+              onRetry: _load,
+            );
+          }
+
+          final item = result.data!;
+
+          return RefreshIndicator(
+            color: CleverColors.brandGreen,
+            onRefresh: _load,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.all(14),
+              children: [
+                CacheBanner(fromCache: result.fromCache, cachedAt: result.cachedAt),
+                const SizedBox(height: 14),
+                CleverCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        item.name,
+                        style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: CleverColors.ink),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '${item.code} · ${item.unitName.isEmpty ? 'وحدة' : item.unitName}',
+                        style: const TextStyle(fontSize: 12, color: CleverColors.textMuted),
+                      ),
+                      const SizedBox(height: 14),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: MetricCard(
+                              title: 'الرصيد الحالي',
+                              value: formatQty(item.quantity),
+                              accent: item.quantity <= 0 ? CleverColors.danger : CleverColors.brandGreen,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: MetricCard(
+                              title: 'سعر البيع',
+                              value: formatMoney(item.finalSellingPrice ?? item.sellingPrice),
+                              accent: CleverColors.brandGreenDeep,
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (!item.isActive) ...[
+                        const SizedBox(height: 12),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: CleverColors.brandOrangeSoft,
+                            borderRadius: BorderRadius.circular(kRadiusXs),
+                          ),
+                          child: const Text(
+                            'الصنف موقوف — مش متاح للبيع',
+                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: CleverColors.brandOrangeHover),
+                          ),
+                        ),
+                      ],
+                      if (item.expiryDate != null) ...[
+                        const SizedBox(height: 10),
+                        Text(
+                          'تاريخ الانتهاء: ${formatDate(item.expiryDate)}',
+                          style: const TextStyle(fontSize: 12, color: CleverColors.textMuted),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 18),
+                const Text(
+                  'الرصيد في المخازن',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: CleverColors.ink),
+                ),
+                const SizedBox(height: 8),
+                if (item.stocks.isEmpty)
+                  const CleverCard(child: Text('مفيش أرصدة في مخازن.', style: TextStyle(color: CleverColors.textMuted)))
+                else
+                  CleverCard(
+                    padding: EdgeInsets.zero,
+                    child: Column(
+                      children: [
+                        for (var i = 0; i < item.stocks.length; i++) ...[
+                          if (i > 0) const Divider(height: 1),
+                          ListTile(
+                            dense: true,
+                            title: Text(
+                              item.stocks[i].warehouseName.isEmpty ? 'مخزن' : item.stocks[i].warehouseName,
+                              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                            ),
+                            subtitle: Text(
+                              'متاح ${formatQty(item.stocks[i].availableQuantity)} · حد الخطر ${formatQty(item.stocks[i].dangerQuantity)}',
+                              style: const TextStyle(fontSize: 11, color: CleverColors.textMuted),
+                            ),
+                            trailing: Text(
+                              formatQty(item.stocks[i].quantity),
+                              style: const TextStyle(fontWeight: FontWeight.w800, color: CleverColors.brandGreen),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                const SizedBox(height: 24),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+}

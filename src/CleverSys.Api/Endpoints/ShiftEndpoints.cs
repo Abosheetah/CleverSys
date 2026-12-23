@@ -1,0 +1,145 @@
+using CleverSys.Api.Contracts;
+using CleverSys.Api.Security;
+using CleverSys.Application.Abstractions;
+using CleverSys.Application.Features.Shifts;
+using CleverSys.Domain.Enums;
+using MediatR;
+
+namespace CleverSys.Api.Endpoints;
+
+/// <summary>
+/// الوردية من الموبايل: فتح، الحالة، ملخص الإقفال، وإقفال.
+/// كل النقاط بتنادي أوامر واستعلامات الورديات اللي في البرنامج —
+/// مفيش منطق وردية جديد هنا: قاعدة «وردية واحدة مفتوحة لكل مستخدم» وقاعدة
+/// «لا توجد وردية مفتوحة» عند البيع شغالين زي ما هم.
+/// </summary>
+public static class ShiftEndpoints
+{
+    public static IEndpointRouteBuilder MapShiftEndpoints(this IEndpointRouteBuilder app)
+    {
+        var shifts = app.MapGroup("/api/shifts")
+            .AddEndpointFilter<ApiAuthFilter>()
+            .AddEndpointFilter(new RequirePermissionFilter(SystemPermission.Shifts));
+
+        // ١) الوردية المفتوحة للمستخدم الحالي (null لو مفيش)
+        shifts.MapGet("/current", async (IMediator mediator, ICurrentUser user, CancellationToken ct) =>
+        {
+            if (user.UserId is not { } userId)
+            {
+                return ApiResponses.Unauthorized("سجّل الدخول من جديد.");
+            }
+
+            var result = await mediator.Send(new GetOpenShiftQuery(userId), ct);
+            if (!result.IsSuccess)
+            {
+                return ApiResponses.Failure(result.Error);
+            }
+
+            return Results.Ok(result.Value is null ? null : MapShift(result.Value));
+        });
+
+        // ٢) ملخص الإقفال قبل التأكيد: المتوقع، الوارد، الصادر، وحركات الخزنة
+        shifts.MapGet("/current/summary", async (IMediator mediator, ICurrentUser user, CancellationToken ct) =>
+        {
+            if (user.UserId is not { } userId)
+            {
+                return ApiResponses.Unauthorized("سجّل الدخول من جديد.");
+            }
+
+            var open = await mediator.Send(new GetOpenShiftQuery(userId), ct);
+            if (!open.IsSuccess)
+            {
+                return ApiResponses.Failure(open.Error);
+            }
+
+            if (open.Value is null)
+            {
+                return ApiResponses.Failure("لا توجد وردية مفتوحة.");
+            }
+
+            var summary = await mediator.Send(new GetShiftCloseSummaryQuery(open.Value.Id), ct);
+            if (!summary.IsSuccess || summary.Value is null)
+            {
+                return ApiResponses.Failure(summary.Error);
+            }
+
+            return Results.Ok(MapSummary(summary.Value));
+        });
+
+        // ٣) فتح وردية برصيد البداية
+        shifts.MapPost("/open", async (
+            OpenShiftRequest body,
+            IMediator mediator,
+            ICurrentUser user,
+            CancellationToken ct) =>
+        {
+            if (user.UserId is not { } userId)
+            {
+                return ApiResponses.Unauthorized("سجّل الدخول من جديد.");
+            }
+
+            var result = await mediator.Send(new OpenShiftCommand(userId, body.OpeningBalance), ct);
+            return result.IsSuccess && result.Value is not null
+                ? Results.Ok(MapShift(result.Value))
+                : ApiResponses.Failure(result.Error);
+        });
+
+        // ٤) إقفال الوردية المفتوحة للمستخدم الحالي بالنقدية المعدودة
+        shifts.MapPost("/close", async (
+            CloseShiftRequest body,
+            IMediator mediator,
+            ICurrentUser user,
+            CancellationToken ct) =>
+        {
+            if (user.UserId is not { } userId)
+            {
+                return ApiResponses.Unauthorized("سجّل الدخول من جديد.");
+            }
+
+            // الإقفال بيتم على وردية المستخدم نفسه بس — مش وردية أي حد تاني.
+            var open = await mediator.Send(new GetOpenShiftQuery(userId), ct);
+            if (!open.IsSuccess)
+            {
+                return ApiResponses.Failure(open.Error);
+            }
+
+            if (open.Value is null)
+            {
+                return ApiResponses.Failure("لا توجد وردية مفتوحة.");
+            }
+
+            var result = await mediator.Send(new CloseShiftCommand(open.Value.Id, body.CountedCash, body.Notes), ct);
+            return result.IsSuccess && result.Value is not null
+                ? Results.Ok(MapShift(result.Value))
+                : ApiResponses.Failure(result.Error);
+        });
+
+        return app;
+    }
+
+    private static ApiShiftDto MapShift(ShiftDto shift) => new(
+        shift.Id,
+        shift.UserId,
+        shift.CashierName,
+        shift.OpenedAt,
+        shift.OpeningBalance,
+        shift.ClosedAt,
+        shift.ExpectedCash,
+        shift.CountedCash,
+        shift.Difference,
+        shift.Status == ShiftStatus.Open ? "open" : "closed",
+        shift.Status == ShiftStatus.Open ? "مفتوحة" : "مقفولة",
+        shift.Notes);
+
+    private static ApiShiftCloseSummary MapSummary(ShiftCloseSummaryDto summary) => new(
+        summary.ShiftId,
+        summary.CashierName,
+        summary.OpenedAt,
+        summary.OpeningBalance,
+        summary.ExpectedCash,
+        summary.InTotal,
+        summary.OutTotal,
+        summary.Rows
+            .Select(r => new ApiShiftMovement(r.PostingDate, r.Reference, r.Description, r.InAmount, r.OutAmount, r.RunningBalance))
+            .ToList());
+}

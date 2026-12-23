@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using CleverSys.Application.Abstractions;
 using CleverSys.Domain.Common;
 using CleverSys.Domain.Entities;
@@ -168,6 +169,24 @@ public sealed class CreateItemCommandHandler(
         // Single-primary + SKU fallback: with no primary barcode the domain promotes
         // the first, and with no barcode at all the item's own code (SKU) becomes
         // the primary barcode — the contract the scanner needs to sell the item.
+        // كود الصنف بيرجع باركود أساسي افتراضي، والفهرس الفريد على الباركود عالمي:
+        // لو صنف تاني حاجز نفس القيمة، الحفظ بيرمي duplicate key بدل رسالة مفهومة
+        // بتقول لمحمد يصلّح أنهي صنف.
+        if (item.Barcodes.Count == 0)
+        {
+            var sku = item.Code.Trim();
+            var skuOwner = await barcodes.Query()
+                .Where(b => b.Barcode == sku)
+                .Select(b => new { b.Item.Code, b.Item.Name })
+                .FirstOrDefaultAsync(ct);
+
+            if (skuOwner is not null)
+            {
+                return Result<ItemDto>.Failure(
+                    $"كود الصنف «{request.Code}» مستخدم كباركود للصنف «{skuOwner.Name}» (كود {skuOwner.Code}) — فيه صنفين بنفس الكود؛ غيّر كود واحد منهم أو أضف باركودًا خاصًا بالصنف.");
+            }
+        }
+
         item.EnsurePrimaryBarcodeOrDefault(item.Code);
 
         foreach (var stock in request.InitialStocks)
@@ -215,7 +234,7 @@ public sealed class CreateItemCommandHandler(
         if (message.Contains("duplicate", StringComparison.OrdinalIgnoreCase)
             || message.Contains("UNIQUE", StringComparison.OrdinalIgnoreCase))
         {
-            return "تعذّر الحفظ: سجل مكرر — الكود أو الباركود يجب أن يكون فريداً.";
+            return DescribeDuplicate(message);
         }
 
         if (message.Contains("truncat", StringComparison.OrdinalIgnoreCase))
@@ -224,6 +243,53 @@ public sealed class CreateItemCommandHandler(
         }
 
         return $"تعذّر الحفظ: {message}";
+    }
+
+    private static readonly Regex DuplicateIndexPattern =
+        new(@"unique index '([^']+)'", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    private static readonly Regex DuplicateValuePattern =
+        new(@"duplicate key value is \(([^)]*)\)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    /// <summary>
+    /// يترجم خطأ تكرار المفتاح لرسالة تقول أنهي حقل وأنهي قيمة اتكررت، بدل الرسالة
+    /// العامة «الكود أو الباركود» اللي مش بتوريك السبب ولا أنهي حقل بالظبط.
+    /// </summary>
+    internal static string DescribeDuplicate(string sqlMessage)
+    {
+        var indexMatch = DuplicateIndexPattern.Match(sqlMessage);
+        var valueMatch = DuplicateValuePattern.Match(sqlMessage);
+
+        var index = indexMatch.Success ? indexMatch.Groups[1].Value : string.Empty;
+        var value = valueMatch.Success ? valueMatch.Groups[1].Value.Trim() : null;
+        var quotedValue = string.IsNullOrWhiteSpace(value) ? string.Empty : $" «{value}»";
+
+        if (index.Contains("ItemBarcodes_Barcode", StringComparison.OrdinalIgnoreCase))
+        {
+            return $"تعذّر الحفظ: الباركود{quotedValue} مسجّل مسبقاً لصنف آخر.";
+        }
+
+        if (index.Contains("ItemBarcodes_ItemId_IsPrimary", StringComparison.OrdinalIgnoreCase))
+        {
+            return "تعذّر الحفظ: الصنف له أكتر من باركود أساسي — خلّي باركود واحد بس أساسي.";
+        }
+
+        if (index.Contains("WeightCode", StringComparison.OrdinalIgnoreCase))
+        {
+            return $"تعذّر الحفظ: كود الوزن{quotedValue} مستخدم لصنف آخر.";
+        }
+
+        if (index.Contains("Code", StringComparison.OrdinalIgnoreCase))
+        {
+            return $"تعذّر الحفظ: كود الصنف{quotedValue} مسجّل مسبقاً لصنف آخر.";
+        }
+
+        // أي قيد تاني: بنذكر اسمه في آخر الرسالة عشان يبان على طول أنهي فهرس بيرفض.
+        var suffix = indexMatch.Success ? $" (القيد: {index})" : string.Empty;
+
+        return string.IsNullOrWhiteSpace(value)
+            ? $"تعذّر الحفظ: سجل مكرر — القيمة مسجّلة مسبقاً في حقل فريد{suffix}."
+            : $"تعذّر الحفظ: القيمة{quotedValue} مسجّلة مسبقاً في حقل فريد{suffix}.";
     }
 
     /// <summary>
@@ -242,3 +308,4 @@ public sealed class CreateItemCommandHandler(
             : Random.Shared.Next(1, 100000).ToString("D5");
     }
 }
+

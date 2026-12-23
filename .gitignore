@@ -53,3 +53,16 @@ BenchmarkDotNet.Artifacts/
 tests/**/bin/
 tests/**/obj/
 TestResults/
+
+# ===== Flutter app (mobile/cleversys_mobile) =====
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+build/
+*.iml
+mobile/cleversys_mobile/android/.gradle/
+mobile/cleversys_mobile/android/app/debug/
+mobile/cleversys_mobile/android/app/profile/
+mobile/cleversys_mobile/android/app/release/
+mobile/cleversys_mobile/ios/Flutter/.last_build_id

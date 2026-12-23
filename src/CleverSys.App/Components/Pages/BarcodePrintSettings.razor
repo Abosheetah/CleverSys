@@ -3,8 +3,10 @@
 @using CleverSys.Application.Features.Printing.Dtos
 @using CleverSys.Domain.Enums
 @using CleverSys.Domain.Entities
+@using CleverSys.App.Services.Printing
 @using MediatR
 @inject ISender Sender
+@inject IInstalledPrinterProvider InstalledPrinters
 
 <PageTitle>إعدادات طباعة الباركود</PageTitle>
 
@@ -30,23 +32,50 @@
     else
     {
         <div class="form-section-title">الطابعات</div>
+        <p class="page-desc" style="margin:-6px 0 10px">
+            لغة الأوامر بتتحدد لكل طابعة: TSPL لطابعات Xprinter وTSC، وZPL لطابعات Zebra.
+            اختار موديل الطابعة من القائمة فيمتلأ عرض الملصق والدقة، أو اكتبهم بنفسك لو الموديل مش موجود.
+            عرض الملصق لازم يطابق عرض رأس الطباعة — XP-235B: 56 مم = 448 نقطة عند 203 dpi.
+        </p>
         @foreach (var p in printers)
         {
             <div class="form-row-card">
                 <div class="row-head">
                     <div>
                         <h2 class="row-title">@p.Name <span class="badge-info">@p.ConnectionType</span></h2>
-                        <p class="row-desc">ملصق @p.LabelWidth×@p.LabelHeight مم — دقة @p.Dpi dpi — @p.PortOrAddress</p>
+                        <p class="row-desc">ملصق @p.LabelWidth×@p.LabelHeight مم (@Dots(p.LabelWidth, p.Dpi)×@Dots(p.LabelHeight, p.Dpi) نقطة) — دقة @p.Dpi dpi — @p.PortOrAddress</p>
+                        @if (installedPrinters.Count > 0 && !IsInstalled(p.Name))
+                        {
+                            <p class="row-desc text-danger">الطابعة «@p.Name» غير مثبتة على الجهاز — اختر طابعة من القائمة.</p>
+                        }
                     </div>
                 </div>
 
                 <div class="form-grid form-grid-3" style="margin-top:10px">
-                    <label class="field">الاسم
-                        <input class="form-control" @bind="@p.Name" @bind:event="oninput" />
+                    <label class="field">الطابعة
+                        @if (installedPrinters.Count > 0)
+                        {
+                            <select class="form-control" @bind="@p.Name">
+                                @if (!IsInstalled(p.Name))
+                                {
+                                    <option value="@p.Name">@p.Name — غير مثبتة</option>
+                                }
+                                @foreach (var queue in installedPrinters)
+                                {
+                                    <option value="@queue">@queue</option>
+                                }
+                            </select>
+                        }
+                        else
+                        {
+                            <input class="form-control" @bind="@p.Name" @bind:event="oninput" />
+                        }
                     </label>
-                    <label class="field">نوع الاتصال
+                    <label class="field">لغة أوامر الطابعة
                         <select class="form-control" @bind="@p.ConnectionType">
-                            <option value="ZPL">ZPL</option>
+                            <option value="TSPL">TSPL — Xprinter / TSC (وضع الملصقات)</option>
+                            <option value="ZPL">ZPL — Zebra</option>
+                            <option value="ESCPOS">ESC/POS — وضع الإيصالات (الملصق يتبعت صورة)</option>
                             <option value="EPL">EPL</option>
                             <option value="HTTP">HTTP</option>
                             <option value="USB">USB</option>
@@ -61,8 +90,28 @@
                     <label class="field">الارتفاع (مم)
                         <input class="form-control" type="number" min="20" max="400" @bind="@p.LabelHeight" />
                     </label>
+                    <label class="field">موديل الطابعة (يملأ العرض والدقة)
+                        <select class="form-control" @onchange="e => ApplyPreset(p, e.Value?.ToString())">
+                            <option value="">— مخصص —</option>
+                            @foreach (var preset in LabelPrinterPresets.All)
+                            {
+                                <option value="@preset.Display">@preset.Display</option>
+                            }
+                        </select>
+                    </label>
                     <label class="field">الدقة (dpi)
-                        <input class="form-control" type="number" min="150" max="600" @bind="@p.Dpi" />
+                        <select class="form-control" @bind="@p.Dpi">
+                            @if (p.Dpi != 203 && p.Dpi != 300)
+                            {
+                                <option value="@p.Dpi">@p.Dpi</option>
+                            }
+                            <option value="203">203</option>
+                            <option value="300">300</option>
+                        </select>
+                    </label>
+                    <label class="field">الفجوة بين الملصقات (مم)
+                        <input class="form-control" type="number" min="0" max="50" @bind="@p.GapSensor" />
+                        <span class="row-desc">0 = ملصقات ملتصقة (ورق مستمر)</span>
                     </label>
                 </div>
 
@@ -89,6 +138,28 @@
                 @if (newPrinterMsg != null)
                 {
                     <span class="form-msg @(newPrinterMsgIsErr ? "text-danger" : "text-ok")">@newPrinterMsg</span>
+                }
+            </div>
+        </div>
+
+        <div class="form-section-title">طابعة الإيصالات</div>
+        <div class="form-row-card">
+            <label class="field">طابعة الريسيت
+                <select class="form-control" @bind="receiptPrinterName">
+                    <option value="">(الافتراضية في ويندوز)</option>
+                    @foreach (var name in installedPrinters)
+                    {
+                        <option value="@name">@name</option>
+                    }
+                </select>
+            </label>
+            <div class="form-actions">
+                <button class="btn btn-primary" disabled="@receiptPrinterBusy" @onclick="SaveReceiptPrinter">
+                    @(receiptPrinterBusy ? "جارٍ الحفظ…" : "حفظ طابعة الريسيت")
+                </button>
+                @if (receiptPrinterMsg != null)
+                {
+                    <span class="form-msg @(receiptPrinterMsgIsErr ? "text-danger" : "text-ok")">@receiptPrinterMsg</span>
                 }
             </div>
         </div>
@@ -190,6 +261,7 @@
     private readonly List<PrinterEdit> printers = new();
     private readonly List<TemplateEdit> templates = new();
     private bool loading = true;
+    private IReadOnlyList<string> installedPrinters = Array.Empty<string>();
     private string? loadError;
     private bool newPrinterBusy;
     private string? newPrinterMsg;
@@ -202,11 +274,12 @@
     {
         public Guid Id { get; init; }
         public string Name { get; set; } = string.Empty;
-        public string ConnectionType { get; set; } = "ZPL";
+        public string ConnectionType { get; set; } = "TSPL";
         public string PortOrAddress { get; set; } = string.Empty;
         public int Dpi { get; set; } = 203;
         public int LabelWidth { get; set; } = 104;
         public int LabelHeight { get; set; } = 38;
+        public int GapSensor { get; set; }
         public bool IsActive { get; set; }
         public bool Busy { get; set; }
         public string? Msg { get; set; }
@@ -235,8 +308,43 @@
         public bool MsgIsErr { get; set; }
     }
 
+    private readonly IReceiptPrinterSetting receiptPrinterSetting = new ReceiptPrinterSetting();
+    private string receiptPrinterName = string.Empty;
+    private bool receiptPrinterBusy;
+    private string? receiptPrinterMsg;
+    private bool receiptPrinterMsgIsErr;
+
+    /// <summary>
+    /// بيحفظ اسم طابعة الريسيت في ملف JSON محلي (مش في قاعدة البيانات).
+    /// القيمة الفاضية = الافتراضية في ويندوز.
+    /// </summary>
+    private async Task SaveReceiptPrinter()
+    {
+        receiptPrinterBusy = true;
+        receiptPrinterMsg = null;
+        try
+        {
+            await receiptPrinterSetting.SetPrinterNameAsync(receiptPrinterName);
+            receiptPrinterMsgIsErr = false;
+            receiptPrinterMsg = string.IsNullOrWhiteSpace(receiptPrinterName)
+                ? "تم الحفظ: الريسيت هيطبع على الافتراضية في ويندوز."
+                : $"تم الحفظ: الريسيت هيطبع على «{receiptPrinterName}».";
+        }
+        catch (Exception)
+        {
+            receiptPrinterMsgIsErr = true;
+            receiptPrinterMsg = "تعذّر حفظ إعداد طابعة الريسيت.";
+        }
+        finally
+        {
+            receiptPrinterBusy = false;
+        }
+    }
+
     protected override async Task OnInitializedAsync()
     {
+        installedPrinters = LoadInstalledPrinters();
+        receiptPrinterName = receiptPrinterSetting.GetPrinterName() ?? string.Empty;
         var printersResult = await Sender.Send(new GetPrinterConfigurationsQuery(IncludeInactive: true));
         var templatesResult = await Sender.Send(new GetLabelTemplatesQuery(IncludeInactive: true));
         if (!printersResult.IsSuccess || !templatesResult.IsSuccess)
@@ -257,6 +365,7 @@
                 Dpi = p.Dpi,
                 LabelWidth = p.LabelWidth,
                 LabelHeight = p.LabelHeight,
+                GapSensor = p.GapSensor,
                 IsActive = p.IsActive,
             });
         }
@@ -300,6 +409,7 @@
                 Dpi: p.Dpi,
                 LabelWidth: p.LabelWidth,
                 LabelHeight: p.LabelHeight,
+                GapSensor: p.GapSensor,
                 IsActive: p.IsActive));
             p.MsgIsErr = !res.IsSuccess;
             p.Msg = res.IsSuccess ? "تم حفظ الطابعة." : res.Error;
@@ -342,8 +452,8 @@
         try
         {
             var res = await Sender.Send(new CreatePrinterConfigurationCommand(
-                Name: $"طابعة باركود {printers.Count + 1}",
-                ConnectionType: "ZPL",
+                Name: installedPrinters.FirstOrDefault() ?? $"طابعة باركود {printers.Count + 1}",
+                ConnectionType: "TSPL",
                 PortOrAddress: "localhost"));
             newPrinterMsgIsErr = !res.IsSuccess;
             newPrinterMsg = res.IsSuccess ? "تم إنشاء الطابعة." : res.Error;
@@ -359,6 +469,7 @@
                     Dpi = p.Dpi,
                     LabelWidth = p.LabelWidth,
                     LabelHeight = p.LabelHeight,
+                    GapSensor = p.GapSensor,
                     IsActive = p.IsActive,
                 });
             }
@@ -367,6 +478,21 @@
         {
             newPrinterBusy = false;
         }
+    }
+
+    /// <summary>
+    /// ترتيب الحقول اللي بيتطبع: الباركود والاسم دايماً، والباقي حسب اختيارات الشاشة.
+    /// قبل كده الشاشة كانت بتحفظ الأعلام بس، وFieldOrder يفضل على قيمته الافتراضية (كل الحقول)
+    /// فالمخزن والسعر يظهروا حتى لو مش مختارين.
+    /// </summary>
+    private static string BuildFieldOrder(bool includePrice, bool includeExpiryDate, bool includeWarehouse, bool includeLocation)
+    {
+        var fields = new List<string> { "barcode", "name" };
+        if (includePrice) fields.Add("price");
+        if (includeExpiryDate) fields.Add("expiry");
+        if (includeWarehouse) fields.Add("warehouse");
+        if (includeLocation) fields.Add("location");
+        return string.Join(',', fields);
     }
 
     private async Task SaveTemplate(TemplateEdit t)
@@ -385,6 +511,7 @@
                 IncludeExpiryDate: t.IncludeExpiryDate,
                 IncludeWarehouse: t.IncludeWarehouse,
                 IncludeLocation: t.IncludeLocation,
+                FieldOrder: BuildFieldOrder(t.IncludePrice, t.IncludeExpiryDate, t.IncludeWarehouse, t.IncludeLocation),
                 TextFont: t.TextFont,
                 TextFontSize: t.TextFontSize,
                 TextBold: t.TextBold,
@@ -465,6 +592,46 @@
             newTemplateBusy = false;
         }
     }
+
+    /// <summary>طوابير الطباعة المثبتة على ويندوز — مصدر اختيار الطابعة.</summary>
+    private IReadOnlyList<string> LoadInstalledPrinters()
+    {
+        try
+        {
+            return InstalledPrinters.GetInstalledPrinters();
+        }
+        catch
+        {
+            return Array.Empty<string>();
+        }
+    }
+
+    private bool IsInstalled(string? name) =>
+        !string.IsNullOrWhiteSpace(name)
+        && installedPrinters.Any(q => string.Equals(q, name.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// اختيار موديل من القائمة بيملأ عرض الملصق والدقة والفجوة من كتالوج المصنّع.
+    /// الارتفاع بيفضل زي ما هو لأن ارتفاع الملصق بيخص الورق اللي عنده، مش الطابعة.
+    /// </summary>
+    private void ApplyPreset(PrinterEdit printer, string? display)
+    {
+        var preset = LabelPrinterPresets.Find(display);
+        if (preset is null)
+        {
+            return;
+        }
+
+        printer.LabelWidth = preset.PrintWidthMm;
+        printer.Dpi = preset.Dpi;
+        printer.GapSensor = preset.GapMm;
+        printer.Msg = $"اتملأت أبعاد {preset.Model} — راجع الارتفاع واحفظ الطابعة.";
+        printer.MsgIsErr = false;
+    }
+
+    /// <summary>عرض/ارتفاع الملصق بالنقاط عند دقة الطابعة — نفس حساب أوامر ZPL/TSPL.</summary>
+    private static int Dots(int millimeters, int dpi) =>
+        (int)Math.Round(millimeters / 25.4 * dpi, MidpointRounding.AwayFromZero);
 
     private static string SymbologyLabel(BarcodeSymbology type) => type switch
     {

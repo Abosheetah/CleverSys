@@ -1,0 +1,136 @@
+import 'dart:math';
+
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../api/api_client.dart';
+import 'device_info.dart';
+import 'local_store.dart';
+import 'permissions.dart';
+import 'repository.dart';
+
+/// حالة التطبيق المشتركة: الجلسة، الدور، الصلاحيات، السيرفر، آخر مزامنة.
+class AppState extends ChangeNotifier {
+  AppState({
+    required this.api,
+    required this.store,
+    required this.prefs,
+    required this.repository,
+    required this.device,
+  });
+
+  final ApiClient api;
+  final LocalStore store;
+  final SharedPreferences prefs;
+  final Repository repository;
+
+  /// نوع الجهاز وموديله — بيتسجل على كل سند بيتسجل من التطبيق.
+  final DeviceIdentity device;
+
+  static const _kBaseUrl = 'baseUrl';
+  static const _kToken = 'token';
+  static const _kTokenExpiry = 'tokenExpiry';
+  static const _kDisplayName = 'displayName';
+  static const _kUsername = 'username';
+  static const _kRole = 'role';
+  static const _kPermissions = 'permissions';
+  static const _kLastSync = 'lastSyncUtc';
+  static const _kDeviceTag = 'deviceTag';
+
+  String get baseUrl => api.baseUrl;
+  String get displayName => prefs.getString(_kDisplayName) ?? prefs.getString(_kUsername) ?? '';
+  String get role => prefs.getString(_kRole) ?? '';
+
+  /// الصلاحيات الفعلية اللي راجعة من السيرفر (نفس سياسة البرنامج).
+  int get permissions => prefs.getInt(_kPermissions) ?? 0;
+
+  bool get isLoggedIn {
+    final token = prefs.getString(_kToken);
+    if (token == null || token.isEmpty) return false;
+    final expiry = DateTime.tryParse(prefs.getString(_kTokenExpiry) ?? '');
+    if (expiry != null && expiry.isBefore(DateTime.now().toUtc())) return false;
+    return true;
+  }
+
+  bool get isCashier => role == 'Cashier';
+
+  /// السندات لصاحب المحل والمدير بس — الكاشير مالوش سندات في النسخة دي.
+  bool get canUseVouchers => role == 'Admin' || role == 'Manager';
+
+  /// معرّف قصير للجهاز بيتحفظ أول مرة — بيتبعت مع كل سند عشان البرنامج يعرف
+  /// الحركة جت من أنهي جهاز (مش سر ولا معرّف شخصي).
+  String get deviceTag {
+    final existing = prefs.getString(_kDeviceTag);
+    if (existing != null && existing.isNotEmpty) {
+      return existing;
+    }
+
+    final random = Random.secure();
+    final suffix = List<int>.generate(3, (_) => random.nextInt(256))
+        .map((b) => b.toRadixString(16).padLeft(2, '0'))
+        .join();
+    final platform = kIsWeb ? 'web' : defaultTargetPlatform.name;
+    final tag = '$platform-$suffix';
+    prefs.setString(_kDeviceTag, tag);
+    return tag;
+  }
+
+  /// اسم الدور اللي يظهر في الشاشة.
+  String get roleLabel => switch (role) {
+        'Admin' => 'صاحب المحل',
+        'Manager' => 'مدير',
+        'Cashier' => 'كاشير',
+        'Viewer' => 'مشاهدة',
+        _ => '',
+      };
+
+  bool get canUseShifts => Permissions.has(permissions, Permissions.shifts);
+
+  /// البيع من الموبايل: صلاحية نقطة البيع أو المبيعات — زي البرنامج.
+  bool get canSell =>
+      Permissions.has(permissions, Permissions.quickSale) ||
+      Permissions.has(permissions, Permissions.sales);
+
+  /// المدير وصاحب المحل بس اللي يقدروا يوافقوا على خصم أعلى من المسموح للكاشير.
+  bool get canApproveDiscount => role == 'Admin' || role == 'Manager';
+  bool get canSeeItems => Permissions.has(permissions, Permissions.items);
+  bool get canSeeDebts => Permissions.has(permissions, Permissions.customerLedger);
+  bool get canSeeReports => Permissions.has(permissions, Permissions.reports);
+
+  DateTime? get lastSync {
+    final value = prefs.getString(_kLastSync);
+    return value == null ? null : DateTime.tryParse(value)?.toLocal();
+  }
+
+  Future<void> setServer(String url) async {
+    api.baseUrl = url;
+    await prefs.setString(_kBaseUrl, api.baseUrl);
+    notifyListeners();
+  }
+
+  Future<void> saveSession(LoginResult result) async {
+    api.token = result.token;
+    await prefs.setString(_kToken, result.token);
+    await prefs.setString(_kTokenExpiry, result.expiresAtUtc.toIso8601String());
+    await prefs.setString(_kUsername, result.username);
+    await prefs.setString(_kDisplayName, result.displayName);
+    await prefs.setString(_kRole, result.role);
+    await prefs.setInt(_kPermissions, result.permissions);
+    notifyListeners();
+  }
+
+  Future<void> logout() async {
+    api.token = null;
+    await prefs.remove(_kToken);
+    await prefs.remove(_kTokenExpiry);
+    await prefs.remove(_kRole);
+    await prefs.remove(_kPermissions);
+    notifyListeners();
+  }
+
+  Future<void> markSynced(DateTime when) async {
+    await prefs.setString(_kLastSync, when.toUtc().toIso8601String());
+    notifyListeners();
+  }
+}
+

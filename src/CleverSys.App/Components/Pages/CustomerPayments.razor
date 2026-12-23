@@ -42,6 +42,7 @@
                         <th>المبلغ</th>
                         <th>النوع</th>
                         <th>الحالة</th>
+                        <th>سجّله</th>
                         <th></th>
                     </tr>
                 </thead>
@@ -49,7 +50,7 @@
                     @if (!payments.Any())
                     {
                         <tr>
-                            <td colspan="7" class="text-center" style="padding:34px">
+                            <td colspan="8" class="text-center" style="padding:34px">
                                 لا توجد سندات قبض بعد — أضف سنداً جديداً من الزر أعلاه.
                             </td>
                         </tr>
@@ -68,6 +69,13 @@
                                     <span class="badge @(p.IsFullyAllocated ? "badge-ok" : "badge-muted")">
                                         @(p.IsFullyAllocated ? "مخصص بالكامل" : "جزئي التخصيص")
                                     </span>
+                                </td>
+                                <td>
+                                    <div>@(string.IsNullOrWhiteSpace(p.CreatedBy) ? "—" : p.CreatedBy)</div>
+                                    @if (p.IsFromMobile)
+                                    {
+                                        <span class="badge badge-muted">من تطبيق الموبايل</span>
+                                    }
                                 </td>
                                 <td>
                                     <button class="btn btn-sm btn-outline" disabled="@(printingId == p.Id)" @onclick="() => Print(p.Id)">
