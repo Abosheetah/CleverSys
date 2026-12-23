@@ -97,6 +97,24 @@
             <p class="form-hint">@ActiveNote</p>
         }
 
+        @if (activeKind == PrintKinds.Receipt)
+        {
+            <div class="form-actions" style="margin:8px 0">
+                <button class="btn btn-outline" @onclick="PreviewLastReceiptAsync">معاينة آخر إيصال</button>
+            </div>
+            @if (receiptPreviewDataUri != null)
+            {
+                <div style="margin:12px 0">
+                    <img src="@receiptPreviewDataUri" alt="معاينة آخر إيصال"
+                         style="max-width:320px;image-rendering:pixelated;border:1px solid #ccc" />
+                </div>
+            }
+            @if (receiptPreviewNote != null)
+            {
+                <p class="form-hint">@receiptPreviewNote</p>
+            }
+        }
+
         <div class="form-actions">
             <button class="btn btn-primary" disabled="@saving" @onclick="SaveAsync">
                 @(saving ? "جارٍ الحفظ…" : "حفظ")
@@ -149,6 +167,48 @@
         displayBackground = display.Background;
         displayForeground = display.Foreground;
         await RefreshPreviewAsync();
+    }
+
+    /// <summary>
+    /// معاينة آخر إيصال مطبوع: نفس الصورة اللي بيبعتها مسار الطباعة (IReceiptImageRenderer.BuildPng).
+    /// لو مفيش مهمة ريسيت مطبوعة، رسالة واضحة بدل صورة فاضية.
+    /// </summary>
+    private async Task PreviewLastReceiptAsync()
+    {
+        receiptPreviewDataUri = null;
+        receiptPreviewNote = null;
+
+        try
+        {
+            var recent = await Sender.Send(new GetRecentPrintedJobsQuery(20));
+            var job = recent.IsSuccess
+                ? recent.Value?.FirstOrDefault(j => j.PrintJobType == PrintJobType.Receipt)
+                : null;
+
+            if (job is null)
+            {
+                receiptPreviewNote = "مفيش إيصال مطبوع لسه — اطبع فاتورة الأول.";
+                return;
+            }
+
+            var preview = await Sender.Send(new GetReceiptPreviewQuery(job.DocumentType, job.DocumentId, job.IsReprint));
+            if (!preview.IsSuccess || preview.Value is null)
+            {
+                receiptPreviewNote = preview.Error ?? "تعذّر تجهيز معاينة الإيصال.";
+                return;
+            }
+
+            var data = preview.Value;
+            var lines = await ReceiptDocumentLines.ResolveAsync(Sender, data.Job);
+            var png = new ReceiptImageRenderer().BuildPng(data.Job, data.Template, data.Profile, data.Branch, lines);
+
+            receiptPreviewDataUri = $"data:image/png;base64,{Convert.ToBase64String(png)}";
+            receiptPreviewNote = $"آخر إيصال: {data.Job.DocumentNumber} — نفس الصورة اللي بتتبعت للطابعة.";
+        }
+        catch (Exception ex)
+        {
+            receiptPreviewNote = $"تعذّر بناء معاينة الإيصال: {ex.Message}";
+        }
     }
 
     /// <summary>
@@ -260,6 +320,8 @@
     private LabelColor displayBackground = LabelColor.White;
     private LabelColor displayForeground = LabelColor.Black;
     private string? previewDataUri;
+    private string? receiptPreviewDataUri;
+    private string? receiptPreviewNote;
     private string? previewNote;
 
     /// <summary>بيانات صنف تجريبي للمعاينة — عشان المستخدم يشوف الشكل قبل الطباعة.</summary>
