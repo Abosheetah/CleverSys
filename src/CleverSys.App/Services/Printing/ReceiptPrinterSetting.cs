@@ -16,6 +16,11 @@ public interface IReceiptPrinterSetting
     string? GetPrinterName(string printKind);
 
     Task SetPrinterNameAsync(string printKind, string? printerName, CancellationToken ct = default);
+
+    /// <summary>شكل الملصق (محاذاة وألوان). أي خطأ في الملف بيرجع الافتراضي.</summary>
+    LabelDisplayOptions GetLabelDisplay();
+
+    Task SetLabelDisplayAsync(LabelDisplayOptions options, CancellationToken ct = default);
 }
 
 /// <summary>أنواع الطباعة اللي ليها طابعة خاصة — زوّد هنا لما نضيف نوع جديد.</summary>
@@ -53,6 +58,19 @@ public sealed class PrintSettingsFile
 
     /// <summary>الشكل القديم (طابعة الإيصالات لوحدها) — بيتقرا للتوافق.</summary>
     public string? ReceiptPrinterName { get; set; }
+
+    /// <summary>شكل الملصق: المحاذاة وألوان الخلفية والخط.</summary>
+    public LabelDisplaySettings? LabelDisplay { get; set; }
+}
+
+/// <summary>شكل الملصق في الملف — نصوص عشان الملف يفضل مقروء.</summary>
+public sealed class LabelDisplaySettings
+{
+    public string? Alignment { get; set; }
+
+    public string? Background { get; set; }
+
+    public string? Foreground { get; set; }
 }
 
 /// <summary>
@@ -116,6 +134,35 @@ public sealed class ReceiptPrinterSetting : IReceiptPrinterSetting
         {
             settings.ReceiptPrinterName = settings.Printers[printKind];
         }
+
+        var directory = Path.GetDirectoryName(_path);
+        if (!string.IsNullOrEmpty(directory))
+        {
+            Directory.CreateDirectory(directory);
+        }
+
+        await File.WriteAllTextAsync(_path, JsonSerializer.Serialize(settings, JsonOptions), ct);
+    }
+
+    public LabelDisplayOptions GetLabelDisplay()
+    {
+        var display = ReadFile()?.LabelDisplay;
+        return display is null
+            ? LabelDisplayOptions.Default
+            : LabelDisplayOptions.Parse(display.Alignment, display.Background, display.Foreground);
+    }
+
+    public async Task SetLabelDisplayAsync(LabelDisplayOptions options, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+
+        var settings = ReadFile() ?? new PrintSettingsFile();
+        settings.LabelDisplay = new LabelDisplaySettings
+        {
+            Alignment = options.Alignment.ToString(),
+            Background = options.Background.ToString(),
+            Foreground = options.Foreground.ToString(),
+        };
 
         var directory = Path.GetDirectoryName(_path);
         if (!string.IsNullOrEmpty(directory))
