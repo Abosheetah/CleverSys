@@ -265,6 +265,14 @@ class Repository {
     return null;
   }
 
+  /// الورديات المفتوحة — لصاحب المحل والمدير بس (السيرفر بيرفض غيرهم).
+  Future<List<ShiftInfo>> openShifts() async {
+    final json = await api.getRaw('/api/shifts/open');
+    return (json as List)
+        .map((e) => ShiftInfo.fromJson((e as Map).cast<String, dynamic>()))
+        .toList();
+  }
+
   /// ملخص الإقفال: المتوقع في الخزنة، الوارد، والصادر.
   Future<ShiftSummary> shiftSummary() async {
     final json = await api.getJson('/api/shifts/current/summary');
@@ -398,3 +406,4 @@ class VoucherSyncSummary {
 
   bool get isEmpty => sent == 0 && failed == 0;
 }
+

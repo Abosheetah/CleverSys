@@ -1015,6 +1015,7 @@ class SaleDraft {
     required this.paymentType,
     this.customerId,
     this.customerName,
+    this.shiftId,
     this.paidAmount = 0,
     this.notes,
     required this.lines,
@@ -1028,6 +1029,10 @@ class SaleDraft {
   final String paymentType;
   final String? customerId;
   final String? customerName;
+
+  /// الوردية اللي الفاتورة هتتسجل عليها — بتيجي من صاحب المحل/المدير بس،
+  /// وغيرهم بتفضل فاضية والسيرفر بياخد ورديته المفتوحة.
+  final String? shiftId;
   final double paidAmount;
   final String? notes;
   final List<SaleDraftLine> lines;
@@ -1044,13 +1049,15 @@ class SaleDraft {
 
   double get remaining => subTotal - paidNow;
 
-  SaleDraft copyWith({List<SaleDraftLine>? lines, double? paidAmount, String? notes}) => SaleDraft(
+  SaleDraft copyWith({List<SaleDraftLine>? lines, double? paidAmount, String? notes, String? shiftId}) =>
+      SaleDraft(
         clientRequestId: clientRequestId,
         warehouseId: warehouseId,
         warehouseName: warehouseName,
         paymentType: paymentType,
         customerId: customerId,
         customerName: customerName,
+        shiftId: shiftId ?? this.shiftId,
         paidAmount: paidAmount ?? this.paidAmount,
         notes: notes ?? this.notes,
         lines: lines ?? this.lines,
@@ -1068,6 +1075,7 @@ class SaleDraft {
         'paidAmount': paidNow,
         'notes': (notes == null || notes!.trim().isEmpty) ? null : notes!.trim(),
         'clientRequestId': clientRequestId,
+        'shiftId': shiftId,
         'managerUsername': managerUsername,
         'managerPassword': managerPassword,
         'allowExpiredLots': allowExpiredLots,
@@ -1081,6 +1089,7 @@ class SaleDraft {
         'paymentType': paymentType,
         'customerId': customerId,
         'customerName': customerName,
+        'shiftId': shiftId,
         'paidAmount': paidAmount,
         'notes': notes,
         'lines': lines.map((l) => l.toJson()).toList(),
@@ -1093,6 +1102,7 @@ class SaleDraft {
         paymentType: _s(j['paymentType']),
         customerId: j['customerId'] == null ? null : _s(j['customerId']),
         customerName: j['customerName'] == null ? null : _s(j['customerName']),
+        shiftId: j['shiftId'] == null ? null : _s(j['shiftId']),
         paidAmount: _d(j['paidAmount']),
         notes: j['notes'] == null ? null : _s(j['notes']),
         lines: ((j['lines'] as List?) ?? const [])
@@ -1239,3 +1249,4 @@ class PendingSale {
         lastError: row['last_error'] == null ? null : '${row['last_error']}',
       );
 }
+
