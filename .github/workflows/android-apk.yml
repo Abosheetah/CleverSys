@@ -8,7 +8,7 @@ permissions:
 
 jobs:
   build-apk:
-    name: Build Android APK (release)
+    name: Build Android APK (release, split per ABI)
     runs-on: ubuntu-latest
 
     steps:
@@ -28,23 +28,27 @@ jobs:
         working-directory: mobile/cleversys_mobile
         run: flutter pub get
 
-      - name: Build release APK
+      - name: Build release APKs (split per ABI)
         working-directory: mobile/cleversys_mobile
-        run: flutter build apk --release
+        run: flutter build apk --release --split-per-abi
 
-      - name: Upload APK artifact
+      - name: Show APK sizes
+        working-directory: mobile/cleversys_mobile/build/app/outputs/flutter-apk
+        run: ls -l *.apk
+
+      - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: cleversys-mobile-apk
-          path: mobile/cleversys_mobile/build/app/outputs/flutter-apk/app-release.apk
+          name: cleversys-mobile-apk-split
+          path: mobile/cleversys_mobile/build/app/outputs/flutter-apk/*.apk
           retention-days: 30
 
-      - name: Attach APK to a prerelease
+      - name: Attach APKs to a prerelease
         continue-on-error: true
         uses: softprops/action-gh-release@v2
         with:
           tag_name: mobile-apk-build
           name: CleverSys mobile APK
           prerelease: true
-          body: CleverSys mobile (Flutter) release APK built from main for testing.
-          files: mobile/cleversys_mobile/build/app/outputs/flutter-apk/app-release.apk
+          body: CleverSys mobile (Flutter) release APKs built from main for testing (split per ABI).
+          files: mobile/cleversys_mobile/build/app/outputs/flutter-apk/*.apk
