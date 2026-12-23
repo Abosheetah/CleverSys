@@ -4,6 +4,7 @@
 @using MediatR
 @inject ISender Sender
 @inject ICurrentUser CurrentUser
+@inject CleverSys.App.Services.IFolderPickerService FolderPicker
 
 <PageTitle>النسخ الاحتياطي</PageTitle>
 
@@ -61,6 +62,7 @@
             </p>
 
             <div class="form-actions">
+                <button class="btn btn-outline" disabled="@busy" @onclick="PickFolderAsync">اختيار مجلد…</button>
                 <button class="btn btn-outline" disabled="@busy" @onclick="UseDefaultFolderAsync">استخدام المجلد الافتراضي</button>
                 <button class="btn btn-outline" disabled="@busy" @onclick="SaveSettingsAsync">@(busy ? "…" : "حفظ الإعدادات")</button>
                 <button class="btn btn-primary" disabled="@busy" @onclick="BackupNowAsync">نسخ احتياطي الآن</button>
@@ -168,6 +170,16 @@
         finally
         {
             loading = false;
+        }
+    }
+
+    private async Task PickFolderAsync()
+    {
+        var picked = await FolderPicker.PickFolderAsync(_folder);
+
+        if (!string.IsNullOrWhiteSpace(picked))
+        {
+            _folder = picked;
         }
     }
 
