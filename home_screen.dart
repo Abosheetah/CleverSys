@@ -8,9 +8,12 @@ import 'settings_screen.dart';
 import 'today_screen.dart';
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, required this.state});
+  const HomeScreen({super.key, required this.state, this.isAdmin = false});
 
   final AppState state;
+
+  /// الأدمن بس هو اللي بيشوف المديونيات. غير الأدمن بيع بس في ورديته.
+  final bool isAdmin;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -24,7 +27,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final tabs = [
       TodayScreen(state: widget.state),
       LowStockScreen(state: widget.state),
-      DebtsScreen(state: widget.state),
+      if (widget.isAdmin) DebtsScreen(state: widget.state),
     ];
 
     return Scaffold(
@@ -55,22 +58,23 @@ class _HomeScreenState extends State<HomeScreen> {
         onDestinationSelected: (value) => setState(() => _index = value),
         backgroundColor: Colors.white,
         indicatorColor: CleverColors.brandGreenSoft,
-        destinations: const [
-          NavigationDestination(
+        destinations: [
+          const NavigationDestination(
             icon: Icon(Icons.today_outlined),
             selectedIcon: Icon(Icons.today, color: CleverColors.brandGreen),
             label: 'النهاردة',
           ),
-          NavigationDestination(
+          const NavigationDestination(
             icon: Icon(Icons.inventory_2_outlined),
             selectedIcon: Icon(Icons.inventory_2, color: CleverColors.brandGreen),
             label: 'قرب يخلص',
           ),
-          NavigationDestination(
-            icon: Icon(Icons.account_balance_wallet_outlined),
-            selectedIcon: Icon(Icons.account_balance_wallet, color: CleverColors.brandGreen),
-            label: 'المديونيات',
-          ),
+          if (widget.isAdmin)
+            const NavigationDestination(
+              icon: Icon(Icons.account_balance_wallet_outlined),
+              selectedIcon: Icon(Icons.account_balance_wallet, color: CleverColors.brandGreen),
+              label: 'المديونيات',
+            ),
         ],
       ),
     );
