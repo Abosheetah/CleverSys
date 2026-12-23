@@ -73,6 +73,25 @@
             </div>
         }
 
+        @if (activeKind == PrintKinds.Barcode)
+        {
+            @if (previewDataUri != null)
+            {
+                <div style="margin:12px 0">
+                    <img src="@previewDataUri" alt="معاينة الملصق"
+                         style="width:100%;max-width:560px;image-rendering:pixelated;border:1px solid #ccc" />
+                </div>
+                <p class="form-hint">
+                    المعاينة بنفس دقة الطابعة ونفس مكوّنات الطباعة (نص + باركود + ألوان)، ببيانات صنف تجريبي.
+                    أعمدة الباركود في الطباعة بيرسمها فيرموير الطابعة — المعاينة بنفس القيمة والترميز والمكان والحجم.
+                </p>
+            }
+            else if (previewNote != null)
+            {
+                <p class="form-hint">@previewNote</p>
+            }
+        }
+
         @if (ActiveNote != null)
         {
             <p class="form-hint">@ActiveNote</p>
@@ -129,6 +148,64 @@
         displayAlignment = display.Alignment;
         displayBackground = display.Background;
         displayForeground = display.Foreground;
+        await RefreshPreviewAsync();
+    }
+
+    /// <summary>
+    /// بتبني المعاينة من نفس مكوّنات الطباعة (LabelImageRenderer + LabelBarcodeComposer)
+    /// بنفس دقة الطابعة — يعني الصورة اللي بتعرض هي نفس تخطيط اللي بيتبعت للطابعة.
+    /// </summary>
+    private async Task RefreshPreviewAsync()
+    {
+        previewDataUri = null;
+        previewNote = null;
+
+        try
+        {
+            if (barcodeConfigs.Count == 0)
+            {
+                previewNote = "مفيش طابعة ملصقات معرّفة، فمفيش معاينة.";
+                return;
+            }
+
+            var templatesResult = await Sender.Send(new GetLabelTemplatesQuery(IncludeInactive: false));
+            var template = templatesResult.IsSuccess ? templatesResult.Value?.FirstOrDefault() : null;
+            if (template is null)
+            {
+                previewNote = "مفيش قالب ملصق مفعّل.";
+                return;
+            }
+
+            Guid? configId = Guid.TryParse(selectedBarcodeConfigId, out var parsedId)
+                ? parsedId
+                : template.PrinterConfigurationId;
+
+            if (configId is null)
+            {
+                previewNote = "القالب مش مربوط بطابعة، فمفيش معاينة.";
+                return;
+            }
+
+            var printerResult = await Sender.Send(new GetPrinterConfigurationQuery(configId.Value));
+            if (!printerResult.IsSuccess || printerResult.Value is null)
+            {
+                previewNote = "تعذّر تحميل إعدادات الطابعة.";
+                return;
+            }
+
+            var renderer = new LabelPreviewRenderer(new LabelImageRenderer());
+            var png = renderer.BuildPng(
+                SampleContent,
+                template,
+                printerResult.Value,
+                new LabelDisplayOptions(displayAlignment, displayBackground, displayForeground));
+
+            previewDataUri = $"data:image/png;base64,{Convert.ToBase64String(png)}";
+        }
+        catch (Exception ex)
+        {
+            previewNote = $"تعذّر بناء المعاينة: {ex.Message}";
+        }
     }
 
     private void SelectTab(string kind)
@@ -150,6 +227,7 @@
                 await printerSetting.SetPrinterNameAsync(PrintKinds.Barcode, selectedBarcodeConfigId);
                 await printerSetting.SetLabelDisplayAsync(new LabelDisplayOptions(
                     displayAlignment, displayBackground, displayForeground));
+                await RefreshPreviewAsync();
                 messageIsError = false;
                 message = string.IsNullOrWhiteSpace(selectedBarcodeConfigId)
                     ? "تم الحفظ: الملصقات هتطبع على الطابعة المربوطة بالقالب."
@@ -181,6 +259,12 @@
     private LabelTextAlignment displayAlignment = LabelTextAlignment.Right;
     private LabelColor displayBackground = LabelColor.White;
     private LabelColor displayForeground = LabelColor.Black;
+    private string? previewDataUri;
+    private string? previewNote;
+
+    /// <summary>بيانات صنف تجريبي للمعاينة — عشان المستخدم يشوف الشكل قبل الطباعة.</summary>
+    private static readonly LabelContent SampleContent =
+        new("629104150021", "صنف تجريبي", "12.50", "2027-06", "المخزن الرئيسي", "رف A1");
     private string selectedBarcodeConfigId = string.Empty;
 
     private async Task LoadBarcodeConfigsAsync()
