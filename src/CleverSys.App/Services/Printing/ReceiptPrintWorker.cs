@@ -313,14 +313,23 @@ public sealed class ReceiptPrintWorker : IReceiptPrintWorker
         var price = item.FinalSellingPrice ?? item.DefaultSellingPrice;
         var stock = item.Stocks.FirstOrDefault(s => s.Quantity > 0) ?? item.Stocks.FirstOrDefault();
 
+        // الصلاحية اللي تتطبع هي صلاحية الدفعة: اللي المستخدم اختارها وقت طلب الطباعة،
+        // وإلا أقرب دفعة انتهاءً (FEFO). لو الصنف مالوش دفعات مسجّلة بنرجع لصلاحية الصنف.
+        var lotsResult = await sender.Send(new GetLabelLotsQuery(job.DocumentId, job.PreferredLotNumber), ct);
+        var lot = lotsResult.IsSuccess ? lotsResult.Value : null;
+        var expiryText = lot?.ExpiryDate is { } lotExpiry
+            ? lotExpiry.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+            : item.ExpiryDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
         return new LabelContent(
             barcode,
             Name: item.Name,
             Price: price > 0 ? price.ToString("N2", CultureInfo.CurrentCulture) : null,
-            Expiry: item.ExpiryDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            Expiry: expiryText,
             Warehouse: stock?.WarehouseName,
             // مفيش حقل «موقع» في بيانات الصنف أو المخزن لحد دلوقتي — بنسيبه فاضي بدل ما نطبع قيمة غلط.
-            Location: null);
+            Location: null,
+            Lot: lot?.LotNumber);
     }
 
     /// <summary>هل القالب فيه أي حقل نصي (غير الباركود) في ترتيب حقوله؟</summary>
@@ -349,4 +358,5 @@ public sealed class ReceiptPrintWorker : IReceiptPrintWorker
     private static string Sanitize(string value) =>
         value.Length == 0 ? "receipt" : new string(value.Select(c => char.IsLetterOrDigit(c) ? c : '-').ToArray());
 }
+
 

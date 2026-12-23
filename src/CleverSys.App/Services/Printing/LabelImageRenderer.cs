@@ -136,6 +136,8 @@ public sealed class LabelImageRenderer : ILabelImageRenderer
         "expiry" => "ينتهي",
         "warehouse" => "المخزن",
         "location" => "الموقع",
+        "lot" => "الدفعة",
         _ => field,
     };
 }
+

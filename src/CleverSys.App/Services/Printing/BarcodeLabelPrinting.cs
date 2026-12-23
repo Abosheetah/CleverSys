@@ -13,7 +13,8 @@ public sealed record LabelContent(
     string? Price = null,
     string? Expiry = null,
     string? Warehouse = null,
-    string? Location = null)
+    string? Location = null,
+    string? Lot = null)
 {
     public string? ValueFor(string field) => field switch
     {
@@ -22,6 +23,7 @@ public sealed record LabelContent(
         "expiry" => Expiry,
         "warehouse" => Warehouse,
         "location" => Location,
+        "lot" => Lot,
         _ => null,
     };
 
@@ -33,7 +35,7 @@ public sealed record LabelContent(
     {
         get
         {
-            foreach (var value in new[] { Name, Price, Expiry, Warehouse, Location })
+            foreach (var value in new[] { Name, Price, Expiry, Warehouse, Location, Lot })
             {
                 if (!string.IsNullOrEmpty(value) && ContainsArabic(value))
                 {
@@ -384,3 +386,4 @@ public sealed class WindowsInstalledPrinterProvider : IInstalledPrinterProvider
             .Cast<string>()
             .Where(name => !string.IsNullOrWhiteSpace(name));
 }
+
