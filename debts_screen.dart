@@ -159,9 +159,9 @@ class _DebtTile extends StatelessWidget {
                       style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: CleverColors.danger),
                     ),
                   )
-                else if (customer.lastInvoiceDate != null)
+                else if (customer.lastMovementDate != null)
                   Text(
-                    'آخر فاتورة ${formatDate(customer.lastInvoiceDate)}',
+                    'آخر حركة ${formatDate(customer.lastMovementDate)}',
                     style: const TextStyle(fontSize: 11, color: CleverColors.textMuted),
                   ),
               ],
