@@ -1,5 +1,7 @@
 @page "/settings/printers"
 @using CleverSys.App.Services.Printing
+@using CleverSys.Application.Features.Printing
+@using CleverSys.Domain.Enums
 @using MediatR
 @inject ISender Sender
 @inject IInstalledPrinterProvider InstalledPrinters
@@ -194,12 +196,12 @@
             var preview = await Sender.Send(new GetReceiptPreviewQuery(job.DocumentType, job.DocumentId, job.IsReprint));
             if (!preview.IsSuccess || preview.Value is null)
             {
-                receiptPreviewNote = preview.Error ?? "تعذّر تجهيز معاينة الإيصال.";
+                receiptPreviewNote = "تعذّر تجهيز معاينة الإيصال.";
                 return;
             }
 
             var data = preview.Value;
-            var lines = await ReceiptDocumentLines.ResolveAsync(Sender, data.Job);
+            var lines = await ReceiptDocumentLines.ResolveAsync(Sender, data.Job, CancellationToken.None);
             var png = new ReceiptImageRenderer().BuildPng(data.Job, data.Template, data.Profile, data.Branch, lines);
 
             receiptPreviewDataUri = $"data:image/png;base64,{Convert.ToBase64String(png)}";
