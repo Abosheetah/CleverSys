@@ -24,12 +24,16 @@ public static class DataEndpoints
             await ApiResponses.SendAsync(mediator, new GetTopSellingItemsQuery(days ?? 30, limit ?? 10), ct));
 
         // ٤) مديونيات العملاء
+        // مديونيات العملاء — للأدمن بس (قاعدة التطبيق: غير الأدمن مايشوفش مديونيات)
         api.MapGet("/customers/debts", async (int? limit, decimal? minBalance, IMediator mediator, CancellationToken ct) =>
-            await ApiResponses.SendAsync(mediator, new GetCustomerDebtsQuery(limit ?? 100, minBalance ?? 0.01m), ct));
+                await ApiResponses.SendAsync(mediator, new GetCustomerDebtsQuery(limit ?? 100, minBalance ?? 0.01m), ct))
+            .AddEndpointFilter<RequireAdminFilter>();
 
         // ٥) تفاصيل عميل
+        // كشف حساب العميل — للأدمن بس
         api.MapGet("/customers/{id:guid}", async (Guid id, IMediator mediator, CancellationToken ct) =>
-            await ApiResponses.SendOrNotFoundAsync(mediator, new GetCustomerSummaryQuery(id), ct));
+                await ApiResponses.SendOrNotFoundAsync(mediator, new GetCustomerSummaryQuery(id), ct))
+            .AddEndpointFilter<RequireAdminFilter>();
 
         // ٦) تفاصيل صنف
         api.MapGet("/items/{id:guid}", async (Guid id, IMediator mediator, CancellationToken ct) =>
