@@ -93,6 +93,22 @@ class Repository {
         (j) => ItemDetails.fromJson(j as Map<String, dynamic>),
       );
 
+  /// حالة الوردية الحالية — بتتقرأ من السيرفر كل مرة، مش من الكاش.
+  Future<Map<String, dynamic>> currentShift() => api.getJson('/api/shifts/current');
+
+  /// سند قبض من داخل صفحة العميل. التحقق والصلاحيات والقيد كلهم على السيرفر.
+  Future<Map<String, dynamic>> createCustomerPayment(
+    String customerId, {
+    required double amount,
+    String method = 'Cash',
+    String? notes,
+  }) =>
+      api.postJson('/api/customers/$customerId/payments', {
+        'amount': amount,
+        'method': method,
+        if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
+      });
+
   /// مزامنة السحب: بنبعت آخر وقت عنده، والسيرفر يرجّع اللي اتغير بعده.
   Future<SyncSnapshot> pullChanges(DateTime? since) async {
     final query = <String, String>{'limit': '500'};
