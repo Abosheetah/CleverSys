@@ -4,6 +4,7 @@ using CleverSys.Infrastructure.Persistence;
 using CleverSys.Infrastructure.Persistence.Repositories;
 using CleverSys.Infrastructure.Persistence.Seed;
 using CleverSys.Infrastructure.Services;
+using CleverSys.Infrastructure.Services.Licensing;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -43,9 +44,19 @@ public static class DependencyInjection
         services.AddScoped<IDatabaseInitializer, DatabaseInitializer>();
 
         services.AddScoped<IPurgeDataService, PurgeDataService>();
+        services.AddScoped<IBackupService, SqlBackupService>();
+        services.AddSingleton<DailyBackupScheduler>();
         services.AddScoped<IFifoCostService, FifoCostService>();
 
         services.AddScoped<ILicenseVerifier, RsaLicenseVerifier>();
+
+        // الترخيص: الساعة، بصمة الجهاز، سجل التجربة، وبوابة واحدة تحكم أوامر الكتابة.
+        services.AddSingleton<IClock, SystemClock>();
+        services.AddSingleton<IDeviceIdentity, WindowsDeviceIdentity>();
+        services.AddSingleton<ITrialLedgerStore, FileTrialLedgerStore>();
+        services.AddSingleton<LicenseGate>();
+        services.AddSingleton<ILicenseGate>(sp => sp.GetRequiredService<LicenseGate>());
+        services.AddSingleton<ILicenseStateRefresher>(sp => sp.GetRequiredService<LicenseGate>());
 
         return services;
     }

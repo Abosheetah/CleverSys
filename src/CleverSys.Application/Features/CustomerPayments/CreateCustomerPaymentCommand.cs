@@ -17,7 +17,8 @@ public sealed record CreateCustomerPaymentCommand(
     CustomerPaymentAllocationMode Mode = CustomerPaymentAllocationMode.OnInvoice,
     Guid? CashierShiftId = null,
     string? Notes = null,
-    List<CreatePaymentAllocationRequest> Allocations = null)
+    List<CreatePaymentAllocationRequest> Allocations = null,
+    bool AllowWithoutShift = false)
     : IRequest<Result<CustomerPaymentDto>>;
 
 public sealed class CreateCustomerPaymentCommandValidator : AbstractValidator<CreateCustomerPaymentCommand>
@@ -62,10 +63,18 @@ public sealed class CreateCustomerPaymentCommandHandler(
                 .Where(s => !s.IsDeleted && s.UserId == currentUser.UserId.Value && s.Status == ShiftStatus.Open)
                 .OrderByDescending(s => s.OpenedAt)
                 .FirstOrDefaultAsync(ct);
-            if (openShift is null) return Result<CustomerPaymentDto>.Failure("لا توجد وردية مفتوحة.");
+            // مسار الكاشير محتاج وردية مفتوحة زي الأصل.
+            // مسار الخلفية (تطبيق الموبايل — أدمن/مدير) بيحصّل على الخزينة من غير وردية،
+            // وبيبقى معروف مين سجّله من حقول الـaudit على السند.
+            if (openShift is null && !request.AllowWithoutShift)
+            {
+                return Result<CustomerPaymentDto>.Failure("لا توجد وردية مفتوحة.");
+            }
 
-            // Use current user's shift if not provided
-            request = request with { CashierShiftId = openShift.Id };
+            if (openShift is not null)
+            {
+                request = request with { CashierShiftId = openShift.Id };
+            }
         }
 
         await using var transaction = await unitOfWork.BeginTransactionAsync(ct);
@@ -155,3 +164,4 @@ public sealed class CreateCustomerPaymentCommandHandler(
         payment.PaymentMethod, payment.Mode, payment.AllocatedTotal, payment.JournalEntryId, payment.Notes,
         payment.Allocations.Select(a => new PaymentAllocationDto(a.Id, "Unknown", a.AllocatedAmount, a.IsReconciled)).ToList());
 }
+

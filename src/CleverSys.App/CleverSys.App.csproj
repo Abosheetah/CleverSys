@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk.Razor">
+<Project Sdk="Microsoft.NET.Sdk.Razor">
 
     <PropertyGroup>
         <!-- مكتبي Windows (نقطة بيع + SQL محلي) -->
@@ -19,12 +19,15 @@
 
         <WindowsPackageType>None</WindowsPackageType>
 
+        <!-- أيقونة كليفر على ملف التشغيل نفسه -->
+        <ApplicationIcon>Resources\AppIcon\cleversys.ico</ApplicationIcon>
+
         <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">10.0.17763.0</SupportedOSPlatformVersion>
         <TargetPlatformMinVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">10.0.17763.0</TargetPlatformMinVersion>
     </PropertyGroup>
 
     <ItemGroup>
-        <MauiIcon Include="Resources\AppIcon\appicon.svg" ForegroundFile="Resources\AppIcon\appiconfg.svg" Color="#512BD4" />
+        <MauiIcon Include="Resources\AppIcon\cleversys.png" Color="#EBEFF0" BaseSize="1024,1024" />
         <MauiSplashScreen Include="Resources\Splash\splash.svg" Color="#512BD4" BaseSize="128,128" />
         <MauiImage Include="Resources\Images\*" />
         <MauiImage Update="Resources\Images\dotnet_bot.svg" BaseSize="168,208" />
@@ -32,17 +35,31 @@
         <MauiAsset Include="Resources\Raw\**" LogicalName="%(RecursiveDir)%(Filename)%(Extension)" />
     </ItemGroup>
 
+    <ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">
+        <!-- نفس ملف أيقونة الـexe بيتنسخ جنب التطبيق، عشان النافذة وشريط المهام يستخدموه وقت التشغيل -->
+        <Content Include="Resources\AppIcon\cleversys.ico" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
+
     <ItemGroup>
         <PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
         <PackageReference Include="Microsoft.AspNetCore.Components.WebView.Maui" Version="$(MauiVersion)" />
         <PackageReference Include="Microsoft.Extensions.Logging.Debug" Version="10.0.0" />
         <PackageReference Include="QuestPDF" Version="2026.8.0" />
+        <PackageReference Include="System.Drawing.Common" Version="11.0.1" />
+        <PackageReference Include="System.Text.Encoding.CodePages" Version="10.0.0" />
     </ItemGroup>
 
     <ItemGroup>
         <ProjectReference Include="..\CleverSys.Infrastructure\CleverSys.Infrastructure.csproj" />
         <ProjectReference Include="..\CleverSys.Application\CleverSys.Application.csproj" />
         <ProjectReference Include="..\CleverSys.Domain\CleverSys.Domain.csproj" />
+        <!-- خدمة الموبايل (CleverSys.Api) بتشتغل جوّه البرنامج من شاشة الإعدادات -->
+        <ProjectReference Include="..\CleverSys.Api\CleverSys.Api.csproj" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <!-- Kestrel جوّه البرنامج: نفس الـ framework اللي CleverSys.Api بيعتمد عليه -->
+        <FrameworkReference Include="Microsoft.AspNetCore.App" />
     </ItemGroup>
 
 </Project>
