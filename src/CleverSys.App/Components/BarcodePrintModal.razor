@@ -57,6 +57,21 @@
                             </select>
                         </label>
                     }
+                    <label class="field">الدفعة
+                        @if (lots.Count == 0)
+                        {
+                            <span class="form-hint">لا توجد دفعات مسجّلة لهذا الصنف — الملصق هيطبع بصلاحية الصنف.</span>
+                        }
+                        else
+                        {
+                            <select class="form-control" @bind="selectedLot">
+                                @foreach (var lot in lots)
+                                {
+                                    <option value="@lot.LotNumber">@LotLabel(lot)</option>
+                                }
+                            </select>
+                        }
+                    </label>
                 </div>
             }
         </div>
@@ -116,6 +131,8 @@
     private string lastBarcodeValue = string.Empty;
     private List<string> barcodeOptions = new();
     private string? selectedBarcode;
+    private IReadOnlyList<LabelLotDto> lots = new List<LabelLotDto>();
+    private string? selectedLot;
 
     protected override async Task OnParametersSetAsync()
     {
@@ -147,6 +164,8 @@
         preview = null;
         barcodeOptions = new List<string>();
         selectedBarcode = null;
+        lots = new List<LabelLotDto>();
+        selectedLot = null;
         templates = new List<LabelTemplateDto>();
         selectedTemplateId = null;
         try
@@ -256,6 +275,7 @@
             if (result.IsSuccess)
             {
                 preview = result.Value;
+                await LoadLotsAsync();
             }
             else
             {
@@ -273,6 +293,43 @@
             loading = false;
         }
     }
+
+    /// <summary>
+    /// الدفعات المتاحة للصنف في قائمة الاختيار، والافتراضي أقرب صلاحية (FEFO).
+    /// فشل تحميل الدفعات مايجبش يمنع الطباعة: السيرفر بيختار أقرب دفعة بنفسه لو مفيش اختيار.
+    /// </summary>
+    private async Task LoadLotsAsync()
+    {
+        lots = new List<LabelLotDto>();
+        selectedLot = null;
+
+        if (!string.Equals(EntityType, "Item", StringComparison.OrdinalIgnoreCase) || EntityId == Guid.Empty)
+        {
+            return;
+        }
+
+        try
+        {
+            var result = await Sender.Send(new GetLabelLotsQuery(EntityId));
+            if (!result.IsSuccess || result.Value is null)
+            {
+                return;
+            }
+
+            lots = result.Value.AvailableLots;
+            selectedLot = result.Value.LotNumber;
+        }
+        catch (Exception)
+        {
+            lots = new List<LabelLotDto>();
+            selectedLot = null;
+        }
+    }
+
+    private static string LotLabel(LabelLotDto lot) =>
+        lot.ExpiryDate is { } expiry
+            ? $"{lot.LotNumber} (تنتهي {expiry:yyyy-MM-dd})"
+            : lot.LotNumber;
 
     /// <summary>
     /// هل القالب مربوط بطابعة موجودة فعلًا؟ لو لأ، بنقول السبب قبل الإرسال بدل ما المهمة تتفشل بعد ما تقول «تم الإرسال».
@@ -396,7 +453,8 @@
                 barcodeValue,
                 selectedTemplateId.Value,
                 PrinterConfigurationId: null,
-                Copies: Math.Max(1, quantity));
+                Copies: Math.Max(1, quantity),
+                PreferredLotNumber: selectedLot);
 
             // الطلب مالوش سقف انتظار في السيرفر، ولو قاعدة البيانات أو بوابة الطلبات اتعلّقت
             // الزر كان بيفضل «جارٍ الإرسال…» مقفول للأبد. بعد المهلة بنفكّ الزر ونقول السبب.
@@ -482,3 +540,4 @@
         _ => type.ToString(),
     };
 }
+
