@@ -106,6 +106,12 @@ class ApiClient {
   Future<dynamic> getRaw(String path, {Map<String, String>? query}) =>
       _send('GET', path, query: query);
 
+  /// POST بيرجّع كائن JSON — مستخدم في سند القبض وباقي عمليات الكتابة.
+  Future<Map<String, dynamic>> postJson(String path, Map<String, dynamic> body) async {
+    final json = await _send('POST', path, body: body);
+    return json is Map<String, dynamic> ? json : <String, dynamic>{};
+  }
+
   Future<List<dynamic>> getList(String path, {Map<String, String>? query}) async {
     final json = await _send('GET', path, query: query);
     return json as List<dynamic>;
