@@ -83,7 +83,7 @@ class _ShiftGateState extends State<ShiftGate> {
     }
 
     if (_allowed) {
-      return HomeScreen(state: widget.state);
+      return HomeScreen(state: widget.state, isAdmin: _isAdmin);
     }
 
     return Scaffold(
