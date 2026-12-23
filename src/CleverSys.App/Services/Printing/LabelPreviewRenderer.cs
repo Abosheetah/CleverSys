@@ -1,7 +1,11 @@
-using System.Drawing;
-using System.Drawing.Imaging;
 using System.Runtime.Versioning;
 using CleverSys.Application.Features.Printing.Dtos;
+// MAUI بيضيف Microsoft.Maui.Graphics تلقائيًا، فـ Color وImageFormat بيبقوا غامضين
+// لو استخدمنا using System.Drawing — بنستوردهم بأسماء مختصرة صريحة.
+using DrawingBitmap = System.Drawing.Bitmap;
+using DrawingColor = System.Drawing.Color;
+using DrawingImageFormat = System.Drawing.Imaging.ImageFormat;
+using DrawingPixelFormat = System.Drawing.Imaging.PixelFormat;
 
 namespace CleverSys.App.Services.Printing;
 
@@ -31,7 +35,7 @@ public sealed class LabelPreviewRenderer(ILabelImageRenderer imageRenderer)
     /// <summary>LabelBitmap (1 = أسود) → PNG أبيض/أسود بنفس أبعاد الملصق بالنقاط.</summary>
     private static byte[] ToPng(LabelBitmap bitmap)
     {
-        using var image = new Bitmap(bitmap.WidthDots, bitmap.HeightDots, PixelFormat.Format24bppRgb);
+        using var image = new DrawingBitmap(bitmap.WidthDots, bitmap.HeightDots, DrawingPixelFormat.Format24bppRgb);
 
         for (var y = 0; y < bitmap.HeightDots; y++)
         {
@@ -39,12 +43,12 @@ public sealed class LabelPreviewRenderer(ILabelImageRenderer imageRenderer)
             for (var x = 0; x < bitmap.WidthDots; x++)
             {
                 var isBlack = ((bitmap.Bits[rowStart + (x / 8)] >> (7 - (x % 8))) & 1) == 1;
-                image.SetPixel(x, y, isBlack ? Color.Black : Color.White);
+                image.SetPixel(x, y, isBlack ? DrawingColor.Black : DrawingColor.White);
             }
         }
 
         using var stream = new MemoryStream();
-        image.Save(stream, ImageFormat.Png);
+        image.Save(stream, DrawingImageFormat.Png);
         return stream.ToArray();
     }
 }
