@@ -7,6 +7,7 @@ using CleverSys.Infrastructure;
 using CleverSys.Infrastructure.Persistence;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Maui.LifecycleEvents;
 
 namespace CleverSys.App;
 
@@ -82,6 +83,25 @@ public static class MauiProgram
         builder.Services.AddBlazorWebViewDeveloperTools();
         builder.Logging.AddDebug();
 #endif
+
+        // أيقونة النافذة وشريط المهام: نفس ملف أيقونة الـexe بالظبط (Resources\AppIcon\cleversys.ico)
+        // عشان ميبقاش فيه أكتر من أيقونة واحدة في التطبيق. الملف بيتنسخ مع البناء عن طريق الـcsproj.
+        builder.ConfigureLifecycleEvents(events =>
+        {
+            events.AddWindows(windows => windows.OnWindowCreated(window =>
+            {
+                var iconPath = Path.Combine(
+                    AppContext.BaseDirectory, "Resources", "AppIcon", "cleversys.ico");
+                if (!File.Exists(iconPath))
+                {
+                    return;
+                }
+
+                var handle = WinRT.Interop.WindowNative.GetWindowHandle(window);
+                var windowId = Microsoft.UI.Win32Interop.GetWindowIdFromWindow(handle);
+                Microsoft.UI.Windowing.AppWindow.GetFromWindowId(windowId).SetIcon(iconPath);
+            }));
+        });
 
         var app = builder.Build();
 
