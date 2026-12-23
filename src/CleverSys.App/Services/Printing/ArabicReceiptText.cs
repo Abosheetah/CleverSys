@@ -43,12 +43,60 @@ public static class ArabicReceiptText
             return line;
         }
 
+        if (!ContainsControlCharacter(line))
+        {
+            return TransformLine(line);
+        }
+
+        // سطر فيه أوامر ESC/POS: الأوامر بتفضل في مكانها بالظبط، والأجزاء النصية بس هي اللي بتتعكس.
+        var result = new StringBuilder(line.Length);
+        var run = new StringBuilder();
+
         foreach (var ch in line)
         {
             if (ch < ' ' && ch != '\r')
             {
-                return line;
+                Flush(result, run);
+                result.Append(ch);
+                continue;
             }
+
+            run.Append(ch);
+        }
+
+        Flush(result, run);
+        return result.ToString();
+    }
+
+    private static void Flush(StringBuilder result, StringBuilder run)
+    {
+        if (run.Length == 0)
+        {
+            return;
+        }
+
+        result.Append(TransformLine(run.ToString()));
+        run.Clear();
+    }
+
+    private static bool ContainsControlCharacter(string line)
+    {
+        foreach (var ch in line)
+        {
+            if (ch < ' ' && ch != '\r')
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static string TransformLine(string line)
+    {
+        if (line.Length == 0 || !ContainsArabic(line))
+        {
+            return line;
         }
 
         var carriageReturn = line.EndsWith('\r') ? "\r" : string.Empty;
