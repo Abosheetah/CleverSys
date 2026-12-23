@@ -27,7 +27,7 @@ public sealed class LabelImageRenderer : ILabelImageRenderer
         QuestPDF.Settings.License = LicenseType.Community;
     }
 
-    public LabelBitmap? Render(LabelContent content, LabelTemplateDto template, PrinterConfigurationDto printer)
+    public LabelBitmap? Render(LabelContent content, LabelTemplateDto template, PrinterConfigurationDto printer, LabelDisplayOptions? display = null)
     {
         ArgumentNullException.ThrowIfNull(content);
         ArgumentNullException.ThrowIfNull(template);
@@ -60,6 +60,10 @@ public sealed class LabelImageRenderer : ILabelImageRenderer
             return null;
         }
 
+        var options = display ?? LabelDisplayOptions.Default;
+        var pageColor = options.Background == LabelColor.Black ? PdfColors.Black : PdfColors.White;
+        var textColor = options.Foreground == LabelColor.Black ? PdfColors.Black : PdfColors.White;
+
         var fontSize = Math.Clamp(template.TextFontSize, 6, 72);
         var widthMm = Math.Max(10f, printer.LabelWidth - printer.LeftMargin - printer.RightMargin);
         var heightMm = EstimateHeightMm(lines.Count, fontSize);
@@ -70,11 +74,11 @@ public sealed class LabelImageRenderer : ILabelImageRenderer
             {
                 page.Size(new PageSize(widthMm, heightMm, Unit.Millimetre));
                 page.Margin(0.4f, Unit.Millimetre);
-                page.PageColor(PdfColors.White);
+                page.PageColor(pageColor);
                 page.DefaultTextStyle(style => style
                     .FontFamily(_fontFamily, "Segoe UI", "Arial")
                     .FontSize(fontSize)
-                    .FontColor(PdfColors.Black));
+                    .FontColor(textColor));
                 page.ContentFromRightToLeft();
 
                 // هامش صغير من اليمين (4 نقط ≈ 1.4 مم) عشان النص ما يلزقش في حرف الاستيكر.
@@ -83,9 +87,15 @@ public sealed class LabelImageRenderer : ILabelImageRenderer
                     col.Spacing(0.4f);
                     foreach (var line in lines)
                     {
-                        // ContentFromRightToLeft بيضبط اتجاه النص بس مش المحاذاة — من غير AlignRight
+                        // ContentFromRightToLeft بيضبط اتجاه النص بس مش المحاذاة — من غير محاذاة صريحة
                         // السطور بتترص على الشمال والملصق بيطلع فاضي من اليمين.
-                        var text = col.Item().AlignRight().Text(line).FontSize(fontSize);
+                        var aligned = options.Alignment switch
+                        {
+                            LabelTextAlignment.Left => col.Item().AlignLeft(),
+                            LabelTextAlignment.Center => col.Item().AlignCenter(),
+                            _ => col.Item().AlignRight(),
+                        };
+                        var text = aligned.Text(line).FontSize(fontSize);
                         if (template.TextBold)
                         {
                             text.Bold();
