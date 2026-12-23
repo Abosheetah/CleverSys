@@ -84,9 +84,32 @@ public sealed class CreateSalesInvoiceCommandHandler(
                 CreatedByUserId = currentUser.UserId.Value,
             };
         }
-        else if (request.CreatedByUserId is null)
+        else
         {
-            request = request with { CreatedByUserId = currentUser.UserId.Value };
+            // وردية جاية صريحة من الشاشة: لازم تكون موجودة ومفتوحة،
+            // وغير الأدمن مسموح له بولايته هو بس — البيع بيتسجّل باسم صاحب الوردية.
+            var requestedShift = await shifts.Query()
+                .FirstOrDefaultAsync(
+                    s => s.Id == request.CashierShiftId!.Value && !s.IsDeleted,
+                    ct);
+
+            if (requestedShift is null || requestedShift.Status != Domain.Enums.ShiftStatus.Open)
+            {
+                return Result<SalesInvoiceDto>.Failure(
+                    "الوردية المحددة غير موجودة أو مغلقة — اختر وردية مفتوحة قبل إصدار الفاتورة.");
+            }
+
+            var isAdmin = currentUser.Role == UserRole.Admin;
+            if (!isAdmin && requestedShift.UserId != currentUser.UserId.Value)
+            {
+                return Result<SalesInvoiceDto>.Failure(
+                    "مش مسموح تسجّل بيع على وردية مش بتاعتك — البيع بيتسجّل باسم صاحب الوردية.");
+            }
+
+            if (request.CreatedByUserId is null)
+            {
+                request = request with { CreatedByUserId = currentUser.UserId.Value };
+            }
         }
 
         var warehouseId = request.WarehouseId!.Value;
