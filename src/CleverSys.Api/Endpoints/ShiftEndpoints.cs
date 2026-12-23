@@ -114,6 +114,23 @@ public static class ShiftEndpoints
                 : ApiResponses.Failure(result.Error);
         });
 
+        // ٥) الورديات المفتوحة كلها — لصاحب المحل والمدير بس، عشان يختار يبيع على وردية مين
+        shifts.MapGet("/open", async (IMediator mediator, ICurrentUser user, CancellationToken ct) =>
+        {
+            if (user.Role is not (UserRole.Admin or UserRole.Manager))
+            {
+                return ApiResponses.Forbidden("الورديات المفتوحة لصاحب المحل والمدير بس.");
+            }
+
+            var result = await mediator.Send(new ListOpenShiftsQuery(), ct);
+            if (!result.IsSuccess || result.Value is null)
+            {
+                return ApiResponses.Failure(result.Error);
+            }
+
+            return Results.Ok(result.Value.Select(MapShift).ToList());
+        });
+
         return app;
     }
 
@@ -143,3 +160,4 @@ public static class ShiftEndpoints
             .Select(r => new ApiShiftMovement(r.PostingDate, r.Reference, r.Description, r.InAmount, r.OutAmount, r.RunningBalance))
             .ToList());
 }
+

@@ -139,6 +139,7 @@ public static class SaleEndpoints
             ICurrentUser user,
             IRepository<SalesInvoice> invoices,
             IRepository<User> users,
+            IRepository<CashierShift> shifts,
             IPasswordHasher passwordHasher,
             CancellationToken ct) =>
         {
@@ -166,6 +167,30 @@ public static class SaleEndpoints
             if (paymentType == PaymentType.Credit && body.CustomerId is null)
             {
                 return ApiResponses.Failure("البيع الآجل يتطلب اختيار عميل.");
+            }
+
+            // الوردية: صاحب المحل والمدير يقدروا يبيعوا على أي وردية مفتوحة.
+            // أي حد تاني أي shiftId جاي منه بيتجاهل — الأمر بيحدد ورديته هو بنفسه
+            // ويرفض لو مفيش وردية مفتوحة باسمه.
+            Guid? cashierShiftId = null;
+
+            if (body.ShiftId is { } requestedShiftId && CanApproveDiscount(user.Role))
+            {
+                var requestedShift = await shifts.Query()
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(s => s.Id == requestedShiftId && !s.IsDeleted, ct);
+
+                if (requestedShift is null)
+                {
+                    return ApiResponses.Failure("الوردية المختارة غير موجودة.");
+                }
+
+                if (requestedShift.Status != ShiftStatus.Open)
+                {
+                    return ApiResponses.Failure("الوردية المختارة مقفولة — اختار وردية مفتوحة.");
+                }
+
+                cashierShiftId = requestedShift.Id;
             }
 
             // منع تكرار الفاتورة: نفس clientRequestId = نفس الفاتورة، مش فاتورة تانية.
@@ -319,8 +344,8 @@ public static class SaleEndpoints
                 CustomerId: paymentType == PaymentType.Cash ? null : body.CustomerId,
                 WarehouseId: body.WarehouseId,
                 PaymentType: paymentType.Value,
-                // الوردية بتتحدد جوّه الأمر نفسه (وردية المستخدم المفتوحة) — مفيش تمرير من الموبايل.
-                CashierShiftId: null,
+                // وردية صاحب المحل/المدير المختارة، أو null فيتحدد جوّه الأمر (وردية المستخدم المفتوحة).
+                CashierShiftId: cashierShiftId,
                 CreatedByUserId: null,
                 PaidAmount: paidAmount,
                 InstallmentCount: null,
@@ -429,3 +454,4 @@ public static class SaleEndpoints
                     i.LineTotal))
                 .ToList());
 }
+
