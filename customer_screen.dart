@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../api/api_client.dart';
 import '../data/app_state.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
@@ -45,7 +46,16 @@ class _CustomerScreenState extends State<CustomerScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(widget.title)),
+      appBar: AppBar(
+        title: Text(widget.title),
+        actions: [
+          IconButton(
+            tooltip: 'سند قبض',
+            icon: const Icon(Icons.receipt_long),
+            onPressed: _openPaymentSheet,
+          ),
+        ],
+      ),
       body: Builder(
         builder: (context) {
           if (_loading && _result == null) {
@@ -185,6 +195,106 @@ class _CustomerScreenState extends State<CustomerScreen> {
             ),
           );
         },
+      ),
+    );
+  }
+
+  /// سند قبض من داخل صفحة العميل — السيرفر هو اللي بيتحقق ويقيّد، والشاشة بتقرأ تاني بعده.
+  Future<void> _openPaymentSheet() async {
+    final amountController = TextEditingController();
+    final notesController = TextEditingController();
+    var method = 'Cash';
+    var busy = false;
+    String? error;
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: const Text('سند قبض'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: amountController,
+                  autofocus: true,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: const InputDecoration(labelText: 'المبلغ'),
+                ),
+                const SizedBox(height: 10),
+                DropdownButtonFormField<String>(
+                  value: method,
+                  decoration: const InputDecoration(labelText: 'طريقة الدفع'),
+                  items: const [
+                    DropdownMenuItem(value: 'Cash', child: Text('نقدي')),
+                    DropdownMenuItem(value: 'Card', child: Text('كارت')),
+                    DropdownMenuItem(value: 'BankTransfer', child: Text('تحويل بنكي')),
+                    DropdownMenuItem(value: 'Cheque', child: Text('شيك')),
+                  ],
+                  onChanged: (value) => setDialogState(() => method = value ?? 'Cash'),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: notesController,
+                  decoration: const InputDecoration(labelText: 'ملاحظات (اختياري)'),
+                ),
+                if (error != null) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    error!,
+                    style: const TextStyle(fontSize: 12, color: CleverColors.danger),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: busy ? null : () => Navigator.of(dialogContext).pop(),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: busy
+                  ? null
+                  : () async {
+                      final amount = double.tryParse(amountController.text.trim());
+                      if (amount == null || amount <= 0) {
+                        setDialogState(() => error = 'اكتب مبلغ صحيح أكبر من صفر.');
+                        return;
+                      }
+
+                      setDialogState(() {
+                        busy = true;
+                        error = null;
+                      });
+
+                      try {
+                        await widget.state.repository.createCustomerPayment(
+                          widget.customerId,
+                          amount: amount,
+                          method: method,
+                          notes: notesController.text,
+                        );
+                        if (!dialogContext.mounted) return;
+                        Navigator.of(dialogContext).pop();
+                        await _load();
+                      } on ApiException catch (e) {
+                        setDialogState(() {
+                          busy = false;
+                          error = e.message;
+                        });
+                      } catch (e) {
+                        setDialogState(() {
+                          busy = false;
+                          error = '$e';
+                        });
+                      }
+                    },
+              child: busy ? const Text('جارٍ الحفظ…') : const Text('حفظ السند'),
+            ),
+          ],
+        ),
       ),
     );
   }
