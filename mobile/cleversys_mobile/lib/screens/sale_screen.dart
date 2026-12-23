@@ -34,6 +34,13 @@ class _SaleScreenState extends State<SaleScreen> {
 
   SaleContext? _context;
   ShiftInfo? _shift;
+
+  /// الورديات المفتوحة — بتتجاب لصاحب المحل والمدير بس عشان يختاروا يبيعوا على وردية مين.
+  List<ShiftInfo> _openShifts = const [];
+
+  /// الوردية اللي البيعة هتتسجل عليها (صاحب المحل/المدير بس).
+  String? _shiftId;
+
   bool _loading = true;
   bool _busy = false;
   String? _error;
@@ -118,6 +125,17 @@ class _SaleScreenState extends State<SaleScreen> {
         shift = null;
       }
 
+      // صاحب المحل والمدير يقدروا يبيعوا على أي وردية مفتوحة، فبنجيب الورديات
+      // المفتوحة كلها ونختار واحدة. الكاشير مبيطلبش القائمة أصلًا.
+      var openShifts = const <ShiftInfo>[];
+      if (widget.state.isManagerOrAdmin) {
+        try {
+          openShifts = await widget.state.repository.openShifts();
+        } on ApiException {
+          openShifts = const <ShiftInfo>[];
+        }
+      }
+
       if (!mounted) return;
 
       final savedWarehouse = widget.state.prefs.getString('saleWarehouseId');
@@ -126,6 +144,8 @@ class _SaleScreenState extends State<SaleScreen> {
       setState(() {
         _context = context;
         _shift = shift;
+        _openShifts = openShifts;
+        _shiftId = _pickShiftId(openShifts, shift);
 
         if (context.warehouses.length == 1) {
           _warehouseId = context.warehouses.first.id;
@@ -159,6 +179,73 @@ class _SaleScreenState extends State<SaleScreen> {
         _error = '$e';
         _loading = false;
       });
+    }
+  }
+
+  /// الوردية اللي البيعة هتتسجل عليها لصاحب المحل/المدير:
+  /// بنحتفظ بالاختيار السابق لو لسه مفتوح، وإلا ورديته هو، وإلا أول وردية مفتوحة.
+  String? _pickShiftId(List<ShiftInfo> openShifts, ShiftInfo? ownShift) {
+    if (openShifts.isEmpty) return null;
+
+    final previous = _shiftId;
+    if (previous != null && openShifts.any((s) => s.id == previous)) {
+      return previous;
+    }
+
+    if (ownShift != null && openShifts.any((s) => s.id == ownShift.id)) {
+      return ownShift.id;
+    }
+
+    return openShifts.first.id;
+  }
+
+  /// الوردية المختارة حاليًا من قائمة الورديات المفتوحة (null لو مفيش).
+  ShiftInfo? get _selectedShift {
+    final id = _shiftId;
+    if (id == null) return null;
+    for (final shift in _openShifts) {
+      if (shift.id == id) return shift;
+    }
+    return null;
+  }
+
+  /// قائمة الورديات المفتوحة — بتظهر لصاحب المحل والمدير بس.
+  Future<void> _pickShift() async {
+    if (_openShifts.isEmpty) return;
+
+    final chosen = await showModalBottomSheet<String>(
+      context: context,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Padding(
+              padding: EdgeInsets.all(14),
+              child: Text(
+                'اختار الوردية اللي البيعة تتسجل عليها',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+            ..._openShifts.map(
+              (shift) => ListTile(
+                leading: Icon(
+                  shift.id == _shiftId ? Icons.radio_button_checked : Icons.radio_button_unchecked,
+                  color: shift.id == _shiftId ? CleverColors.brandGreen : CleverColors.textMuted,
+                ),
+                title: Text(shift.cashierName.isEmpty ? 'وردية' : shift.cashierName),
+                subtitle: Text(
+                  'مفتوحة ${formatTime(shift.openedAt)} · بداية ${formatMoney(shift.openingBalance)} ج.م.',
+                ),
+                onTap: () => Navigator.of(sheetContext).pop(shift.id),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (chosen != null && mounted) {
+      setState(() => _shiftId = chosen);
     }
   }
 
@@ -849,6 +936,7 @@ class _SaleScreenState extends State<SaleScreen> {
         paymentType: _paymentType,
         customerId: _customer?.id,
         customerName: _customer?.displayName,
+        shiftId: widget.state.isManagerOrAdmin ? _shiftId : null,
         paidAmount: double.tryParse(_paidController.text.trim()) ?? 0,
         notes: _notesController.text,
         lines: List<SaleDraftLine>.of(_lines),
@@ -1025,7 +1113,10 @@ class _SaleScreenState extends State<SaleScreen> {
       return const LoadingBox();
     }
 
-    if (_shift == null) {
+    // صاحب المحل والمدير يقدروا يبيعوا على أي وردية مفتوحة حتى لو مالهمش وردية باسمهم.
+    final canSellOnOpenShift = widget.state.isManagerOrAdmin && _openShifts.isNotEmpty;
+
+    if (_shift == null && !canSellOnOpenShift) {
       return RefreshIndicator(
         color: CleverColors.brandGreen,
         onRefresh: _load,
@@ -1285,6 +1376,39 @@ class _SaleScreenState extends State<SaleScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            if (widget.state.isManagerOrAdmin) ...[
+              InkWell(
+                onTap: _openShifts.isEmpty ? null : _pickShift,
+                borderRadius: BorderRadius.circular(8),
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.badge_outlined, size: 16, color: CleverColors.textMuted),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          _selectedShift == null
+                              ? 'مفيش وردية مفتوحة — افتح وردية الأول'
+                              : 'البيع على وردية: ${_selectedShift!.cashierName}',
+                          style: const TextStyle(fontSize: 12, color: CleverColors.textMuted),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      if (_openShifts.length > 1)
+                        const Text(
+                          'تغيير',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: CleverColors.brandGreen,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
             Row(
               children: [
                 Expanded(
@@ -1322,3 +1446,4 @@ class _SaleScreenState extends State<SaleScreen> {
     );
   }
 }
+
