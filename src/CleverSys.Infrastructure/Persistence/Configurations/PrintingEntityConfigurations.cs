@@ -160,6 +160,7 @@ public sealed class PrintJobConfiguration : IEntityTypeConfiguration<PrintJob>
         builder.Property(j => j.PrinterName).HasMaxLength(PrintJob.PrinterNameMaxLength);
         builder.Property(j => j.LastError).HasMaxLength(PrintJob.LastErrorMaxLength);
         builder.Property(j => j.BarcodeValue).HasMaxLength(128);
+        builder.Property(j => j.PreferredLotNumber).HasMaxLength(PrintJob.PreferredLotNumberMaxLength);
 
         builder.HasIndex(j => new { j.DocumentType, j.DocumentId });
         builder.HasIndex(j => new { j.Status, j.DocumentType });
