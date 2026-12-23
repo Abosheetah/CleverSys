@@ -142,7 +142,6 @@ class _HomeScreenState extends State<HomeScreen> {
     final tabs = lockedToShift
         ? _tabsFor(state).where((t) => t.key == 'shift').toList()
         : _tabsFor(state);
-    final safeIndex = _index < tabs.length ? _index : 0;
 
     if (!_resolved) {
       return Scaffold(
