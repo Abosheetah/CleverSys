@@ -48,6 +48,31 @@
             </label>
         }
 
+        @if (activeKind == PrintKinds.Barcode)
+        {
+            <div class="form-grid form-grid-2">
+                <label class="field">محاذاة النص
+                    <select class="form-control" @bind="displayAlignment">
+                        <option value="@LabelTextAlignment.Right">يمين</option>
+                        <option value="@LabelTextAlignment.Center">وسط</option>
+                        <option value="@LabelTextAlignment.Left">شمال</option>
+                    </select>
+                </label>
+                <label class="field">لون الخلفية
+                    <select class="form-control" @bind="displayBackground">
+                        <option value="@LabelColor.White">أبيض</option>
+                        <option value="@LabelColor.Black">أسود</option>
+                    </select>
+                </label>
+                <label class="field">لون الخط
+                    <select class="form-control" @bind="displayForeground">
+                        <option value="@LabelColor.Black">أسود</option>
+                        <option value="@LabelColor.White">أبيض</option>
+                    </select>
+                </label>
+            </div>
+        }
+
         @if (ActiveNote != null)
         {
             <p class="form-hint">@ActiveNote</p>
@@ -100,6 +125,10 @@
         await LoadBarcodeConfigsAsync();
         selectedPrinter = printerSetting.GetPrinterName(activeKind) ?? string.Empty;
         selectedBarcodeConfigId = printerSetting.GetPrinterName(PrintKinds.Barcode) ?? string.Empty;
+        var display = printerSetting.GetLabelDisplay();
+        displayAlignment = display.Alignment;
+        displayBackground = display.Background;
+        displayForeground = display.Foreground;
     }
 
     private void SelectTab(string kind)
@@ -119,6 +148,8 @@
             if (activeKind == PrintKinds.Barcode)
             {
                 await printerSetting.SetPrinterNameAsync(PrintKinds.Barcode, selectedBarcodeConfigId);
+                await printerSetting.SetLabelDisplayAsync(new LabelDisplayOptions(
+                    displayAlignment, displayBackground, displayForeground));
                 messageIsError = false;
                 message = string.IsNullOrWhiteSpace(selectedBarcodeConfigId)
                     ? "تم الحفظ: الملصقات هتطبع على الطابعة المربوطة بالقالب."
@@ -147,6 +178,9 @@
     private sealed record BarcodeConfigOption(string Id, string Label);
 
     private List<BarcodeConfigOption> barcodeConfigs = new();
+    private LabelTextAlignment displayAlignment = LabelTextAlignment.Right;
+    private LabelColor displayBackground = LabelColor.White;
+    private LabelColor displayForeground = LabelColor.Black;
     private string selectedBarcodeConfigId = string.Empty;
 
     private async Task LoadBarcodeConfigsAsync()
