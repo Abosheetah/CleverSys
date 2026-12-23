@@ -135,7 +135,14 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final state = widget.state;
-    final tabs = _tabsFor(state);
+
+    // غير الأدمن/المدير مالوش شغل غير في ورديته: لو مفيش وردية مفتوحة باسمه،
+    // التطبيق يفتح على شاشة الوردية بس لحد ما يفتحها. باقي التبويبات ترجع بعد كده.
+    final lockedToShift = !state.isManagerOrAdmin && !_shiftOpen;
+    final tabs = lockedToShift
+        ? _tabsFor(state).where((t) => t.key == 'shift').toList()
+        : _tabsFor(state);
+    final safeIndex = _index < tabs.length ? _index : 0;
 
     if (!_resolved) {
       return Scaffold(
