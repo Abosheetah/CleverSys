@@ -224,6 +224,7 @@
                 <div class="perm-grid">
                     <label class="form-check"><input type="checkbox" @bind="@t.IncludePrice" /> السعر</label>
                     <label class="form-check"><input type="checkbox" @bind="@t.IncludeExpiryDate" /> تاريخ الصلاحية</label>
+                    <label class="form-check"><input type="checkbox" @bind="@t.IncludeLot" /> رقم الدفعة</label>
                     <label class="form-check"><input type="checkbox" @bind="@t.IncludeWarehouse" /> المخزن</label>
                     <label class="form-check"><input type="checkbox" @bind="@t.IncludeLocation" /> الموقع</label>
                 </div>
@@ -295,6 +296,7 @@
         public int Copies { get; set; } = 1;
         public bool IncludePrice { get; set; }
         public bool IncludeExpiryDate { get; set; }
+        public bool IncludeLot { get; set; }
         public bool IncludeWarehouse { get; set; }
         public bool IncludeLocation { get; set; }
         public string TextFont { get; set; } = "Arial";
@@ -381,6 +383,7 @@
                 Copies = t.Copies,
                 IncludePrice = t.IncludePrice,
                 IncludeExpiryDate = t.IncludeExpiryDate,
+                IncludeLot = HasField(t.FieldOrder, "lot"),
                 IncludeWarehouse = t.IncludeWarehouse,
                 IncludeLocation = t.IncludeLocation,
                 TextFont = t.TextFont,
@@ -485,15 +488,25 @@
     /// قبل كده الشاشة كانت بتحفظ الأعلام بس، وFieldOrder يفضل على قيمته الافتراضية (كل الحقول)
     /// فالمخزن والسعر يظهروا حتى لو مش مختارين.
     /// </summary>
-    private static string BuildFieldOrder(bool includePrice, bool includeExpiryDate, bool includeWarehouse, bool includeLocation)
+    private static string BuildFieldOrder(bool includePrice, bool includeExpiryDate, bool includeLot, bool includeWarehouse, bool includeLocation)
     {
         var fields = new List<string> { "barcode", "name" };
         if (includePrice) fields.Add("price");
         if (includeExpiryDate) fields.Add("expiry");
+        if (includeLot) fields.Add("lot");
         if (includeWarehouse) fields.Add("warehouse");
         if (includeLocation) fields.Add("location");
         return string.Join(',', fields);
     }
+
+    /// <summary>
+    /// هل الحقل موجود في ترتيب القالب؟ رقم الدفعة مالوش عمود مستقل في قاعدة البيانات —
+    /// وجوده في FieldOrder هو اللي بيسجّل اختيار المستخدم، زي باقي الحقول الاختيارية.
+    /// </summary>
+    private static bool HasField(string? fieldOrder, string field) =>
+        (fieldOrder ?? string.Empty)
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Any(f => string.Equals(f, field, StringComparison.OrdinalIgnoreCase));
 
     private async Task SaveTemplate(TemplateEdit t)
     {
@@ -511,7 +524,7 @@
                 IncludeExpiryDate: t.IncludeExpiryDate,
                 IncludeWarehouse: t.IncludeWarehouse,
                 IncludeLocation: t.IncludeLocation,
-                FieldOrder: BuildFieldOrder(t.IncludePrice, t.IncludeExpiryDate, t.IncludeWarehouse, t.IncludeLocation),
+                FieldOrder: BuildFieldOrder(t.IncludePrice, t.IncludeExpiryDate, t.IncludeLot, t.IncludeWarehouse, t.IncludeLocation),
                 TextFont: t.TextFont,
                 TextFontSize: t.TextFontSize,
                 TextBold: t.TextBold,
@@ -576,6 +589,7 @@
                     Copies = t.Copies,
                     IncludePrice = t.IncludePrice,
                     IncludeExpiryDate = t.IncludeExpiryDate,
+                    IncludeLot = HasField(t.FieldOrder, "lot"),
                     IncludeWarehouse = t.IncludeWarehouse,
                     IncludeLocation = t.IncludeLocation,
                     TextFont = t.TextFont,
@@ -642,3 +656,4 @@
         _ => type.ToString(),
     };
 }
+
