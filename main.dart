@@ -8,6 +8,7 @@ import 'data/local_store.dart';
 import 'data/repository.dart';
 import 'screens/home_screen.dart';
 import 'screens/login_screen.dart';
+import 'screens/shift_gate.dart';
 import 'theme/clever_theme.dart';
 
 Future<void> main() async {
@@ -81,6 +82,8 @@ class RootGate extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    return state.isLoggedIn ? HomeScreen(state: state) : LoginScreen(state: state);
+    return state.isLoggedIn
+        ? ShiftGate(state: state)
+        : LoginScreen(state: state);
   }
 }
