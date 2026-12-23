@@ -232,6 +232,10 @@
                     <span class="octi octi-gear"></span>
                     <span class="slim-label">الإعدادات</span>
                 </NavLink>
+                <NavLink class="slim-item" href="settings/backup">
+                    <span class="octi octi-database"></span>
+                    <span class="slim-label">النسخ الاحتياطي</span>
+                </NavLink>
                 <NavLink class="slim-item" href="settings/tools">
                     <span class="octi octi-adjust"></span>
                     <span class="slim-label">أدوات النظام</span>
@@ -261,6 +265,10 @@
                         <span class="slim-label">قائمة الطباعة</span>
                     </NavLink>
                 }
+                <NavLink class="slim-item" href="settings/printers">
+                    <span class="octi octi-printer"></span>
+                    <span class="slim-label">إعدادات الطابعة</span>
+                </NavLink>
                 @if (Can(SystemPermission.BarcodePrinting))
                 {
                     <NavLink class="slim-item" href="settings/barcode-print">

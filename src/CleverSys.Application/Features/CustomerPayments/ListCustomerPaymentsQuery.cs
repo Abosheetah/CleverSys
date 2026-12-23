@@ -1,4 +1,5 @@
 using CleverSys.Application.Abstractions;
+using CleverSys.Application.Common;
 using CleverSys.Domain.Entities;
 using CleverSys.Domain.Enums;
 using CleverSys.Shared;
@@ -26,22 +27,41 @@ public sealed class ListCustomerPaymentsQueryHandler(
 
         var totalCount = await query.CountAsync(ct);
 
-        var items = await query
+        // بنقرأ الملاحظات مع الصف عشان نعرف السند جاي من تطبيق الموبايل ولا لأ.
+        var rows = await query
             .OrderByDescending(p => p.PaymentDate)
             .ThenByDescending(p => p.Number)
             .Skip((request.Page - 1) * request.PageSize)
             .Take(request.PageSize)
-            .Select(p => new CustomerPaymentListItemDto(
+            .Select(p => new
+            {
                 p.Id,
                 p.Number,
-                p.Customer.Name,
+                CustomerName = p.Customer.Name,
                 p.PaymentDate,
                 p.Amount,
                 p.Mode,
-                p.Allocations.Sum(a => a.AllocatedAmount) == p.Amount))
+                IsFullyAllocated = p.Allocations.Sum(a => a.AllocatedAmount) == p.Amount,
+                p.CreatedBy,
+                p.Notes
+            })
             .ToListAsync(ct);
+
+        var items = rows
+            .Select(p => new CustomerPaymentListItemDto(
+                p.Id,
+                p.Number,
+                p.CustomerName,
+                p.PaymentDate,
+                p.Amount,
+                p.Mode,
+                p.IsFullyAllocated,
+                p.CreatedBy,
+                VoucherSource.IsFromMobile(p.Notes)))
+            .ToList();
 
         return Result<PagedResult<CustomerPaymentListItemDto>>.Success(
             new PagedResult<CustomerPaymentListItemDto>(items, request.Page, request.PageSize, totalCount));
     }
 }
+

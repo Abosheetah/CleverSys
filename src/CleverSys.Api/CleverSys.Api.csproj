@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>CleverSys.Api</RootNamespace>
+    <AssemblyName>CleverSys.Api</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\CleverSys.Application\CleverSys.Application.csproj" />
+    <ProjectReference Include="..\CleverSys.Infrastructure\CleverSys.Infrastructure.csproj" />
+    <ProjectReference Include="..\CleverSys.Shared\CleverSys.Shared.csproj" />
+  </ItemGroup>
+
+</Project>

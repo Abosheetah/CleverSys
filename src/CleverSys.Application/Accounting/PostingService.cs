@@ -35,7 +35,7 @@ public interface IPostingService
 
 public sealed class PostingService(
     IRepository<JournalEntry> entries,
-    IRepository<AccountingPeriodSetting> periods,
+    IAccountingPeriodGuard periodGuard,
     INumberGenerator numberGenerator)
     : IPostingService
 {
@@ -51,10 +51,10 @@ public sealed class PostingService(
             return Result<Guid>.Failure("لا يُسمح بقيم سالبة في أطراف القيد.");
         }
 
-        var periodError = await EnsurePeriodAllowsPostingAsync(request.PostingDate, ct);
-        if (periodError is not null)
+        var period = await periodGuard.EnsurePostingAllowedAsync(request.PostingDate, ct);
+        if (!period.IsSuccess)
         {
-            return Result<Guid>.Failure(periodError);
+            return Result<Guid>.Failure(period.Error!);
         }
 
         if (request.SourceType is { } sourceType && request.SourceId is { } sourceId)
@@ -102,28 +102,5 @@ public sealed class PostingService(
 
         entries.Add(entry);
         return Result<Guid>.Success(entry.Id);
-    }
-
-    private async Task<string?> EnsurePeriodAllowsPostingAsync(DateTime postingDate, CancellationToken ct)
-    {
-        var setting = await periods.Query()
-            .AsNoTracking()
-            .OrderBy(p => p.Id)
-            .FirstOrDefaultAsync(ct);
-
-        if (setting is null)
-        {
-            return null;
-        }
-
-        try
-        {
-            setting.EnsurePostingAllowed(postingDate);
-            return null;
-        }
-        catch (InvalidOperationException ex)
-        {
-            return ex.Message;
-        }
     }
 }

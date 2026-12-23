@@ -1,0 +1,279 @@
+@page "/settings/backup"
+@using CleverSys.Application.Abstractions
+@using CleverSys.Application.Features.Backup
+@using MediatR
+@inject ISender Sender
+@inject ICurrentUser CurrentUser
+@inject CleverSys.App.Services.IFolderPickerService FolderPicker
+
+<PageTitle>النسخ الاحتياطي</PageTitle>
+
+<div class="content">
+    <div class="page-head">
+        <div>
+            <h1 class="page-title">النسخ الاحتياطي</h1>
+            <p class="page-desc">نسخة كاملة من قاعدة البيانات في المجلد اللي تختاره، مع نسخة يومية تلقائية وعدد نسخ محفوظة تحددّه بنفسك. النسخة الأحدث لا تُمسح أبداً مهما قلّلت العدد.</p>
+        </div>
+    </div>
+
+    @if (errorText is not null)
+    {
+        <div class="alert-error">@errorText</div>
+    }
+
+    @if (successText is not null)
+    {
+        <div class="badge-success">@successText</div>
+    }
+
+    <div class="form-row-card">
+        <div class="row-head">
+            <div>
+                <h2 class="row-title">إعدادات النسخ</h2>
+                <p class="row-desc">مجلد الحفظ وعدد النسخ المحفوظة والنسخة اليومية.</p>
+            </div>
+        </div>
+
+        @if (loading)
+        {
+            <p class="row-desc">… جاري التحميل</p>
+        }
+        else
+        {
+            <div class="form-grid">
+                <label class="field">
+                    <span class="field-label">مجلد الحفظ</span>
+                    <input class="input" @bind="_folder" @bind:event="oninput" />
+                </label>
+
+                <label class="field">
+                    <span class="field-label">عدد النسخ المحفوظة</span>
+                    <input class="input" type="number" min="1" @bind="_retention" />
+                </label>
+
+                <label class="field">
+                    <span class="field-label">نسخة يومية تلقائية</span>
+                    <input type="checkbox" @bind="_daily" />
+                </label>
+            </div>
+
+            <p class="row-desc">
+                آخر نسخة: @(lastBackupText)
+            </p>
+
+            <div class="form-actions">
+                <button class="btn btn-outline" disabled="@busy" @onclick="PickFolderAsync">اختيار مجلد…</button>
+                <button class="btn btn-outline" disabled="@busy" @onclick="UseDefaultFolderAsync">استخدام المجلد الافتراضي</button>
+                <button class="btn btn-outline" disabled="@busy" @onclick="SaveSettingsAsync">@(busy ? "…" : "حفظ الإعدادات")</button>
+                <button class="btn btn-primary" disabled="@busy" @onclick="BackupNowAsync">نسخ احتياطي الآن</button>
+            </div>
+        }
+    </div>
+
+    <div class="form-row-card">
+        <div class="row-head">
+            <div>
+                <h2 class="row-title">النسخ الموجودة</h2>
+                <p class="row-desc">الأحدث أولاً. الاسترجاع يستبدل قاعدة البيانات الحالية بالكامل بالنسخة المختارة.</p>
+            </div>
+        </div>
+
+        @if (_files.Count == 0)
+        {
+            <p class="row-desc">لا توجد نسخ في هذا المجلد بعد.</p>
+        }
+        else
+        {
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>الملف</th>
+                        <th>التاريخ</th>
+                        <th>الحجم</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var file in _files)
+                    {
+                        <tr>
+                            <td>@file.FileName</td>
+                            <td>@file.CreatedAt.ToString("yyyy-MM-dd HH:mm")</td>
+                            <td>@FormatSize(file.SizeBytes)</td>
+                            <td>
+                                @if (_restoreCandidate == file.FileName)
+                                {
+                                    <span class="badge-danger">استرجاع هذه النسخة؟</span>
+                                    <button class="btn btn-danger" disabled="@busy" @onclick="() => RestoreAsync(file.FileName)">تأكيد الاسترجاع</button>
+                                    <button class="btn btn-outline" disabled="@busy" @onclick="CancelRestore">إلغاء</button>
+                                }
+                                else
+                                {
+                                    <button class="btn btn-outline" disabled="@busy" @onclick="() => AskRestore(file.FileName)">استرجاع</button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+
+        <div class="form-actions">
+            <button class="btn btn-outline" disabled="@busy" @onclick="LoadAsync">تحديث القائمة</button>
+        </div>
+    </div>
+</div>
+
+@code {
+    private bool loading = true;
+    private bool busy;
+    private string? errorText;
+    private string? successText;
+    private string? _folder;
+    private int _retention = 30;
+    private bool _daily = true;
+    private DateTime? _lastBackupAt;
+    private IReadOnlyList<BackupFileDto> _files = [];
+    private string? _restoreCandidate;
+
+    private string lastBackupText => _lastBackupAt.HasValue
+        ? _lastBackupAt.Value.ToString("yyyy-MM-dd HH:mm")
+        : "لا توجد نسخة مسجّلة بعد";
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        errorText = null;
+
+        try
+        {
+            var settings = await Sender.Send(new GetBackupSettingsQuery());
+            if (!settings.IsSuccess)
+            {
+                errorText = settings.Error;
+                return;
+            }
+
+            _folder = settings.Value!.FolderPath;
+            _retention = settings.Value.RetentionCount;
+            _daily = settings.Value.DailyEnabled;
+            _lastBackupAt = settings.Value.LastBackupAt;
+
+            var files = await Sender.Send(new GetBackupFilesQuery());
+            if (files.IsSuccess)
+            {
+                _files = files.Value!;
+            }
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task PickFolderAsync()
+    {
+        var picked = await FolderPicker.PickFolderAsync(_folder);
+
+        if (!string.IsNullOrWhiteSpace(picked))
+        {
+            _folder = picked;
+        }
+    }
+
+    private Task UseDefaultFolderAsync()
+    {
+        var documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+        _folder = Path.Combine(documents, "CleverSys Backup");
+        return Task.CompletedTask;
+    }
+
+    private async Task SaveSettingsAsync()
+    {
+        busy = true;
+        errorText = null;
+        successText = null;
+
+        try
+        {
+            var result = await Sender.Send(new UpdateBackupSettingsCommand(_folder, _retention, _daily));
+            if (!result.IsSuccess)
+            {
+                errorText = result.Error;
+                return;
+            }
+
+            successText = "تم حفظ الإعدادات.";
+            await LoadAsync();
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task BackupNowAsync()
+    {
+        busy = true;
+        errorText = null;
+        successText = null;
+
+        try
+        {
+            var result = await Sender.Send(new CreateBackupNowCommand());
+            if (!result.IsSuccess)
+            {
+                errorText = result.Error;
+                return;
+            }
+
+            successText = $"تم إنشاء النسخة: {result.Value!.FileName}";
+            await LoadAsync();
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private void AskRestore(string fileName)
+    {
+        _restoreCandidate = fileName;
+        errorText = null;
+        successText = null;
+    }
+
+    private void CancelRestore() => _restoreCandidate = null;
+
+    private async Task RestoreAsync(string fileName)
+    {
+        busy = true;
+        errorText = null;
+        successText = null;
+
+        try
+        {
+            var result = await Sender.Send(new RestoreBackupCommand(fileName));
+            if (!result.IsSuccess)
+            {
+                errorText = result.Error;
+                return;
+            }
+
+            successText = "تم الاسترجاع. اقفل البرنامج وافتحه من جديد قبل أي عمل.";
+            _restoreCandidate = null;
+            await LoadAsync();
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private static string FormatSize(long bytes)
+        => bytes >= 1024L * 1024L
+            ? $"{bytes / (1024d * 1024d):N1} م.ب"
+            : $"{bytes / 1024d:N0} ك.ب";
+}

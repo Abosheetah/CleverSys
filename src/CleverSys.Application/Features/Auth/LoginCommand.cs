@@ -15,6 +15,12 @@ public sealed record SessionDto(
     UserRole Role,
     long PermissionFlags);
 
+/// <summary>
+/// تسجيل الدخول مستثنى من بوابة الترخيص عمداً: الجهاز الجديد يبدأ غير مفعّل،
+/// ولو مُنع الدخول ما بقى للعميل أي سبيل للوصول لشاشة الترخيص وتفعيل النسخة.
+/// الاستثناء للدخول فقط — بقية الأوامر تبقى مرفوضة على نسخة غير مفعّلة.
+/// </summary>
+[LicenseExempt]
 public sealed record LoginCommand(string Username, string Password) : IRequest<Result<SessionDto>>;
 
 public sealed class LoginCommandValidator : AbstractValidator<LoginCommand>

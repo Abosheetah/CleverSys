@@ -21,17 +21,24 @@ public static class DependencyInjection
 
         services.AddValidatorsFromAssembly(assembly);
 
+        // بوابة واحدة لكل أمر كتابة: الصلاحية أولاً، ثم الترخيص، قبل أي أثر جانبي.
+        // تنفيذ بوابة الترخيص (LicenseGate) يُسجَّل في طبقة Infrastructure لأنه يقرأ قاعدة البيانات.
+        services.AddTransient(typeof(IPipelineBehavior<,>), typeof(PermissionBehavior<,>));
+
         services.AddTransient(typeof(IPipelineBehavior<,>), typeof(ValidationBehavior<,>));
         services.AddScoped<ScopedRequestGate>();
         services.AddTransient(typeof(IPipelineBehavior<,>), typeof(ScopedRequestGateBehavior<,>));
         services.AddTransient(typeof(IPipelineBehavior<,>), typeof(ConcurrencyRetryBehavior<,>));
 
+        services.AddScoped<IAccountingPeriodGuard, AccountingPeriodGuard>();
         services.AddScoped<IPostingService, PostingService>();
+        services.AddScoped<CleverSys.Application.Features.Backup.BackupRunner>();
         services.AddScoped<IAccountDefaultsService, AccountDefaultsService>();
         services.AddScoped<ISalesNotePostingService, SalesNotePostingService>();
 
         services.AddScoped<IBarcodeGeneratorService, BarcodeGeneratorService>();
         services.AddScoped<IBarcodeImageService, BarcodeImageService>();
+        services.AddScoped<IInternalBarcodeNumberGenerator, InternalBarcodeNumberGenerator>();
         services.AddScoped<IPartnerLedgerService, PartnerLedgerService>();
 
         RegisterDomainEventHandlers(services, assembly);

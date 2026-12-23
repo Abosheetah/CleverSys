@@ -62,17 +62,29 @@
 
         <!-- منطقة العمل -->
         <main class="content-wrap">
-            @if (!CurrentUser.IsAuthenticated)
+            @if (!CurrentUser.IsAuthenticated && !IsLicenseRoute())
             {
                 <div class="login-required-card">
                     <div class="login-required-icon">🔐</div>
                     <h2>تسجيل الدخول مطلوب</h2>
                     <p class="muted-block">يجب تسجيل الدخول أولاً للعمل على النظام.</p>
                     <button class="btn btn-primary btn-lg" @onclick="GoLogin">دخول</button>
+                    <button class="btn btn-outline btn-lg" @onclick="GoLicense">تفعيل الترخيص</button>
+                    <p class="muted-block">
+                        النسخة لسه غير مفعّلة؟ تقدر تفتح شاشة الترخيص وتدخل كود التفعيل قبل تسجيل الدخول.
+                    </p>
                 </div>
             }
             else
             {
+                @if (CurrentUser.IsAuthenticated && !string.IsNullOrEmpty(_readOnlyReason))
+                {
+                    <div class="alert-error" role="alert">
+                        @_readOnlyReason
+                        <button class="btn btn-outline btn-sm" @onclick="GoLicense">فتح شاشة الترخيص</button>
+                    </div>
+                }
+
                 <AppErrorBoundary>
                     <ErrorContent>
                         <div class="alert-error" role="alert">
@@ -91,6 +103,7 @@
     private string _path = string.Empty;
     private string _globalSearch = string.Empty;
     private string? _licenseCompany = null;
+    private string? _readOnlyReason;
 
     private string BrandName() => string.IsNullOrEmpty(_licenseCompany) ? "كليفرسيس" : _licenseCompany;
 
@@ -107,9 +120,15 @@
         try
         {
             var result = await Mediator.Send(new GetLicenseQuery());
-            if (result.IsSuccess && result.Value.IsActive && !string.IsNullOrWhiteSpace(result.Value.CompanyName))
+            if (result.IsSuccess)
             {
-                _licenseCompany = result.Value.CompanyName;
+                if (result.Value.IsActive && !string.IsNullOrWhiteSpace(result.Value.CompanyName))
+                {
+                    _licenseCompany = result.Value.CompanyName;
+                }
+
+                // النسخة للقراءة والطباعة فقط (تجربة منتهية أو غير مفعّلة): شريط دائم يوضّح السبب.
+                _readOnlyReason = result.Value.IsReadOnly ? result.Value.ReadOnlyReason : null;
             }
         }
         catch
@@ -127,9 +146,20 @@
     {
         _path = Nav.ToBaseRelativePath(Nav.Uri);
 
+
         if (CurrentUser.IsAuthenticated && !HasAccessToRoute())
         {
             Nav.NavigateTo("", forceLoad: false);
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // في وضع القراءة فقط نعيد قراءة حالة الترخيص مع كل انتقال،
+        // حتى يختفي الشريط فوراً بعد إدخال كود التفعيل.
+        if (_readOnlyReason is not null)
+        {
+            await LoadLicenseAsync();
         }
     }
 
@@ -144,6 +174,15 @@
     }
 
     private void GoLogin() => Nav.NavigateTo("login");
+
+    private void GoLicense() => Nav.NavigateTo("settings/license");
+
+    /// <summary>
+    /// شاشة الترخيص مستثناة من شرط الدخول: الجهاز الجديد غير مفعّل، ولازم العميل
+    /// يوصل للشاشة وهو لسه مش مسجّل دخول وإلا قفلت النسخة الباب على نفسها.
+    /// </summary>
+    private bool IsLicenseRoute() =>
+        string.Equals(_path.TrimEnd('/'), "settings/license", StringComparison.OrdinalIgnoreCase);
 
     private void RunGlobalSearch(Microsoft.AspNetCore.Components.Web.KeyboardEventArgs e)
     {
