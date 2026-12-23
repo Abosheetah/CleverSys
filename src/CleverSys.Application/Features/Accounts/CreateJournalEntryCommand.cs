@@ -1,5 +1,7 @@
 using CleverSys.Application.Abstractions;
+using CleverSys.Application.Accounting;
 using CleverSys.Domain.Entities;
+using CleverSys.Domain.Enums;
 using CleverSys.Shared;
 using FluentValidation;
 using MediatR;
@@ -42,9 +44,8 @@ public sealed class CreateJournalEntryCommandValidator : AbstractValidator<Creat
 
 public sealed class CreateJournalEntryCommandHandler(
     IRepository<JournalEntry> entries,
-    IRepository<AccountingPeriodSetting> periods,
+    IPostingService postingService,
     IUnitOfWork unitOfWork,
-    INumberGenerator numberGenerator,
     ICurrentUser currentUser)
     : IRequestHandler<CreateJournalEntryCommand, Result<CreateJournalEntryResult>>
 {
@@ -55,53 +56,34 @@ public sealed class CreateJournalEntryCommandHandler(
             return Result<CreateJournalEntryResult>.Failure("يجب تسجيل الدخول أولاً قبل تسجيل قيد محاسبي.");
         }
 
-        var setting = await periods.Query().AsNoTracking().OrderBy(p => p.Id).FirstOrDefaultAsync(ct);
-        if (setting is not null)
+        if (request.Lines.Any(l => l.Debit == 0 && l.Credit == 0))
         {
-            try
-            {
-                setting.EnsurePostingAllowed(request.PostingDate);
-            }
-            catch (InvalidOperationException ex)
-            {
-                return Result<CreateJournalEntryResult>.Failure(ex.Message);
-            }
+            return Result<CreateJournalEntryResult>.Failure("الطرف بلا قيمة — حدد مديناً أو دائناً.");
         }
 
         var createdBy = request.CreatedByUserId ?? currentUser.UserId.Value;
 
-        var number = await numberGenerator.NextAsync(NumberSeries.JournalEntry, ct);
+        // القيد اليدوي يمر من نفس خدمة الترحيل الموحدة — فلا فحص فترة مكرر هنا ولا مسار يفلت منه.
+        var posting = await postingService.PostAsync(new PostJournalEntryRequest(
+            JournalType.General,
+            request.PostingDate,
+            request.Description,
+            createdBy,
+            request.Lines
+                .Select(l => new PostingLine(l.AccountId, l.Debit, l.Credit, l.Description))
+                .ToList()), ct);
 
-        var entry = JournalEntry.Create(number, request.PostingDate, request.Description, createdBy);
-
-        foreach (var line in request.Lines)
+        if (!posting.IsSuccess)
         {
-            if (line.Debit == 0 && line.Credit == 0)
-            {
-                return Result<CreateJournalEntryResult>.Failure("الطرف بلا قيمة — حدد مديناً أو دائناً.");
-            }
-
-            try
-            {
-                entry.AddLine(line.AccountId, line.Debit, line.Credit, line.Description);
-            }
-            catch (InvalidOperationException ex)
-            {
-                return Result<CreateJournalEntryResult>.Failure(ex.Message);
-            }
+            return Result<CreateJournalEntryResult>.Failure(posting.Error!);
         }
 
-        try
-        {
-            entry.Post();
-        }
-        catch (InvalidOperationException ex)
-        {
-            return Result<CreateJournalEntryResult>.Failure(ex.Message);
-        }
-
-        entries.Add(entry);
         await unitOfWork.SaveChangesAsync(ct);
+
+        var entry = await entries.Query()
+            .AsNoTracking()
+            .Include(e => e.Lines)
+            .FirstAsync(e => e.Id == posting.Value, ct);
 
         return Result<CreateJournalEntryResult>.Success(new CreateJournalEntryResult(
             entry.Id,

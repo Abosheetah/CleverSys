@@ -78,7 +78,7 @@ public interface ISalesNotePostingService
 public sealed class SalesNotePostingService(
     IPostingService postingService,
     IAccountDefaultsService accountDefaults,
-    IRepository<AccountingPeriodSetting> periods,
+    IAccountingPeriodGuard periodGuard,
     IRepository<JournalEntry> journalEntries)
     : ISalesNotePostingService
 {
@@ -328,24 +328,9 @@ var lines = new List<PostingLine>
         return Result<decimal>.Success(balance);
     }
 
-    public async Task<Result> EnsurePeriodAllowsAsync(DateTime postingDate, CancellationToken ct)
-    {
-        var setting = await periods.Query().AsNoTracking().FirstOrDefaultAsync(ct);
-        if (setting is null)
-        {
-            return Result.Success();
-        }
-
-        try
-        {
-            setting.EnsurePostingAllowed(postingDate);
-            return Result.Success();
-        }
-        catch (InvalidOperationException ex)
-        {
-            return Result.Failure(ex.Message);
-        }
-    }
+    /// <summary>تفويض صريح للحارس الموحّد — لا نسخة ثانية من فحص الفترة هنا.</summary>
+    public Task<Result> EnsurePeriodAllowsAsync(DateTime postingDate, CancellationToken ct)
+        => periodGuard.EnsurePostingAllowedAsync(postingDate, ct);
 
     private async Task<Result<AccountDefaults>> GetDefaultsAsync(CancellationToken ct)
         => await accountDefaults.GetAsync(ct);
