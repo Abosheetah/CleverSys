@@ -232,11 +232,18 @@ public class BarcodeLabelPrinterTests
     {
         public int Calls { get; private set; }
 
+        public LabelDisplayOptions? LastDisplay { get; private set; }
+
         public LabelBitmap? Result { get; set; }
 
-        public LabelBitmap? Render(LabelContent content, LabelTemplateDto template, PrinterConfigurationDto printer)
+        public LabelBitmap? Render(
+            LabelContent content,
+            LabelTemplateDto template,
+            PrinterConfigurationDto printer,
+            LabelDisplayOptions? display = null)
         {
             Calls++;
+            LastDisplay = display;
             return Result;
         }
     }
