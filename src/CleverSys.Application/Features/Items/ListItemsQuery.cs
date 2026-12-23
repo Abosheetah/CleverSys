@@ -26,6 +26,9 @@ public sealed class ListItemsQueryHandler(IRepository<Item> items)
             .Include(i => i.MainCategory)
             .Include(i => i.Brand)
             .Include(i => i.Stocks)
+            // من غير Include للباركودات، i.Barcodes بترجع فاضية بعد ToListAsync،
+            // فـPrimaryBarcode بتبقى null والقائمة تطبع كود الصنف بدل الباركود.
+            .Include(i => i.Barcodes)
             .Where(i => !i.IsDeleted);
 
         // «موقوف» يعني مش متاح للبيع: الصنف بيختفي من الكاشير وقائمة الأصناف

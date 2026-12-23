@@ -69,6 +69,12 @@
             @(busy ? "جارٍ الدخول…" : "دخول")
         </button>
         }
+
+        <!-- شاشة الترخيص متاحة قبل الدخول: جهاز جديد غير مفعّل ما يقدرش يدخل،
+             فالمخرج الوحيد إنه يوصل للشاشة من هنا ويدخل كود التفعيل. -->
+        <div class="field">
+            <button class="btn btn-outline btn-block" @onclick="GoLicense">شاشة الترخيص — إدخال كود التفعيل</button>
+        </div>
     </div>
 </div>
 
@@ -166,4 +172,6 @@
             await DoLogin();
         }
     }
+
+    private void GoLicense() => Nav.NavigateTo("settings/license");
 }

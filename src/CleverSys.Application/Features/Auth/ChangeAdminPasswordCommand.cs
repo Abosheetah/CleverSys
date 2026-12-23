@@ -8,6 +8,11 @@ using Microsoft.EntityFrameworkCore;
 
 namespace CleverSys.Application.Features.Auth;
 
+/// <summary>
+/// تغيير كلمة سر الأدمن مستثنى من بوابة الترخيص: إدارة كلمة السر جزء من الدخول،
+/// ولا يصح أن تُقفل على صاحب النسخة بعد انتهاء التجربة أو قبل التفعيل.
+/// </summary>
+[LicenseExempt]
 public sealed record ChangeAdminPasswordCommand(string CurrentPassword, string NewPassword) : IRequest<Result>;
 
 public sealed class ChangeAdminPasswordCommandValidator : AbstractValidator<ChangeAdminPasswordCommand>

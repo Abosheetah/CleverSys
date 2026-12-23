@@ -30,7 +30,9 @@ public sealed record CustomerPaymentListItemDto(
     DateTime PaymentDate,
     decimal Amount,
     CustomerPaymentAllocationMode Mode,
-    bool IsFullyAllocated);
+    bool IsFullyAllocated,
+    string? CreatedBy = null,
+    bool IsFromMobile = false);
 
 public sealed record CustomerBalanceDto(
     Guid CustomerId,
@@ -57,3 +59,4 @@ public sealed record CreateCustomerPaymentCommandRequest(
     Guid? CashierShiftId,
     string? Notes,
     List<CreatePaymentAllocationRequest> Allocations);
+

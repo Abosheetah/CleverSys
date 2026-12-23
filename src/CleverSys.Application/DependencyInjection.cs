@@ -36,6 +36,7 @@ public static class DependencyInjection
 
         services.AddScoped<IBarcodeGeneratorService, BarcodeGeneratorService>();
         services.AddScoped<IBarcodeImageService, BarcodeImageService>();
+        services.AddScoped<IInternalBarcodeNumberGenerator, InternalBarcodeNumberGenerator>();
         services.AddScoped<IPartnerLedgerService, PartnerLedgerService>();
 
         RegisterDomainEventHandlers(services, assembly);

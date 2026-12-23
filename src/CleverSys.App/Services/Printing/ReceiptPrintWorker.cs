@@ -1,5 +1,8 @@
+using System.Globalization;
 using CleverSys.Application.Features.CompanyProfile;
+using CleverSys.Application.Features.Items;
 using CleverSys.Application.Features.Printing;
+using CleverSys.Application.Features.Printing.Dtos;
 using CleverSys.Application.Features.ReceiptTemplates;
 using CleverSys.Application.Features.Sales;
 using CleverSys.Domain.Enums;
@@ -21,12 +24,19 @@ public interface IReceiptPrintWorker
 
 public sealed class ReceiptPrintWorker : IReceiptPrintWorker
 {
+    /// <summary>اسم طابعة الريسيت (اختياري) — فاضي = الطابعة الافتراضية في ويندوز.</summary>
+    public const string ReceiptPrinterEnvironmentVariable = "CLEVER_RECEIPT_PRINTER";
+
+    /// <summary>إعداد طابعة الريسيت المحلي (ملف JSON) — مش في قاعدة البيانات.</summary>
+    private static readonly IReceiptPrinterSetting ReceiptPrinterSetting = new ReceiptPrinterSetting();
+
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<ReceiptPrintWorker> _logger;
     private static readonly byte[] CutCommand = { 0x1D, 0x56, 0x42, 0x00 };
 
     private readonly IEscPosReceiptEncoder _encoder;
     private readonly IRawPrinterTransport _transport;
+    private readonly IBarcodeLabelPrinter _labelPrinter;
     private readonly IReceiptDriverPrinter _driverPrinter;
     private readonly IReceiptImageRenderer _imageRenderer;
     private readonly CancellationTokenSource _cts = new();
@@ -38,6 +48,7 @@ public sealed class ReceiptPrintWorker : IReceiptPrintWorker
         ILogger<ReceiptPrintWorker> logger,
         IEscPosReceiptEncoder encoder,
         IRawPrinterTransport transport,
+        IBarcodeLabelPrinter labelPrinter,
         IReceiptDriverPrinter driverPrinter,
         IReceiptImageRenderer imageRenderer)
     {
@@ -45,6 +56,7 @@ public sealed class ReceiptPrintWorker : IReceiptPrintWorker
         _logger = logger;
         _encoder = encoder;
         _transport = transport;
+        _labelPrinter = labelPrinter;
         _driverPrinter = driverPrinter;
         _imageRenderer = imageRenderer;
     }
@@ -82,7 +94,6 @@ public sealed class ReceiptPrintWorker : IReceiptPrintWorker
         await using var scope = _scopeFactory.CreateAsyncScope();
         var sender = scope.ServiceProvider.GetRequiredService<ISender>();
         var renderer = scope.ServiceProvider.GetRequiredService<IReceiptRenderer>();
-        var zplBuilder = scope.ServiceProvider.GetRequiredService<ILabelZplBuilder>();
 
         var pending = await sender.Send(new GetPendingPrintJobsQuery(), ct);
         if (!pending.IsSuccess)
@@ -93,11 +104,11 @@ public sealed class ReceiptPrintWorker : IReceiptPrintWorker
         var queue = pending.Value.QueuedOrProcessing;
         for (var i = 0; i < Math.Min(queue.Count, 3); i++)
         {
-            await ProcessJobAsync(sender, renderer, zplBuilder, queue[i], ct);
+            await ProcessJobAsync(sender, renderer, queue[i], ct);
         }
     }
 
-    private async Task ProcessJobAsync(ISender sender, IReceiptRenderer renderer, ILabelZplBuilder zplBuilder, PrintJobDto job, CancellationToken ct)
+    private async Task ProcessJobAsync(ISender sender, IReceiptRenderer renderer, PrintJobDto job, CancellationToken ct)
     {
         try
         {
@@ -108,7 +119,7 @@ public sealed class ReceiptPrintWorker : IReceiptPrintWorker
 
             if (job.PrintJobType == PrintJobType.BarcodeLabel)
             {
-                await ProcessBarcodeLabelJobAsync(sender, zplBuilder, job, directory, ct);
+                await ProcessBarcodeLabelJobAsync(sender, job, directory, ct);
                 return;
             }
 
@@ -153,6 +164,7 @@ public sealed class ReceiptPrintWorker : IReceiptPrintWorker
                     if (image.Luminance.Any(value => value < 128))
                     {
                         var rasterPayload = EscPosRasterEncoder.WrapForPrinter(EscPosRasterEncoder.EncodeRaster(image));
+                        await SavePayloadAsync(directory, job, rasterPayload, ct);
                         var imageTarget = _transport.Send(printerName, rasterPayload, $"CleverSys {job.DocumentNumber}");
                         await sender.Send(new CompletePrintJobCommand(job.Id), ct);
                         _logger.LogInformation(
@@ -187,6 +199,7 @@ public sealed class ReceiptPrintWorker : IReceiptPrintWorker
             var thermalText = System.Text.Encoding.UTF8.GetString(
                 renderer.BuildThermalText(job, template, profile, branch, lines));
             var payload = _encoder.Encode(thermalText);
+            await SavePayloadAsync(directory, job, payload, ct);
             var printedOn = _transport.Send(printerName, payload, $"CleverSys {job.DocumentNumber}");
 
             await sender.Send(new CompletePrintJobCommand(job.Id), ct);
@@ -199,7 +212,17 @@ public sealed class ReceiptPrintWorker : IReceiptPrintWorker
         }
     }
 
-    private async Task ProcessBarcodeLabelJobAsync(ISender sender, ILabelZplBuilder zplBuilder, PrintJobDto job, string directory, CancellationToken ct)
+    /// <summary>
+    /// نسخة من البايتات اللي اتبعتت للطابعة — نفس فكرة ملفات الملصقات (.zpl/.tspl).
+    /// من غيرها أي مشكلة ريسيت بتتشخص بالتخمين، لأن الـlogs مش بتتحفظ في ملف.
+    /// </summary>
+    private static Task SavePayloadAsync(string directory, PrintJobDto job, byte[] payload, CancellationToken ct) =>
+        File.WriteAllBytesAsync(
+            Path.Combine(directory, $"{Sanitize(job.DocumentNumber)}_{job.Id:N}.escpos"),
+            payload,
+            ct);
+
+    private async Task ProcessBarcodeLabelJobAsync(ISender sender, PrintJobDto job, string directory, CancellationToken ct)
     {
         if (job.LabelTemplateId is null)
         {
@@ -213,7 +236,13 @@ public sealed class ReceiptPrintWorker : IReceiptPrintWorker
         }
 
         var template = templateResult.Value!;
-        var printerId = job.PrinterConfigurationId ?? template.PrinterConfigurationId;
+
+        // اختيار المستخدم من شاشة «إعدادات الطابعة» (تاب الملصقات) بيسجل معرّف PrinterConfiguration
+        // مش اسم طابعة، عشان المقاس والدقة والهوامش تفضل مع الطابعة.
+        var localSelection = ReceiptPrinterSetting.GetPrinterName(PrintKinds.Barcode);
+        Guid? localPrinterId = Guid.TryParse(localSelection, out var parsedPrinterId) ? parsedPrinterId : null;
+
+        var printerId = job.PrinterConfigurationId ?? localPrinterId ?? template.PrinterConfigurationId;
         if (printerId is null)
         {
             throw new InvalidOperationException("لا توجد طابعة مربوطة بقالب الملصق.");
@@ -225,33 +254,99 @@ public sealed class ReceiptPrintWorker : IReceiptPrintWorker
             throw new InvalidOperationException("لا يمكن استكمال إعدادات الطابعة للملصقات.");
         }
 
-        var bytes = zplBuilder.BuildZpl(template, printerResult.Value!, job.BarcodeValue ?? job.DocumentNumber, job.Copies);
-        var path = Path.Combine(directory, $"{Sanitize(job.DocumentNumber)}_{job.Id:N}.zpl");
-        await File.WriteAllBytesAsync(path, bytes, ct);
+        var content = await BuildLabelContentAsync(sender, job, template, ct);
+
+        // الإرسال الفعلي للطابعة المثبتة — أي استثناء بيطلع للـcatch اللي تحت
+        // فيتسجّل LastError وتفضل المهمة قابلة لإعادة المحاولة من قائمة الطباعة.
+        var outcome = _labelPrinter.Print(job, template, printerResult.Value!, content);
+
+        // نسخة تشخيصية من نفس الأوامر اللي اتبعتت — بتفيد لو الطابعة طبعت غلط.
+        try
+        {
+            var extension = string.Equals(outcome.Language, "TSPL", StringComparison.OrdinalIgnoreCase) ? ".tspl" : ".zpl";
+            var path = Path.Combine(directory, $"{Sanitize(job.DocumentNumber)}_{job.Id:N}{extension}");
+            await File.WriteAllBytesAsync(path, outcome.Payload, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "تعذّر حفظ نسخة من أوامر الملصق للمهمة {JobId}.", job.Id);
+        }
 
         await sender.Send(new CompletePrintJobCommand(job.Id), ct);
-        _logger.LogInformation("طُبعت مهمة الملصقات {JobId} → {Path}", job.Id, path);
+        _logger.LogInformation(
+            "طُبعت مهمة الملصقات {JobId} على الطابعة {Printer} ({Language}، {Mode})",
+            job.Id,
+            outcome.PrinterName,
+            outcome.Language,
+            outcome.UsedGraphic ? "نص كصورة + باركود أصلي" : "نص أصلي");
     }
+
+    /// <summary>
+    /// حقول الملصق من الصنف المرتبط بالمهمة: الاسم والسعر وتاريخ الانتهاء والمخزن.
+    /// لو المهمة مش لصنف (كيان تاني) بنطبع الباركود لوحده بدل ما نفشل المهمة.
+    /// </summary>
+    private static async Task<LabelContent> BuildLabelContentAsync(
+        ISender sender,
+        PrintJobDto job,
+        LabelTemplateDto template,
+        CancellationToken ct)
+    {
+        var barcode = string.IsNullOrWhiteSpace(job.BarcodeValue) ? job.DocumentNumber : job.BarcodeValue!;
+
+        var itemResult = await sender.Send(new GetItemQuery(job.DocumentId), ct);
+        if (!itemResult.IsSuccess || itemResult.Value is null)
+        {
+            // قالب مفيهوش أي حقل نصي = ملصق باركود بس، وده اختيار المستخدم في القالب.
+            if (!HasTextFields(template.FieldOrder))
+            {
+                return new LabelContent(barcode);
+            }
+
+            // القالب فيه حقول نصية وبيانات الصنف مجتش: ملصق بباركود بس ومن غير اسم وسعر
+            // أسوأ من مهمة فاشلة برسالة واضحة، فبنفشل ونقول السبب بدل ما نطبع ناقص بسكوت.
+            throw new InvalidOperationException(
+                "تعذّر تجهيز بيانات الصنف للملصق: بيانات الصنف مجتش (الصنف مش موجود أو مش مقروء). "
+                + "المهمة اتلغت بدل ما تتطبع من غير اسم وسعر — راجع الصنف في شاشة الأصناف وحاول تاني.");
+        }
+
+        var item = itemResult.Value;
+        var price = item.FinalSellingPrice ?? item.DefaultSellingPrice;
+        var stock = item.Stocks.FirstOrDefault(s => s.Quantity > 0) ?? item.Stocks.FirstOrDefault();
+
+        return new LabelContent(
+            barcode,
+            Name: item.Name,
+            Price: price > 0 ? price.ToString("N2", CultureInfo.CurrentCulture) : null,
+            Expiry: item.ExpiryDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            Warehouse: stock?.WarehouseName,
+            // مفيش حقل «موقع» في بيانات الصنف أو المخزن لحد دلوقتي — بنسيبه فاضي بدل ما نطبع قيمة غلط.
+            Location: null);
+    }
+
+    /// <summary>هل القالب فيه أي حقل نصي (غير الباركود) في ترتيب حقوله؟</summary>
+    private static bool HasTextFields(string fieldOrder) =>
+        fieldOrder
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Any(field => !string.Equals(field, "barcode", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// اسم الطابعة: المثبت على المهمة، وإلا أول طابعة مفعّلة في إعدادات الطباعة، وإلا null (الافتراضية في ويندوز).
     /// </summary>
-    private static async Task<string?> ResolvePrinterNameAsync(ISender sender, PrintJobDto job, CancellationToken ct)
+    private static Task<string?> ResolvePrinterNameAsync(ISender sender, PrintJobDto job, CancellationToken ct)
     {
         if (!string.IsNullOrWhiteSpace(job.PrinterName))
         {
-            return job.PrinterName;
+            return Task.FromResult<string?>(job.PrinterName);
         }
 
-        var printers = await sender.Send(new GetPrinterConfigurationsQuery(), ct);
-        if (printers.IsSuccess && printers.Value is { Count: > 0 } configured)
-        {
-            return configured[0].Name;
-        }
-
-        return null;
+        // إعداد طابعات الملصقات مالوش علاقة بالريسيت. الترتيب: إعداد محلي في ملف ← افتراضية ويندوز.
+        // (CLEVER_RECEIPT_PRINTER لسه شغال كتجاوز للدعم الفني.)
+        var local = ReceiptPrinterSetting.GetPrinterName();
+        var fromEnvironment = Environment.GetEnvironmentVariable(ReceiptPrinterEnvironmentVariable)?.Trim();
+        return Task.FromResult(ReceiptPrinterResolver.Resolve(null, () => local ?? fromEnvironment));
     }
 
     private static string Sanitize(string value) =>
         value.Length == 0 ? "receipt" : new string(value.Select(c => char.IsLetterOrDigit(c) ? c : '-').ToArray());
 }
+

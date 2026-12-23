@@ -39,13 +39,14 @@
                         <th>النوع</th>
                         <th>الحالة</th>
                         <th>المخصص</th>
+                        <th>سجّله</th>
                     </tr>
                 </thead>
                 <tbody>
                     @if (!items.Any())
                     {
                         <tr>
-                            <td colspan="8" class="text-center" style="padding:34px">
+                            <td colspan="9" class="text-center" style="padding:34px">
                                 لا توجد سندات صرف بعد — أضف سنداً جديداً من الزر أعلاه.
                             </td>
                         </tr>
@@ -67,6 +68,13 @@
                                     </span>
                                 </td>
                                 <td>@p.AllocatedTotal.ToString("N2") / @p.UnallocatedAmount.ToString("N2") ج.م</td>
+                                <td>
+                                    <div>@(string.IsNullOrWhiteSpace(p.CreatedBy) ? "—" : p.CreatedBy)</div>
+                                    @if (p.IsFromMobile)
+                                    {
+                                        <span class="badge badge-muted">من تطبيق الموبايل</span>
+                                    }
+                                </td>
                             </tr>
                         }
                     }

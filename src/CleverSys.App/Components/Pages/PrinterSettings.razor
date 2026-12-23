@@ -1,0 +1,366 @@
+@page "/settings/printers"
+@using CleverSys.App.Services.Printing
+@using CleverSys.Application.Features.Printing
+@using CleverSys.Domain.Enums
+@using MediatR
+@inject ISender Sender
+@inject IInstalledPrinterProvider InstalledPrinters
+
+<PageTitle>إعدادات الطابعة</PageTitle>
+
+<div class="content">
+    <div class="page-head">
+        <h1>إعدادات الطابعة</h1>
+        <p class="page-sub">كل نوع طباعة له طابعته — من غير ما تغيّر الطابعة الافتراضية في ويندوز.</p>
+    </div>
+
+    <div class="form-actions" style="margin-bottom:12px">
+        @foreach (var item in Tabs)
+        {
+            <button class="btn @(activeKind == item.Kind ? "btn-primary" : "btn-outline")"
+                    @onclick="() => SelectTab(item.Kind)">
+                @item.Title
+            </button>
+        }
+    </div>
+
+    <div class="form-row-card">
+        @if (activeKind == PrintKinds.Barcode)
+        {
+            <label class="field">طابعة الملصقات
+                <select class="form-control" @bind="selectedBarcodeConfigId">
+                    <option value="">(حسب القالب)</option>
+                    @foreach (var printer in barcodeConfigs)
+                    {
+                        <option value="@printer.Id">@printer.Label</option>
+                    }
+                </select>
+            </label>
+        }
+        else
+        {
+            <label class="field">طابعة @ActiveTitle
+                <select class="form-control" @bind="selectedPrinter">
+                    <option value="">(الافتراضية في ويندوز)</option>
+                    @foreach (var name in installedPrinters)
+                    {
+                        <option value="@name">@name</option>
+                    }
+                </select>
+            </label>
+        }
+
+        @if (activeKind == PrintKinds.Barcode)
+        {
+            <div class="form-grid form-grid-2">
+                <label class="field">محاذاة النص
+                    <select class="form-control" @bind="displayAlignment">
+                        <option value="@LabelTextAlignment.Right">يمين</option>
+                        <option value="@LabelTextAlignment.Center">وسط</option>
+                        <option value="@LabelTextAlignment.Left">شمال</option>
+                    </select>
+                </label>
+                <label class="field">لون الخلفية
+                    <select class="form-control" @bind="displayBackground">
+                        <option value="@LabelColor.White">أبيض</option>
+                        <option value="@LabelColor.Black">أسود</option>
+                    </select>
+                </label>
+                <label class="field">لون الخط
+                    <select class="form-control" @bind="displayForeground">
+                        <option value="@LabelColor.Black">أسود</option>
+                        <option value="@LabelColor.White">أبيض</option>
+                    </select>
+                </label>
+            </div>
+        }
+
+        @if (activeKind == PrintKinds.Barcode)
+        {
+            @if (previewDataUri != null)
+            {
+                <div style="margin:12px 0">
+                    <img src="@previewDataUri" alt="معاينة الملصق"
+                         style="width:100%;max-width:560px;image-rendering:pixelated;border:1px solid #ccc" />
+                </div>
+                <p class="form-hint">
+                    المعاينة بنفس دقة الطابعة ونفس مكوّنات الطباعة (نص + باركود + ألوان)، ببيانات صنف تجريبي.
+                    أعمدة الباركود في الطباعة بيرسمها فيرموير الطابعة — المعاينة بنفس القيمة والترميز والمكان والحجم.
+                </p>
+            }
+            else if (previewNote != null)
+            {
+                <p class="form-hint">@previewNote</p>
+            }
+        }
+
+        @if (ActiveNote != null)
+        {
+            <p class="form-hint">@ActiveNote</p>
+        }
+
+        @if (activeKind == PrintKinds.Receipt)
+        {
+            <div class="form-actions" style="margin:8px 0">
+                <button class="btn btn-outline" @onclick="PreviewLastReceiptAsync">معاينة آخر إيصال</button>
+            </div>
+            @if (receiptPreviewDataUri != null)
+            {
+                <div style="margin:12px 0">
+                    <img src="@receiptPreviewDataUri" alt="معاينة آخر إيصال"
+                         style="max-width:320px;image-rendering:pixelated;border:1px solid #ccc" />
+                </div>
+            }
+            @if (receiptPreviewNote != null)
+            {
+                <p class="form-hint">@receiptPreviewNote</p>
+            }
+        }
+
+        <div class="form-actions">
+            <button class="btn btn-primary" disabled="@saving" @onclick="SaveAsync">
+                @(saving ? "جارٍ الحفظ…" : "حفظ")
+            </button>
+            @if (activeKind == PrintKinds.Barcode)
+            {
+                <a class="btn btn-outline" href="settings/barcode-print">إعدادات الملصقات</a>
+            }
+            @if (message != null)
+            {
+                <span class="form-msg @(messageIsError ? "text-danger" : "text-ok")">@message</span>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    private sealed record TabItem(string Kind, string Title, string? Note);
+
+    private static readonly TabItem[] Tabs =
+    [
+        new(PrintKinds.Receipt, "الإيصالات", null),
+        new(PrintKinds.Barcode, "ملصقات الباركود",
+            "طابعة الملصقات بتتحدد في إعدادات القالب نفسه (مقاس ودقة وهامش)، والاختيار هنا بيتحفظ كمرجع."),
+        new(PrintKinds.A5, "A5", "طباعة A5 لسه بتتولّد PDF — الاختيار بيتحفظ لحد ما نوصّل الطباعة المباشرة."),
+        new(PrintKinds.A4, "A4", "طباعة A4 لسه بتتولّد PDF — الاختيار بيتحفظ لحد ما نوصّل الطباعة المباشرة."),
+    ];
+
+    private readonly IReceiptPrinterSetting printerSetting = new ReceiptPrinterSetting();
+
+    private string activeKind = PrintKinds.Receipt;
+    private IReadOnlyList<string> installedPrinters = Array.Empty<string>();
+    private string selectedPrinter = string.Empty;
+    private bool saving;
+    private string? message;
+    private bool messageIsError;
+
+    private string ActiveTitle => Tabs.FirstOrDefault(t => t.Kind == activeKind)?.Title ?? "الإيصالات";
+
+    private string? ActiveNote => Tabs.FirstOrDefault(t => t.Kind == activeKind)?.Note;
+
+    protected override async Task OnInitializedAsync()
+    {
+        installedPrinters = LoadInstalledPrinters();
+        await LoadBarcodeConfigsAsync();
+        selectedPrinter = printerSetting.GetPrinterName(activeKind) ?? string.Empty;
+        selectedBarcodeConfigId = printerSetting.GetPrinterName(PrintKinds.Barcode) ?? string.Empty;
+        var display = printerSetting.GetLabelDisplay();
+        displayAlignment = display.Alignment;
+        displayBackground = display.Background;
+        displayForeground = display.Foreground;
+        await RefreshPreviewAsync();
+    }
+
+    /// <summary>
+    /// معاينة آخر إيصال مطبوع: نفس الصورة اللي بيبعتها مسار الطباعة (IReceiptImageRenderer.BuildPng).
+    /// لو مفيش مهمة ريسيت مطبوعة، رسالة واضحة بدل صورة فاضية.
+    /// </summary>
+    private async Task PreviewLastReceiptAsync()
+    {
+        receiptPreviewDataUri = null;
+        receiptPreviewNote = null;
+
+        try
+        {
+            var recent = await Sender.Send(new GetRecentPrintedJobsQuery(20));
+            var job = recent.IsSuccess
+                ? recent.Value?.FirstOrDefault(j => j.PrintJobType == PrintJobType.Receipt)
+                : null;
+
+            if (job is null)
+            {
+                receiptPreviewNote = "مفيش إيصال مطبوع لسه — اطبع فاتورة الأول.";
+                return;
+            }
+
+            var preview = await Sender.Send(new GetReceiptPreviewQuery(job.DocumentType, job.DocumentId, job.IsReprint));
+            if (!preview.IsSuccess || preview.Value is null)
+            {
+                receiptPreviewNote = "تعذّر تجهيز معاينة الإيصال.";
+                return;
+            }
+
+            var data = preview.Value;
+            var lines = await ReceiptDocumentLines.ResolveAsync(Sender, data.Job, CancellationToken.None);
+            var png = new ReceiptImageRenderer().BuildPng(data.Job, data.Template, data.Profile, data.Branch, lines);
+
+            receiptPreviewDataUri = $"data:image/png;base64,{Convert.ToBase64String(png)}";
+            receiptPreviewNote = $"آخر إيصال: {data.Job.DocumentNumber} — نفس الصورة اللي بتتبعت للطابعة.";
+        }
+        catch (Exception ex)
+        {
+            receiptPreviewNote = $"تعذّر بناء معاينة الإيصال: {ex.Message}";
+        }
+    }
+
+    /// <summary>
+    /// بتبني المعاينة من نفس مكوّنات الطباعة (LabelImageRenderer + LabelBarcodeComposer)
+    /// بنفس دقة الطابعة — يعني الصورة اللي بتعرض هي نفس تخطيط اللي بيتبعت للطابعة.
+    /// </summary>
+    private async Task RefreshPreviewAsync()
+    {
+        previewDataUri = null;
+        previewNote = null;
+
+        try
+        {
+            if (barcodeConfigs.Count == 0)
+            {
+                previewNote = "مفيش طابعة ملصقات معرّفة، فمفيش معاينة.";
+                return;
+            }
+
+            var templatesResult = await Sender.Send(new GetLabelTemplatesQuery(IncludeInactive: false));
+            var template = templatesResult.IsSuccess ? templatesResult.Value?.FirstOrDefault() : null;
+            if (template is null)
+            {
+                previewNote = "مفيش قالب ملصق مفعّل.";
+                return;
+            }
+
+            Guid? configId = Guid.TryParse(selectedBarcodeConfigId, out var parsedId)
+                ? parsedId
+                : template.PrinterConfigurationId;
+
+            if (configId is null)
+            {
+                previewNote = "القالب مش مربوط بطابعة، فمفيش معاينة.";
+                return;
+            }
+
+            var printerResult = await Sender.Send(new GetPrinterConfigurationQuery(configId.Value));
+            if (!printerResult.IsSuccess || printerResult.Value is null)
+            {
+                previewNote = "تعذّر تحميل إعدادات الطابعة.";
+                return;
+            }
+
+            var renderer = new LabelPreviewRenderer(new LabelImageRenderer());
+            var png = renderer.BuildPng(
+                SampleContent,
+                template,
+                printerResult.Value,
+                new LabelDisplayOptions(displayAlignment, displayBackground, displayForeground));
+
+            previewDataUri = $"data:image/png;base64,{Convert.ToBase64String(png)}";
+        }
+        catch (Exception ex)
+        {
+            previewNote = $"تعذّر بناء المعاينة: {ex.Message}";
+        }
+    }
+
+    private void SelectTab(string kind)
+    {
+        activeKind = kind;
+        selectedPrinter = printerSetting.GetPrinterName(kind) ?? string.Empty;
+        selectedBarcodeConfigId = printerSetting.GetPrinterName(PrintKinds.Barcode) ?? string.Empty;
+        message = null;
+    }
+
+    private async Task SaveAsync()
+    {
+        saving = true;
+        message = null;
+        try
+        {
+            if (activeKind == PrintKinds.Barcode)
+            {
+                await printerSetting.SetPrinterNameAsync(PrintKinds.Barcode, selectedBarcodeConfigId);
+                await printerSetting.SetLabelDisplayAsync(new LabelDisplayOptions(
+                    displayAlignment, displayBackground, displayForeground));
+                await RefreshPreviewAsync();
+                messageIsError = false;
+                message = string.IsNullOrWhiteSpace(selectedBarcodeConfigId)
+                    ? "تم الحفظ: الملصقات هتطبع على الطابعة المربوطة بالقالب."
+                    : "تم الحفظ: الملصقات هتطبع على الطابعة المختارة.";
+            }
+            else
+            {
+                await printerSetting.SetPrinterNameAsync(activeKind, selectedPrinter);
+                messageIsError = false;
+                message = string.IsNullOrWhiteSpace(selectedPrinter)
+                    ? $"تم الحفظ: {ActiveTitle} هتطبع على الافتراضية في ويندوز."
+                    : $"تم الحفظ: {ActiveTitle} هتطبع على «{selectedPrinter}».";
+            }
+        }
+        catch (Exception)
+        {
+            messageIsError = true;
+            message = "تعذّر حفظ إعداد الطابعة.";
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
+    private sealed record BarcodeConfigOption(string Id, string Label);
+
+    private List<BarcodeConfigOption> barcodeConfigs = new();
+    private LabelTextAlignment displayAlignment = LabelTextAlignment.Right;
+    private LabelColor displayBackground = LabelColor.White;
+    private LabelColor displayForeground = LabelColor.Black;
+    private string? previewDataUri;
+    private string? receiptPreviewDataUri;
+    private string? receiptPreviewNote;
+    private string? previewNote;
+
+    /// <summary>بيانات صنف تجريبي للمعاينة — عشان المستخدم يشوف الشكل قبل الطباعة.</summary>
+    private static readonly LabelContent SampleContent =
+        new("629104150021", "صنف تجريبي", "12.50", "2027-06", "المخزن الرئيسي", "رف A1");
+    private string selectedBarcodeConfigId = string.Empty;
+
+    private async Task LoadBarcodeConfigsAsync()
+    {
+        barcodeConfigs = new List<BarcodeConfigOption>();
+        try
+        {
+            var result = await Sender.Send(new GetPrinterConfigurationsQuery(IncludeInactive: false));
+            if (result.IsSuccess && result.Value is { Count: > 0 } printers)
+            {
+                barcodeConfigs = printers
+                    .Select(p => new BarcodeConfigOption(
+                        p.Id.ToString(),
+                        $"{p.Name} — {p.LabelWidth}×{p.LabelHeight} مم @ {p.Dpi}dpi"))
+                    .ToList();
+            }
+        }
+        catch (Exception)
+        {
+            barcodeConfigs = new List<BarcodeConfigOption>();
+        }
+    }
+
+    private IReadOnlyList<string> LoadInstalledPrinters()
+    {
+        try
+        {
+            return InstalledPrinters.GetInstalledPrinters();
+        }
+        catch (Exception)
+        {
+            return Array.Empty<string>();
+        }
+    }
+}

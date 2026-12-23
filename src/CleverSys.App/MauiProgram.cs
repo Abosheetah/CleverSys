@@ -7,6 +7,7 @@ using CleverSys.Infrastructure;
 using CleverSys.Infrastructure.Persistence;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Maui.LifecycleEvents;
 
 namespace CleverSys.App;
 
@@ -30,6 +31,33 @@ public static class MauiProgram
             ?? "Server=localhost\\SQLEXPRESS;Database=CleverSys;Trusted_Connection=True;TrustServerCertificate=True";
         builder.Services.AddInfrastructure(connectionString);
 
+        // خدمة الموبايل (CleverSys.Api) بتشتغل جوّه البرنامج من شاشة الإعدادات:
+        // نفس قاعدة البيانات، وملفاتها (مفتاح توقيع التوكن ومنع تكرار السندات) في مجلد
+        // بيانات المستخدم لأن مجلد تثبيت البرنامج ممكن يكون للقراءة فقط.
+        var apiDataFolder = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "CleverSys");
+        try
+        {
+            Directory.CreateDirectory(apiDataFolder);
+        }
+        catch (Exception ex)
+        {
+            // فشل إنشاء المجلد مش سبب يمنع البرنامج من الإقلاع — الخدمة هتشتغل بملفاتها النسبية.
+            Debug.WriteLine($"[CleverSys] تعذر تجهيز مجلد بيانات خدمة الموبايل: {ex.Message}");
+            apiDataFolder = AppContext.BaseDirectory;
+        }
+
+        builder.Services.AddSingleton(_ => new CleverSys.Api.Hosting.MobileApiServer(
+            new CleverSys.Api.Hosting.ApiHostOptions
+            {
+                BindAddress = "0.0.0.0",
+                ConnectionString = connectionString,
+                ContentRootPath = AppContext.BaseDirectory,
+                SigningKeyFile = Path.Combine(apiDataFolder, "api-signing.key"),
+                IdempotencyFile = Path.Combine(apiDataFolder, "api-idempotency.json"),
+            }));
+
         builder.Services.AddSingleton<INotificationEvents, NotificationEvents>();
         builder.Services.AddSingleton<IBarcodeScannerService, BarcodeScannerService>();
         builder.Services.AddSingleton<Services.IInventoryPdfExporter, Services.InventoryPdfExporter>();
@@ -38,6 +66,10 @@ public static class MauiProgram
         builder.Services.AddSingleton<Services.IPdfFileSaver, Services.PdfFileSaver>();
         builder.Services.AddSingleton<Services.Printing.IReceiptRenderer, Services.Printing.ReceiptRenderer>();
         builder.Services.AddSingleton<Services.Printing.ILabelZplBuilder, Services.Printing.LabelZplBuilder>();
+        builder.Services.AddSingleton<Services.Printing.ILabelTsplBuilder, Services.Printing.LabelTsplBuilder>();
+        builder.Services.AddSingleton<Services.Printing.ILabelImageRenderer, Services.Printing.LabelImageRenderer>();
+        builder.Services.AddSingleton<Services.Printing.IInstalledPrinterProvider, Services.Printing.WindowsInstalledPrinterProvider>();
+        builder.Services.AddSingleton<Services.Printing.IBarcodeLabelPrinter, Services.Printing.BarcodeLabelPrinter>();
         builder.Services.AddSingleton<Services.Printing.IReceiptPrintWorker, Services.Printing.ReceiptPrintWorker>();
         builder.Services.AddScoped<Services.Printing.IReceiptPreviewService, Services.Printing.ReceiptPreviewService>();
         builder.Services.AddSingleton<Services.Printing.IEscPosReceiptEncoder, Services.Printing.EscPosReceiptEncoder>();
@@ -51,6 +83,25 @@ public static class MauiProgram
         builder.Services.AddBlazorWebViewDeveloperTools();
         builder.Logging.AddDebug();
 #endif
+
+        // أيقونة النافذة وشريط المهام: نفس ملف أيقونة الـexe بالظبط (Resources\AppIcon\cleversys.ico)
+        // عشان ميبقاش فيه أكتر من أيقونة واحدة في التطبيق. الملف بيتنسخ مع البناء عن طريق الـcsproj.
+        builder.ConfigureLifecycleEvents(events =>
+        {
+            events.AddWindows(windows => windows.OnWindowCreated(window =>
+            {
+                var iconPath = Path.Combine(
+                    AppContext.BaseDirectory, "Resources", "AppIcon", "cleversys.ico");
+                if (!File.Exists(iconPath))
+                {
+                    return;
+                }
+
+                var handle = WinRT.Interop.WindowNative.GetWindowHandle(window);
+                var windowId = Microsoft.UI.Win32Interop.GetWindowIdFromWindow(handle);
+                Microsoft.UI.Windowing.AppWindow.GetFromWindowId(windowId).SetIcon(iconPath);
+            }));
+        });
 
         var app = builder.Build();
 

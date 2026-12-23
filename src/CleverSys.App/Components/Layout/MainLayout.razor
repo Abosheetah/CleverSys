@@ -62,18 +62,22 @@
 
         <!-- منطقة العمل -->
         <main class="content-wrap">
-            @if (!CurrentUser.IsAuthenticated)
+            @if (!CurrentUser.IsAuthenticated && !IsLicenseRoute())
             {
                 <div class="login-required-card">
                     <div class="login-required-icon">🔐</div>
                     <h2>تسجيل الدخول مطلوب</h2>
                     <p class="muted-block">يجب تسجيل الدخول أولاً للعمل على النظام.</p>
                     <button class="btn btn-primary btn-lg" @onclick="GoLogin">دخول</button>
+                    <button class="btn btn-outline btn-lg" @onclick="GoLicense">تفعيل الترخيص</button>
+                    <p class="muted-block">
+                        النسخة لسه غير مفعّلة؟ تقدر تفتح شاشة الترخيص وتدخل كود التفعيل قبل تسجيل الدخول.
+                    </p>
                 </div>
             }
             else
             {
-                @if (!string.IsNullOrEmpty(_readOnlyReason))
+                @if (CurrentUser.IsAuthenticated && !string.IsNullOrEmpty(_readOnlyReason))
                 {
                     <div class="alert-error" role="alert">
                         @_readOnlyReason
@@ -172,6 +176,13 @@
     private void GoLogin() => Nav.NavigateTo("login");
 
     private void GoLicense() => Nav.NavigateTo("settings/license");
+
+    /// <summary>
+    /// شاشة الترخيص مستثناة من شرط الدخول: الجهاز الجديد غير مفعّل، ولازم العميل
+    /// يوصل للشاشة وهو لسه مش مسجّل دخول وإلا قفلت النسخة الباب على نفسها.
+    /// </summary>
+    private bool IsLicenseRoute() =>
+        string.Equals(_path.TrimEnd('/'), "settings/license", StringComparison.OrdinalIgnoreCase);
 
     private void RunGlobalSearch(Microsoft.AspNetCore.Components.Web.KeyboardEventArgs e)
     {

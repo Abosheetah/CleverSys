@@ -46,7 +46,9 @@ public sealed record SupplierPaymentListItemDto(
     PaymentStatus Status,
     SupplierPaymentAllocationMode Mode,
     decimal AllocatedTotal,
-    decimal UnallocatedAmount);
+    decimal UnallocatedAmount,
+    string? CreatedBy = null,
+    bool IsFromMobile = false);
 
 public sealed record ListSupplierPaymentsQuery(
     Guid? SupplierId = null,
