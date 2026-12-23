@@ -55,7 +55,7 @@ class AppState extends ChangeNotifier {
   bool get isCashier => role == 'Cashier';
 
   /// السندات لصاحب المحل والمدير بس — الكاشير مالوش سندات في النسخة دي.
-  bool get canUseVouchers => role == 'Admin' || role == 'Manager';
+  bool get canUseVouchers => isManagerOrAdmin;
 
   /// معرّف قصير للجهاز بيتحفظ أول مرة — بيتبعت مع كل سند عشان البرنامج يعرف
   /// الحركة جت من أنهي جهاز (مش سر ولا معرّف شخصي).
@@ -94,7 +94,11 @@ class AppState extends ChangeNotifier {
   /// المدير وصاحب المحل بس اللي يقدروا يوافقوا على خصم أعلى من المسموح للكاشير.
   bool get canApproveDiscount => role == 'Admin' || role == 'Manager';
   bool get canSeeItems => Permissions.has(permissions, Permissions.items);
-  bool get canSeeDebts => Permissions.has(permissions, Permissions.customerLedger);
+  /// صاحب المحل أو المدير — الاتنين زي بعض في كل الصلاحيات.
+  bool get isManagerOrAdmin => role == 'Admin' || role == 'Manager';
+
+  /// المديونيات وكشف العميل لصاحب المحل والمدير بس — الكاشير مالوش فيها حاجة.
+  bool get canSeeDebts => isManagerOrAdmin;
   bool get canSeeReports => Permissions.has(permissions, Permissions.reports);
 
   DateTime? get lastSync {
