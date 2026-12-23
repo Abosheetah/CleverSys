@@ -121,6 +121,7 @@ class CustomerDebt {
     required this.creditLimit,
     required this.overCreditLimit,
     required this.lastInvoiceDate,
+    required this.lastMovementDate,
   });
 
   final String customerId;
@@ -132,6 +133,9 @@ class CustomerDebt {
   final bool overCreditLimit;
   final DateTime? lastInvoiceDate;
 
+  /// أحدث حركة على العميل: بيع أو مردود أو سند قبض.
+  final DateTime? lastMovementDate;
+
   factory CustomerDebt.fromJson(Map<String, dynamic> j) => CustomerDebt(
         customerId: _s(j['customerId']),
         code: _s(j['code']),
@@ -141,6 +145,7 @@ class CustomerDebt {
         creditLimit: _d(j['creditLimit']),
         overCreditLimit: j['overCreditLimit'] == true,
         lastInvoiceDate: _dt(j['lastInvoiceDate']),
+        lastMovementDate: _dt(j['lastMovementDate']) ?? _dt(j['lastInvoiceDate']),
       );
 }
 
