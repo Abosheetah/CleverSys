@@ -84,14 +84,9 @@ public static class MobileShiftEndpoints
                 return ApiResponses.Failure("المبلغ لازم يكون أكبر من صفر.");
             }
 
-            var isAdmin = currentUser.Role == UserRole.Admin;
-
-            // وردية المستخدم بتتحدد على السيرفر، مش من اللي بيجي في الطلب
+            // سند القبض للأدمن بس (الفلتر RequireAdminFilter بيمنع غير الأدمن قبل ما نوصل هنا)
+            // وردية الأدمن بتتحدد على السيرفر، مش من اللي بيجي في الطلب
             var ownShift = await mediator.Send(new GetOpenShiftQuery(userId), ct);
-            if (!isAdmin && ownShift.Value is null)
-            {
-                return ApiResponses.Forbidden("مفيش وردية مفتوحة باسمك — افتح وردية من البرنامج الأول.");
-            }
 
             var command = new CreateCustomerPaymentCommand(
                 id,
@@ -103,7 +98,7 @@ public static class MobileShiftEndpoints
                 Notes: body.Notes);
 
             return await ApiResponses.SendAsync(mediator, command, ct);
-        });
+        }).AddEndpointFilter<RequireAdminFilter>();
 
         return app;
     }
