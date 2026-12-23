@@ -82,6 +82,8 @@ public sealed record ApiSaleLineRequest(
 /// ClientRequestId: معرّف التذكرة على الموبايل — نفس المعرّف لو اتبعت تاني بيرجّع نفس الفاتورة
 /// ومش بيعمل فاتورة مكررة (شبكة قطعت وسط الحفظ مثلاً).
 /// ManagerUsername/ManagerPassword: بتبعت بس لو الخصم أكبر من المسموح للكاشير.
+/// ShiftId: بتيجي من صاحب المحل/المدير بس — يختار يبيع على أنهي وردية مفتوحة.
+/// أي حد تاني لو بعتها بتتجاهل، والوردية بتتحدد من جلسته هو.
 /// </summary>
 public sealed record ApiSaleInvoiceRequest(
     Guid WarehouseId,
@@ -93,7 +95,8 @@ public sealed record ApiSaleInvoiceRequest(
     string? ManagerUsername,
     string? ManagerPassword,
     bool AllowExpiredLots,
-    IReadOnlyList<ApiSaleLineRequest> Lines);
+    IReadOnlyList<ApiSaleLineRequest> Lines,
+    Guid? ShiftId = null);
 
 public sealed record ApiSaleReceiptLineDto(
     Guid ItemId,
@@ -128,3 +131,4 @@ public sealed record ApiSaleReceiptDto(
 
 /// <summary>رد طباعة الإيصال: اتضافت مهمة طباعة على جهاز المحل.</summary>
 public sealed record ApiSalePrintDto(Guid JobId, string DocumentNumber);
+
