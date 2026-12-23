@@ -180,7 +180,7 @@ public sealed class LabelBitmap
 public interface ILabelImageRenderer
 {
     /// <summary>بيرجّع null لو مفيش أي حقل نصي فيه بيانات.</summary>
-    LabelBitmap? Render(LabelContent content, LabelTemplateDto template, PrinterConfigurationDto printer);
+    LabelBitmap? Render(LabelContent content, LabelTemplateDto template, PrinterConfigurationDto printer, LabelDisplayOptions? display = null);
 }
 
 /// <summary>طوابير الطباعة المثبتة على ويندوز — مصدر اختيار الطابعة بدل الاسم المكتوب يدوياً.</summary>
@@ -214,6 +214,9 @@ public sealed class BarcodeLabelPrinter(
     IRawPrinterTransport transport,
     IInstalledPrinterProvider printers) : IBarcodeLabelPrinter
 {
+    /// <summary>شكل الملصق المحلي (محاذاة/ألوان) من print-settings.json — نفس اللي المعاينة بتستخدمه.</summary>
+    private static LabelDisplayOptions DisplayOptions => new ReceiptPrinterSetting().GetLabelDisplay();
+
     public LabelPrintOutcome Print(PrintJobDto job, LabelTemplateDto template, PrinterConfigurationDto printer, LabelContent content)
     {
         ArgumentNullException.ThrowIfNull(job);
@@ -242,7 +245,7 @@ public sealed class BarcodeLabelPrinter(
             LabelBitmap? textBitmap;
             try
             {
-                textBitmap = imageRenderer.Render(content, template, printer);
+                textBitmap = imageRenderer.Render(content, template, printer, DisplayOptions);
             }
             catch (Exception ex)
             {
@@ -267,7 +270,7 @@ public sealed class BarcodeLabelPrinter(
             LabelBitmap? bitmap;
             try
             {
-                bitmap = imageRenderer.Render(content, template, printer);
+                bitmap = imageRenderer.Render(content, template, printer, DisplayOptions);
             }
             catch (Exception ex)
             {
