@@ -8,7 +8,7 @@ permissions:
 
 jobs:
   build-apk:
-    name: Build Android APK (release, 32-bit)
+    name: Build Android APK (release, split per ABI)
     runs-on: ubuntu-latest
 
     steps:
@@ -30,7 +30,7 @@ jobs:
 
       - name: Build release APK (universal)
         working-directory: mobile/cleversys_mobile
-        run: flutter build apk --release --target-platform android-arm
+        run: flutter build apk --release --split-per-abi
 
       - name: Show APK sizes
         working-directory: mobile/cleversys_mobile/build/app/outputs/flutter-apk
@@ -39,7 +39,7 @@ jobs:
       - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: cleversys-mobile-apk-arm32
+          name: cleversys-mobile-apk-split
           path: mobile/cleversys_mobile/build/app/outputs/flutter-apk/*.apk
           retention-days: 30
 
