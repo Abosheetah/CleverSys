@@ -95,7 +95,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<bool> _hasOpenShift() async {
     if (!widget.state.canUseShifts) return false;
     try {
-      final shift = await widget.state.repository.currentShiftSafe();
+      final shift = await widget.state.repository.activeShiftSafe();
       // لازم الوردية تكون بتاعة اللي داخل — وردية حد تاني مش بتفتح له الشاشة.
       return widget.state.ownsShift(shift);
     } catch (_) {
