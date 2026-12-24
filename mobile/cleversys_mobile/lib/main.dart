@@ -7,7 +7,9 @@ import 'data/app_state.dart';
 import 'data/device_info.dart';
 import 'data/local_store.dart';
 import 'data/repository.dart';
+import 'data/models.dart';
 import 'screens/home_screen.dart';
+import 'screens/shift_screen.dart';
 import 'screens/login_screen.dart';
 import 'theme/clever_theme.dart';
 
@@ -90,7 +92,161 @@ class RootGate extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    return state.isLoggedIn ? HomeScreen(state: state) : LoginScreen(state: state);
+    return state.isLoggedIn ? ShiftGate(state: state) : LoginScreen(state: state);
   }
 }
 
+/// بوابة الوردية: التطبيق ما بيفتحش لغير صاحب المحل والمدير غير لما تكون الوردية
+/// المفتوحة فعلاً ورديته هو. الفحص بيحصل عند فتح التطبيق وبعد كل دخول — مش جوه
+/// الشاشات بس. ولو الوردية المفتوحة على اسم حد تاني، التطبيق بيقفل تمامًا.
+class ShiftGate extends StatefulWidget {
+  const ShiftGate({super.key, required this.state});
+
+  final AppState state;
+
+  @override
+  State<ShiftGate> createState() => _ShiftGateState();
+}
+
+class _ShiftGateState extends State<ShiftGate> {
+  bool _checking = true;
+  String? _error;
+  ShiftInfo? _shift;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _check());
+  }
+
+  Future<void> _check() async {
+    if (!mounted) return;
+    final state = widget.state;
+    if (!state.isLoggedIn) return;
+
+    // صاحب المحل والمدير مالهمش قيد وردية.
+    if (state.isManagerOrAdmin) {
+      setState(() {
+        _checking = false;
+        _error = null;
+      });
+      return;
+    }
+
+    setState(() {
+      _checking = true;
+      _error = null;
+    });
+
+    try {
+      final shift = await state.repository.currentShiftSafe();
+      if (!mounted) return;
+      setState(() {
+        _shift = shift;
+        _checking = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e is ApiException ? e.message : '$e';
+        _checking = false;
+      });
+    }
+  }
+
+  Future<void> _logout() async {
+    await widget.state.logout();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = widget.state;
+    if (state.isManagerOrAdmin) {
+      return HomeScreen(state: state);
+    }
+
+    if (_checking) {
+      return const Scaffold(
+        body: Center(child: CircularProgressIndicator(color: CleverColors.brandGreen)),
+      );
+    }
+
+    if (_error != null) {
+      return _blocked(
+        icon: Icons.cloud_off,
+        title: 'مش قادر أتأكد من الوردية',
+        message: 'الخدمة على الكمبيوتر مش بترد.\n$_error',
+        onRetry: _check,
+      );
+    }
+
+    final shift = _shift;
+    final openShift = shift != null && shift.isOpen ? shift : null;
+
+    if (openShift != null && !state.ownsShift(openShift)) {
+      return _blocked(
+        icon: Icons.lock_outline,
+        title: 'الوردية مفتوحة على اسم ${openShift.cashierName}',
+        message: 'التطبيق مش هيفتح لحد ما الوردية دي تتقفل.\n'
+            'لو الوردية بتاعتك، اقفلها من الجهاز اللي فتحتها عليه وافتح وردية جديدة من هنا.',
+        onRetry: _check,
+      );
+    }
+
+    if (openShift == null) {
+      // مفيش وردية مفتوحة: الموظف يفتح ورديته الأول — وبعد ما يفتحها البوابة بتعيد الفحص.
+      return Scaffold(
+        appBar: AppBar(title: const Text('الوردية')),
+        body: ShiftScreen(state: state, onChanged: _check),
+      );
+    }
+
+    return HomeScreen(state: state);
+  }
+
+  Widget _blocked({
+    required IconData icon,
+    required String title,
+    required String message,
+    required Future<void> Function() onRetry,
+  }) {
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 48, color: CleverColors.textMuted),
+                const SizedBox(height: 16),
+                Text(
+                  title,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: CleverColors.ink),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  message,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 13, color: CleverColors.textMuted, height: 1.8),
+                ),
+                const SizedBox(height: 20),
+                FilledButton.icon(
+                  onPressed: () => onRetry(),
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('جرّب تاني'),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton(
+                  onPressed: _logout,
+                  child: const Text('تسجيل الخروج'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
