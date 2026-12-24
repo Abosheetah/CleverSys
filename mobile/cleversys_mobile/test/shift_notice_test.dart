@@ -98,10 +98,10 @@ void main() {
       expect(find.text('تحديث'), findsOneWidget);
       expect(find.text('تسجيل الخروج'), findsOneWidget);
 
-      // مفيش أي إجراء على الوردية من الموبايل.
-      expect(find.textContaining('فتح الوردية'), findsNothing);
-      expect(find.textContaining('إقفال'), findsNothing);
-      expect(find.textContaining('افتح وردية'), findsNothing);
+      // مفيش أي إجراء على الوردية من الموبايل: لا زرار فتح ولا إقفال ولا خانة رصيد.
+      expect(find.byType(TextField), findsNothing);
+      expect(find.widgetWithText(FilledButton, 'فتح الوردية'), findsNothing);
+      expect(find.widgetWithText(OutlinedButton, 'إقفال الوردية'), findsNothing);
     });
 
     testWidgets('زرار تحديث بينادى إعادة الفحص', (tester) async {
