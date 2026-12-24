@@ -29,11 +29,20 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        // مفتاح تثبيت ثابت لتطبيق الموبايل (مش مفتاح نشر على Google Play).
+        // الهدف إن كل نسخة تتوقّع بنفس المفتاح، فالتحديث يتركب فوق القديم من غير حذف.
+        create("cleversysTest") {
+            storeFile = file("cleversys-test-release.jks")
+            storePassword = "cleversys"
+            keyAlias = "cleversys"
+            keyPassword = "cleversys"
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("cleversysTest")
         }
     }
 }
