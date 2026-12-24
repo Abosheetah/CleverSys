@@ -131,6 +131,25 @@ public static class ShiftEndpoints
             return Results.Ok(result.Value.Select(MapShift).ToList());
         });
 
+        // ٦) الوردية المفتوحة على النظام — أي مستخدم داخل يقدر يسأل عنها (بوابة التطبيق).
+        // المرجع هو الوردية المفتوحة في قاعدة بيانات البرنامج، مش وردية اللي داخل.
+        app.MapGet("/api/shifts/active", async (IMediator mediator, ICurrentUser user, CancellationToken ct) =>
+        {
+            if (user.UserId is null)
+            {
+                return ApiResponses.Unauthorized("سجّل الدخول من جديد.");
+            }
+
+            var result = await mediator.Send(new ListOpenShiftsQuery(), ct);
+            if (!result.IsSuccess)
+            {
+                return ApiResponses.Failure(result.Error);
+            }
+
+            var open = result.Value?.OrderBy(s => s.OpenedAt).FirstOrDefault();
+            return Results.Ok(open is null ? null : MapShift(open));
+        }).AddEndpointFilter<ApiAuthFilter>();
+
         return app;
     }
 
@@ -160,4 +179,5 @@ public static class ShiftEndpoints
             .Select(r => new ApiShiftMovement(r.PostingDate, r.Reference, r.Description, r.InAmount, r.OutAmount, r.RunningBalance))
             .ToList());
 }
+
 
