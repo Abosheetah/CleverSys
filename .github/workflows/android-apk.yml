@@ -28,6 +28,15 @@ jobs:
         working-directory: mobile/cleversys_mobile
         run: flutter pub get
 
+      - name: Analyze
+        continue-on-error: true
+        working-directory: mobile/cleversys_mobile
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+
+      - name: Unit tests
+        working-directory: mobile/cleversys_mobile
+        run: flutter test
+
       - name: Build release APK (universal)
         working-directory: mobile/cleversys_mobile
         run: flutter build apk --release --split-per-abi
@@ -35,6 +44,31 @@ jobs:
       - name: Show APK sizes
         working-directory: mobile/cleversys_mobile/build/app/outputs/flutter-apk
         run: ls -l *.apk
+
+      - name: Package APK parts for private transfer
+        run: |
+          set -euo pipefail
+          cd mobile/cleversys_mobile/build/app/outputs/flutter-apk
+          APK="app-armeabi-v7a-release.apk"
+          ls -l "$APK"
+          sha256sum "$APK" > apk.sha256
+          cat apk.sha256
+          base64 -w0 "$APK" > apk.b64
+          split -b 700000 -d -a 3 apk.b64 part-
+          mkdir -p /tmp/transfer
+          mv part-* apk.sha256 /tmp/transfer/
+          ls -l /tmp/transfer | head -5
+
+      - name: Push APK parts to the transfer branch
+        run: |
+          set -euo pipefail
+          cd /tmp/transfer
+          git init -q -b tmp/apk-transfer
+          git config user.name "cleversys-ci"
+          git config user.email "ci@cleversys.local"
+          git add -A
+          git commit -qm "ci: APK transfer parts"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" HEAD:refs/heads/tmp/apk-transfer
 
       - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
@@ -52,3 +86,4 @@ jobs:
           prerelease: true
           body: CleverSys mobile (Flutter) release APKs built from main for testing (split per ABI).
           files: mobile/cleversys_mobile/build/app/outputs/flutter-apk/*.apk
+
