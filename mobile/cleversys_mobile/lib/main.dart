@@ -9,9 +9,9 @@ import 'data/local_store.dart';
 import 'data/repository.dart';
 import 'data/models.dart';
 import 'screens/home_screen.dart';
-import 'screens/shift_screen.dart';
 import 'screens/login_screen.dart';
 import 'theme/clever_theme.dart';
+import 'widgets/shift_notice.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -99,6 +99,7 @@ class RootGate extends StatelessWidget {
 /// بوابة الوردية: التطبيق ما بيفتحش لغير صاحب المحل والمدير غير لما تكون الوردية
 /// المفتوحة فعلاً ورديته هو. الفحص بيحصل عند فتح التطبيق وبعد كل دخول — مش جوه
 /// الشاشات بس. ولو الوردية المفتوحة على اسم حد تاني، التطبيق بيقفل تمامًا.
+/// فتح الوردية وقفلها من البرنامج على الكمبيوتر بس — مفيش أي إجراء من التطبيق.
 class ShiftGate extends StatefulWidget {
   const ShiftGate({super.key, required this.state});
 
@@ -172,11 +173,12 @@ class _ShiftGateState extends State<ShiftGate> {
     }
 
     if (_error != null) {
-      return _blocked(
+      return ShiftNotice(
         icon: Icons.cloud_off,
         title: 'مش قادر أتأكد من الوردية',
         message: 'الخدمة على الكمبيوتر مش بترد.\n$_error',
-        onRetry: _check,
+        onRefresh: _check,
+        onLogout: _logout,
       );
     }
 
@@ -184,69 +186,27 @@ class _ShiftGateState extends State<ShiftGate> {
     final openShift = shift != null && shift.isOpen ? shift : null;
 
     if (openShift != null && !state.ownsShift(openShift)) {
-      return _blocked(
-        icon: Icons.lock_outline,
+      return ShiftNotice(
         title: 'الوردية مفتوحة على اسم ${openShift.cashierName}',
         message: 'التطبيق مش هيفتح لحد ما الوردية دي تتقفل.\n'
-            'لو الوردية بتاعتك، اقفلها من الجهاز اللي فتحتها عليه وافتح وردية جديدة من هنا.',
-        onRetry: _check,
+            'الوردية بتتقفل من برنامج كليفر على الكمبيوتر بس.',
+        onRefresh: _check,
+        onLogout: _logout,
       );
     }
 
     if (openShift == null) {
-      // مفيش وردية مفتوحة: الموظف يفتح ورديته الأول — وبعد ما يفتحها البوابة بتعيد الفحص.
-      return Scaffold(
-        appBar: AppBar(title: const Text('الوردية')),
-        body: ShiftScreen(state: state, onChanged: _check),
+      // فتح الوردية وقفلها من البرنامج على الكمبيوتر بس — مفيش أي إجراء من الموبايل.
+      return ShiftNotice(
+        icon: Icons.point_of_sale_outlined,
+        title: 'مفيش وردية مفتوحة باسمك',
+        message: 'فتح الوردية وقفلها بيحصل من برنامج كليفر على الكمبيوتر بس.\n'
+            'اطلب من صاحب المحل يفتح ورديتك من هناك، وبعدها اضغط «تحديث».',
+        onRefresh: _check,
+        onLogout: _logout,
       );
     }
 
     return HomeScreen(state: state);
-  }
-
-  Widget _blocked({
-    required IconData icon,
-    required String title,
-    required String message,
-    required Future<void> Function() onRetry,
-  }) {
-    return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(icon, size: 48, color: CleverColors.textMuted),
-                const SizedBox(height: 16),
-                Text(
-                  title,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: CleverColors.ink),
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  message,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(fontSize: 13, color: CleverColors.textMuted, height: 1.8),
-                ),
-                const SizedBox(height: 20),
-                FilledButton.icon(
-                  onPressed: () => onRetry(),
-                  icon: const Icon(Icons.refresh),
-                  label: const Text('جرّب تاني'),
-                ),
-                const SizedBox(height: 8),
-                OutlinedButton(
-                  onPressed: _logout,
-                  child: const Text('تسجيل الخروج'),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
   }
 }
