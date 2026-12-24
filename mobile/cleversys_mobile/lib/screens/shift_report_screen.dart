@@ -1,0 +1,321 @@
+import 'package:flutter/material.dart';
+
+import '../api/api_client.dart';
+import '../data/app_state.dart';
+import '../data/models.dart';
+import '../theme/clever_theme.dart';
+import '../widgets/ui.dart';
+
+/// تقرير الوردية: عرض بيانات الوردية المفتوحة ورصيدها — للقراءة فقط.
+///
+/// لصاحب المحل والمدير بس. مفيش أي أمر فتح أو قفل أو إلغاء وردية هنا ولا في أي
+/// مكان تاني في التطبيق: كل ده من برنامج كليفر على الكمبيوتر.
+class ShiftReportScreen extends StatefulWidget {
+  const ShiftReportScreen({super.key, required this.state});
+
+  final AppState state;
+
+  @override
+  State<ShiftReportScreen> createState() => _ShiftReportScreenState();
+}
+
+class _ShiftReportScreenState extends State<ShiftReportScreen> {
+  ShiftInfo? _shift;
+  ShiftSummary? _summary;
+  List<ShiftInfo> _openShifts = const [];
+  bool _loading = true;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+  }
+
+  Future<void> _load() async {
+    if (!mounted) return;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+
+    try {
+      final shift = await widget.state.repository.currentShiftSafe();
+
+      ShiftSummary? summary;
+      if (shift != null && shift.isOpen) {
+        try {
+          summary = await widget.state.repository.shiftSummary();
+        } on ApiException {
+          summary = null;
+        }
+      }
+
+      var openShifts = const <ShiftInfo>[];
+      try {
+        openShifts = await widget.state.repository.openShifts();
+      } on ApiException {
+        openShifts = const <ShiftInfo>[];
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _shift = shift;
+        _summary = summary;
+        _openShifts = openShifts;
+        _loading = false;
+      });
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.message;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = '$e';
+        _loading = false;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_loading) return const LoadingBox();
+
+    return RefreshIndicator(
+      color: CleverColors.brandGreen,
+      onRefresh: _load,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(14),
+        children: [
+          const Text(
+            'تقرير الوردية',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: CleverColors.ink),
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'عرض ورصيد للقراءة فقط — فتح الوردية وقفلها من برنامج كليفر على الكمبيوتر.',
+            style: TextStyle(fontSize: 12, color: CleverColors.textMuted, height: 1.7),
+          ),
+          const SizedBox(height: 12),
+          if (_error != null) ...[
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: CleverColors.dangerSoft,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: CleverColors.line),
+              ),
+              child: Text(
+                _error!,
+                style: const TextStyle(color: CleverColors.danger, fontSize: 13, height: 1.6),
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
+          ..._buildBody(),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _buildBody() {
+    final shift = _shift;
+    if (shift == null || !shift.isOpen) {
+      return [
+        CleverCard(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.info_outline, color: CleverColors.textMuted, size: 20),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'مفيش وردية مفتوحة دلوقتي',
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        color: CleverColors.ink,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'الوردية بتتفتح وتتقفل من برنامج كليفر على الكمبيوتر. '
+                'أول ما تفتح من هناك، بياناتها ورصيدها هتظهر هنا.',
+                style: TextStyle(fontSize: 13, color: CleverColors.textMuted, height: 1.7),
+              ),
+            ],
+          ),
+        ),
+      ];
+    }
+
+    final summary = _summary;
+    final widgets = <Widget>[
+      _shiftCard(shift),
+      const SizedBox(height: 12),
+      Row(
+        children: [
+          Expanded(
+            child: MetricCard(
+              title: 'رصيد البداية',
+              value: formatMoney(shift.openingBalance),
+              icon: Icons.savings_outlined,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: MetricCard(
+              title: 'المتوقع في الخزنة',
+              value: formatMoney(summary?.expectedCash ?? shift.expectedCash),
+              icon: Icons.account_balance_wallet_outlined,
+              accent: CleverColors.brandGreenDeep,
+            ),
+          ),
+        ],
+      ),
+      const SizedBox(height: 10),
+      Row(
+        children: [
+          Expanded(
+            child: MetricCard(
+              title: 'وارد الخزنة',
+              value: formatMoney(summary?.inTotal ?? 0),
+              icon: Icons.south_west,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: MetricCard(
+              title: 'صادر الخزنة',
+              value: formatMoney(summary?.outTotal ?? 0),
+              icon: Icons.north_east,
+              accent: CleverColors.brandOrangeHover,
+            ),
+          ),
+        ],
+      ),
+      if (summary != null) ...[
+        const SizedBox(height: 10),
+        Text(
+          'حركات الخزنة على الوردية: ${summary.movementCount}',
+          style: const TextStyle(fontSize: 12, color: CleverColors.textMuted),
+        ),
+      ],
+    ];
+
+    final others = _openShifts.where((s) => s.id != shift.id).toList();
+    if (others.isNotEmpty) {
+      widgets
+        ..add(const SizedBox(height: 14))
+        ..add(const Text(
+          'ورديات مفتوحة تانية',
+          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: CleverColors.ink),
+        ))
+        ..add(const SizedBox(height: 8));
+      for (final other in others) {
+        widgets
+          ..add(_otherShiftRow(other))
+          ..add(const SizedBox(height: 8));
+      }
+    }
+
+    return widgets;
+  }
+
+  Widget _shiftCard(ShiftInfo shift) => CleverCard(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.lock_open, color: CleverColors.brandGreen, size: 20),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'الوردية المفتوحة — ${shift.cashierName}',
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      color: CleverColors.ink,
+                    ),
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: CleverColors.brandGreenSoft,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    'من ${formatTime(shift.openedAt)}',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: CleverColors.brandGreen,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            _row('التاريخ', formatDate(shift.openedAt)),
+            const SizedBox(height: 8),
+            _row('الحالة', shift.statusLabel.isEmpty ? 'مفتوحة' : shift.statusLabel),
+            if (shift.notes != null && shift.notes!.trim().isNotEmpty) ...[
+              const SizedBox(height: 8),
+              _row('ملاحظات', shift.notes!),
+            ],
+          ],
+        ),
+      );
+
+  Widget _otherShiftRow(ShiftInfo shift) => CleverCard(
+        child: Row(
+          children: [
+            const Icon(Icons.person_outline, size: 18, color: CleverColors.textMuted),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                '${shift.cashierName} — من ${formatTime(shift.openedAt)}',
+                style: const TextStyle(fontSize: 13, color: CleverColors.text),
+              ),
+            ),
+            Text(
+              formatMoney(shift.expectedCash),
+              style: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w800,
+                color: CleverColors.ink,
+              ),
+            ),
+          ],
+        ),
+      );
+
+  Widget _row(String label, String value) => Row(
+        children: [
+          Expanded(
+            child: Text(label, style: const TextStyle(fontSize: 14, color: CleverColors.text)),
+          ),
+          Text(
+            value,
+            style: const TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+              color: CleverColors.ink,
+            ),
+          ),
+        ],
+      );
+}

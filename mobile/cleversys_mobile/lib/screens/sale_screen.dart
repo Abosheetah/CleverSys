@@ -11,7 +11,6 @@ import '../theme/clever_theme.dart';
 import '../widgets/ui.dart';
 import 'barcode_scan_screen.dart';
 import 'receipt_screen.dart';
-import 'shift_screen.dart';
 
 /// نقطة البيع من الموبايل: باركود بالكاميرا أو بحث يدوي، سلة، خصم بسقف،
 /// كاش أو آجل، وحفظ الفاتورة على نفس أمر البيع اللي في البرنامج.
@@ -124,8 +123,8 @@ class _SaleScreenState extends State<SaleScreen> {
     try {
       final context = await widget.state.repository.saleContext();
 
-      // الوردية: لو الحساب مش ليه صلاحية الورديات، النقطة مش هتوقف الشاشة —
-      // بنعرض «لا توجد وردية مفتوحة» والكاشير يطلب من المدير يفتح وردية.
+      // الوردية: قراءة بس. لو مفيش وردية مفتوحة بنعرض رسالة إنها بتتفتح من
+      // البرنامج على الكمبيوتر — مفيش أي إجراء فتح أو قفل من التطبيق.
       ShiftInfo? shift;
       try {
         shift = await widget.state.repository.currentShift();
@@ -275,13 +274,6 @@ class _SaleScreenState extends State<SaleScreen> {
     } catch (_) {
       // المزامنة هتحصل تاني بعد أول عملية بيع أو لما يفتح الشاشة.
     }
-  }
-
-  Future<void> _openShiftScreen() async {
-    await Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => ShiftScreen(state: widget.state)),
-    );
-    await _load();
   }
 
   // ── البحث والباركود ────────────────────────────────────────────────────
@@ -1150,9 +1142,10 @@ class _SaleScreenState extends State<SaleScreen> {
             SizedBox(height: MediaQuery.of(context).size.height * 0.2),
             StateMessage(
               icon: Icons.lock_outline,
-              message: 'لا توجد وردية مفتوحة — افتح وردية الأول عشان تقدر تبيع وتسجل الفواتير.',
-              onRetry: widget.state.canUseShifts ? _openShiftScreen : null,
-              retryLabel: 'افتح وردية',
+              message: 'مفيش وردية مفتوحة — فتح الوردية وقفلها بيحصل من برنامج كليفر '
+                  'على الكمبيوتر بس.\nاطلب من صاحب المحل يفتح ورديتك من هناك.',
+              onRetry: _load,
+              retryLabel: 'تحديث',
             ),
           ],
         ),
@@ -1488,7 +1481,7 @@ class _SaleScreenState extends State<SaleScreen> {
                       Expanded(
                         child: Text(
                           _selectedShift == null
-                              ? 'مفيش وردية مفتوحة — افتح وردية الأول'
+                              ? 'مفيش وردية مفتوحة — بتتفتح من البرنامج على الكمبيوتر'
                               : 'البيع على وردية: ${_selectedShift!.cashierName}',
                           style: const TextStyle(fontSize: 12, color: CleverColors.textMuted),
                           overflow: TextOverflow.ellipsis,
@@ -1545,5 +1538,6 @@ class _SaleScreenState extends State<SaleScreen> {
     );
   }
 }
+
 
 
