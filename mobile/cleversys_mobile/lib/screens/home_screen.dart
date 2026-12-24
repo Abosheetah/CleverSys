@@ -91,8 +91,9 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<bool> _hasOpenShift() async {
     if (!widget.state.canUseShifts) return false;
     try {
-      final shift = await widget.state.repository.currentShift();
-      return shift != null && shift.isOpen;
+      final shift = await widget.state.repository.currentShiftSafe();
+      // لازم الوردية تكون بتاعة اللي داخل — وردية حد تاني مش بتفتح له الشاشة.
+      return widget.state.ownsShift(shift);
     } catch (_) {
       return false;
     }
@@ -257,3 +258,4 @@ class _HomeTab {
   final IconData selectedIcon;
   final Widget Function(AppState state) builder;
 }
+

@@ -10,9 +10,12 @@ import '../widgets/ui.dart';
 /// وإقفال بالنقدية المعدودة مع الفرق (زيادة / عجز).
 /// كل ده على نفس أوامر الوردية اللي في البرنامج — مفيش منطق جديد هنا.
 class ShiftScreen extends StatefulWidget {
-  const ShiftScreen({super.key, required this.state});
+  const ShiftScreen({super.key, required this.state, this.onChanged});
 
   final AppState state;
+
+  /// بينادى بعد فتح أو إقفال الوردية — بوابة الدخول بتعيد الفحص بيه.
+  final VoidCallback? onChanged;
 
   @override
   State<ShiftScreen> createState() => _ShiftScreenState();
@@ -101,6 +104,7 @@ class _ShiftScreenState extends State<ShiftScreen> {
         _openingController.clear();
       });
       await _load();
+      widget.onChanged?.call();
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } catch (e) {
@@ -134,6 +138,7 @@ class _ShiftScreenState extends State<ShiftScreen> {
         _countedController.clear();
         _notesController.clear();
       });
+      widget.onChanged?.call();
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } catch (e) {
@@ -509,3 +514,4 @@ class _ShiftScreenState extends State<ShiftScreen> {
         ],
       );
 }
+

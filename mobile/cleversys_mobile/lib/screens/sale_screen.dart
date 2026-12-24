@@ -57,6 +57,11 @@ class _SaleScreenState extends State<SaleScreen> {
   bool _searching = false;
   Timer? _debounce;
 
+  /// قائمة الأصناف اللي الكاشير يتصفحها ويختار منها بإيده (من غير باركود).
+  List<SaleItemHit> _browse = const [];
+  bool _browseLoading = true;
+  bool _showBrowse = true;
+
   /// محاولة مزامنة دورية للتذاكر المستنية طالما الشاشة مفتوحة —
   /// أول ما الشبكة ترجع التذاكر تترحل لوحدها من غير ما الكاشير يعمل حاجة.
   Timer? _syncTimer;
@@ -83,7 +88,10 @@ class _SaleScreenState extends State<SaleScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _load();
+      _loadBrowse();
+    });
     _syncTimer = Timer.periodic(const Duration(seconds: 60), (_) {
       if (!mounted || _pending == 0 || _busy) return;
       unawaited(_syncPending());
@@ -290,6 +298,23 @@ class _SaleScreenState extends State<SaleScreen> {
     }
 
     _debounce = Timer(const Duration(milliseconds: 350), () => _search(term));
+  }
+
+  /// تحميل قائمة الأصناف للتصفح اليدوي.
+  Future<void> _loadBrowse() async {
+    if (!mounted) return;
+    setState(() => _browseLoading = true);
+    try {
+      final items = await widget.state.repository.browseSaleItems(limit: 60);
+      if (!mounted) return;
+      setState(() {
+        _browse = items;
+        _browseLoading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _browseLoading = false);
+    }
   }
 
   Future<void> _search(String term) async {
@@ -1160,6 +1185,15 @@ class _SaleScreenState extends State<SaleScreen> {
               ),
             ),
           IconButton(
+            tooltip: _showBrowse ? 'السلة' : 'كل الأصناف',
+            onPressed: () => setState(() => _showBrowse = !_showBrowse),
+            icon: Badge(
+              isLabelVisible: _lines.isNotEmpty,
+              label: Text('${_lines.length}'),
+              child: Icon(_showBrowse ? Icons.shopping_cart_outlined : Icons.inventory_2_outlined),
+            ),
+          ),
+          IconButton(
             tooltip: 'تحديث',
             onPressed: _load,
             icon: const Icon(Icons.refresh),
@@ -1214,7 +1248,9 @@ class _SaleScreenState extends State<SaleScreen> {
             ),
           ),
           Expanded(
-            child: searching ? _buildSearchResults() : _buildCart(),
+            child: searching
+                ? _buildSearchResults()
+                : (_showBrowse ? _buildBrowse() : _buildCart()),
           ),
           _buildFooter(),
         ],
@@ -1272,6 +1308,69 @@ class _SaleScreenState extends State<SaleScreen> {
           onTap: () => _addHit(hit),
         );
       },
+    );
+  }
+
+  /// كل الأصناف المتاحة للبيع — يتصفحها بإيده ويضغط على الصنف يضاف للسلة.
+  Widget _buildBrowse() {
+    if (_browseLoading) {
+      return const Center(child: CircularProgressIndicator(color: CleverColors.brandGreen));
+    }
+
+    if (_browse.isEmpty) {
+      return StateMessage(
+        icon: Icons.inventory_2_outlined,
+        message: 'مفيش أصناف ظاهرة دلوقتي.\nحدّث القائمة، أو ابحث بالاسم، أو امسح الباركود.',
+        onRetry: _loadBrowse,
+      );
+    }
+
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 2, 14, 6),
+          child: Row(
+            children: [
+              const Icon(Icons.inventory_2_outlined, size: 16, color: CleverColors.textMuted),
+              const SizedBox(width: 6),
+              Text(
+                'كل الأصناف (${_browse.length})',
+                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: CleverColors.textMuted),
+              ),
+              const Spacer(),
+              const Text(
+                'اضغط على الصنف يضاف للسلة',
+                style: TextStyle(fontSize: 11, color: CleverColors.textMuted),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: RefreshIndicator(
+            color: CleverColors.brandGreen,
+            onRefresh: _loadBrowse,
+            child: ListView.separated(
+              itemCount: _browse.length,
+              separatorBuilder: (_, __) => const Divider(height: 1),
+              itemBuilder: (_, index) {
+                final hit = _browse[index];
+                return ListTile(
+                  title: Text(hit.name),
+                  subtitle: Text(
+                    '${hit.code} · متاح ${formatQty(hit.availableQuantity)}',
+                    style: const TextStyle(fontSize: 11),
+                  ),
+                  trailing: Text(
+                    '${formatMoney(hit.sellingPrice)} ج.م.',
+                    style: const TextStyle(fontWeight: FontWeight.w700, color: CleverColors.brandGreen),
+                  ),
+                  onTap: () => _addHit(hit),
+                );
+              },
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -1446,4 +1545,5 @@ class _SaleScreenState extends State<SaleScreen> {
     );
   }
 }
+
 
