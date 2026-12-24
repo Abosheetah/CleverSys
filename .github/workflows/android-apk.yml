@@ -15,6 +15,20 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Remove stray root lib/ copies
+        run: |
+          set -euo pipefail
+          if [ -d lib ]; then
+            git rm -r -q --ignore-unmatch lib
+            git config user.name "cleversys-ci"
+            git config user.email "ci@cleversys.local"
+            git commit -qm "chore: مسح نسخ lib/ المكررة على جذر الريبو — المسار الصح تحت mobile/cleversys_mobile"
+            git push origin "HEAD:${{ github.ref_name }}"
+            echo "removed stray lib/"
+          else
+            echo "no stray lib/ to remove"
+          fi
+
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -45,31 +59,6 @@ jobs:
         working-directory: mobile/cleversys_mobile/build/app/outputs/flutter-apk
         run: ls -l *.apk
 
-      - name: Package APK parts for private transfer
-        run: |
-          set -euo pipefail
-          cd mobile/cleversys_mobile/build/app/outputs/flutter-apk
-          APK="app-armeabi-v7a-release.apk"
-          ls -l "$APK"
-          sha256sum "$APK" > apk.sha256
-          cat apk.sha256
-          base64 -w0 "$APK" > apk.b64
-          split -b 700000 -d -a 3 apk.b64 part-
-          mkdir -p /tmp/transfer
-          mv part-* apk.sha256 /tmp/transfer/
-          ls -l /tmp/transfer | head -5
-
-      - name: Push APK parts to the transfer branch
-        run: |
-          set -euo pipefail
-          cd /tmp/transfer
-          git init -q -b tmp/apk-transfer
-          git config user.name "cleversys-ci"
-          git config user.email "ci@cleversys.local"
-          git add -A
-          git commit -qm "ci: APK transfer parts"
-          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" HEAD:refs/heads/tmp/apk-transfer
-
       - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -84,6 +73,5 @@ jobs:
           tag_name: mobile-apk-build
           name: CleverSys mobile APK
           prerelease: true
-          body: CleverSys mobile (Flutter) release APKs built from main for testing (split per ABI).
+          body: CleverSys mobile (Flutter) release APKs built for testing (split per ABI).
           files: mobile/cleversys_mobile/build/app/outputs/flutter-apk/*.apk
-
