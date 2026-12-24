@@ -43,7 +43,6 @@ jobs:
         run: flutter pub get
 
       - name: Analyze
-        continue-on-error: true
         working-directory: mobile/cleversys_mobile
         run: flutter analyze --no-fatal-infos --no-fatal-warnings
 
@@ -75,3 +74,4 @@ jobs:
           prerelease: true
           body: CleverSys mobile (Flutter) release APKs built for testing (split per ABI).
           files: mobile/cleversys_mobile/build/app/outputs/flutter-apk/*.apk
+
