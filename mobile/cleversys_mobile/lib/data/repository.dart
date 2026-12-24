@@ -337,20 +337,8 @@ class Repository {
     return ShiftSummary.fromJson(json);
   }
 
-  /// فتح وردية برصيد البداية — نفس أمر البرنامج، فوردية واحدة بس لكل مستخدم.
-  Future<ShiftInfo> openShift(double openingBalance) async {
-    final json = await api.postJson('/api/shifts/open', {'openingBalance': openingBalance});
-    return ShiftInfo.fromJson((json as Map).cast<String, dynamic>());
-  }
-
-  /// إقفال الوردية المفتوحة بالنقدية المعدودة.
-  Future<ShiftInfo> closeShift(double countedCash, String? notes) async {
-    final json = await api.postJson('/api/shifts/close', {
-      'countedCash': countedCash,
-      'notes': (notes == null || notes.trim().isEmpty) ? null : notes.trim(),
-    });
-    return ShiftInfo.fromJson((json as Map).cast<String, dynamic>());
-  }
+  // ملاحظة: فتح الوردية وقفلها بيحصل من البرنامج على الكمبيوتر بس — التطبيق
+  // مبقالوش أي نداء لـ /api/shifts/open أو /api/shifts/close.
 
   /// تحديث كل الشاشات مرة واحدة — بيتنادى من زر «مزامنة الآن».
   /// بيرمي ApiException لو مفيش بيانات خالص (لا من السيرفر ولا من الكاش).
@@ -464,5 +452,6 @@ class VoucherSyncSummary {
 
   bool get isEmpty => sent == 0 && failed == 0;
 }
+
 
 
