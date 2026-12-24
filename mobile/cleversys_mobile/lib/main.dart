@@ -109,7 +109,7 @@ class ShiftGate extends StatefulWidget {
   State<ShiftGate> createState() => _ShiftGateState();
 }
 
-class _ShiftGateState extends State<ShiftGate> {
+class _ShiftGateState extends State<ShiftGate> with WidgetsBindingObserver {
   bool _checking = true;
   String? _error;
   ShiftInfo? _shift;
@@ -117,7 +117,23 @@ class _ShiftGateState extends State<ShiftGate> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) => _check());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// رجوع التطبيق من الخلفية = فحص جديد — الوردية ممكن تكون اتقفلت أو اتفتحت
+  /// على اسم حد تاني في البرنامج على الكمبيوتر.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _check();
+    }
   }
 
   Future<void> _check() async {
@@ -140,7 +156,7 @@ class _ShiftGateState extends State<ShiftGate> {
     });
 
     try {
-      final shift = await state.repository.currentShiftSafe();
+      final shift = await state.repository.activeShiftSafe();
       if (!mounted) return;
       setState(() {
         _shift = shift;
@@ -187,9 +203,10 @@ class _ShiftGateState extends State<ShiftGate> {
 
     if (openShift != null && !state.ownsShift(openShift)) {
       return ShiftNotice(
-        title: 'الوردية مفتوحة على اسم ${openShift.cashierName}',
-        message: 'التطبيق مش هيفتح لحد ما الوردية دي تتقفل.\n'
-            'الوردية بتتقفل من برنامج كليفر على الكمبيوتر بس.',
+        title: 'الوردية المفتوحة على اسم ${openShift.cashierName}',
+        message: 'مش من حقك تدخل: الوردية المفتوحة على النظام مش بتاعتك.\n'
+            'لازم تسجّل الدخول من حساب صاحب الوردية، أو تتقفل الوردية دي من '
+            'برنامج كليفر على الكمبيوتر.',
         onRefresh: _check,
         onLogout: _logout,
       );
