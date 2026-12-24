@@ -315,6 +315,27 @@ class Repository {
     }
   }
 
+  /// الوردية المفتوحة على النظام (أي مستخدم داخل يقدر يسأل عنها).
+  /// المرجع بتاع بوابة الدخول: لازم تكون وردية اللي داخل نفسه.
+  Future<ShiftInfo?> activeShift() async {
+    final json = await api.getRaw('/api/shifts/active');
+    if (json is Map) {
+      return ShiftInfo.fromJson(json.cast<String, dynamic>());
+    }
+    return null;
+  }
+
+  /// زي activeShift، بس لو الخدمة على الكمبيوتر نسخة قديمة مفيهاش النقطة (404)
+  /// بنرجع لوردية اللي داخل نفسه — أنسب من إن البوابة تقفل على الكل.
+  Future<ShiftInfo?> activeShiftSafe() async {
+    try {
+      return await activeShift();
+    } on ApiException catch (e) {
+      if (e.statusCode == 404) return currentShiftSafe();
+      rethrow;
+    }
+  }
+
   Future<ShiftInfo?> currentShift() async {
     final json = await api.getRaw('/api/shifts/current');
     if (json is Map) {
