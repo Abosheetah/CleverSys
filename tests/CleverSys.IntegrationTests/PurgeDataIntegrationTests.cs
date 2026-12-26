@@ -1,5 +1,6 @@
 using CleverSys.Application;
 using CleverSys.Application.Abstractions;
+using CleverSys.Application.Features.Purchases;
 using CleverSys.Application.Features.Sales;
 using CleverSys.Application.Features.Shifts;
 using CleverSys.Domain.Entities;
@@ -296,6 +297,95 @@ public sealed class PurgeDataIntegrationTests(PurgeDbFixture fixture)
         Assert.True(
             verification.IsClean,
             $"NotEmptyOrg=[{string.Join(", ", verification.NotEmptyOrgTables)}] PreservedIntact={verification.PreservedTablesIntact} counts=[{counts}]");
+    }
+
+    /// <summary>
+    /// نفس سيناريو العميل اللي كسر المسح فعلاً: صنف + فاتورة شراء (بتعمل طبقة تكلفة FIFO)
+    /// + بيع بيسحب من الطبقة (بيعمل استهلاك). الجدولان كانوا برّه قايمة المسح، فحذف
+    /// الأصناف كان بيعمل CASCADE على الطبقات ويصطدم بالاستهلاك المربوط بـ RESTRICT:
+    /// FK_InventoryCostConsumptions_InventoryCostLayers_LayerId.
+    /// </summary>
+    [Fact]
+    public async Task Purge_WithFifoCostLayersAndConsumptions_ClearsThemWithoutFkViolation()
+    {
+        using var scope = fixture.CreateScope();
+        var services = scope.ServiceProvider;
+        var sender = services.GetRequiredService<ISender>();
+        var suppliers = services.GetRequiredService<IRepository<Supplier>>();
+        var customers = services.GetRequiredService<IRepository<Customer>>();
+        var warehouses = services.GetRequiredService<IRepository<Warehouse>>();
+        var units = services.GetRequiredService<IRepository<UnitOfMeasure>>();
+        var items = services.GetRequiredService<IRepository<Item>>();
+        var unitOfWork = services.GetRequiredService<IUnitOfWork>();
+        var context = services.GetRequiredService<AppDbContext>();
+        var purge = services.GetRequiredService<IPurgeDataService>();
+
+        await fixture.EnsureShiftOpenAsync(scope);
+
+        var suffix = Guid.NewGuid().ToString("N")[..6];
+        var warehouse = Warehouse.Create($"FIFO-WH-{suffix}", $"مخزن تكلفة {suffix}");
+        var unit = UnitOfMeasure.Create($"قطعة-{suffix}");
+        var supplier = Supplier.Create(SupplierType.Local, $"FIFO-SUP-{suffix}", "مورد طبقات التكلفة", "مورد طبقات");
+        var customer = Customer.Create(CustomerType.Retail, $"FIFO-CUS-{suffix}", "عميل طبقات التكلفة", "عميل طبقات");
+        var item = Item.Create($"FIFO-ITM-{suffix}", "صنف طبقات التكلفة", 10m, 30m);
+        item.AddUnit(unit.Id, 1m, 10m, 30m);
+        item.AddStock(warehouse.Id, openingQuantity: 0m, dangerQuantity: 0m);
+
+        warehouses.Add(warehouse);
+        units.Add(unit);
+        suppliers.Add(supplier);
+        customers.Add(customer);
+        items.Add(item);
+        await unitOfWork.SaveChangesAsync();
+
+        // فاتورة شراء: بتعمل طبقة تكلفة (InventoryCostLayers)
+        var purchase = await sender.Send(new CreatePurchaseInvoiceCommand(
+            DateTime.Today,
+            supplier.Id,
+            warehouse.Id,
+            PaymentType.Cash,
+            CreatedByUserId: null,
+            PaidAmount: 500m,
+            Notes: "شراء قبل المسح",
+            Items: [new PurchaseLineRequest(item.Id, item.Units.First().Id, 50m, 10m, 500m)]));
+
+        Assert.True(purchase.IsSuccess, purchase.Error);
+
+        // بيع بيسحب من الطبقة: بيعمل استهلاك (InventoryCostConsumptions)
+        var sale = await sender.Send(new CreateSalesInvoiceCommand(
+            DateTime.Today,
+            customer.Id,
+            warehouse.Id,
+            PaymentType.Cash,
+            CashierShiftId: null,
+            CreatedByUserId: null,
+            PaidAmount: 60m,
+            InstallmentCount: null,
+            DownPayment: null,
+            Notes: "بيع قبل المسح",
+            Items: [new SalesLineRequest(item.Id, item.Units.First().Id, 2m, 30m, 60m, 0m)]));
+
+        Assert.True(sale.IsSuccess, sale.Error);
+
+        Assert.True(
+            await context.InventoryCostLayers.AnyAsync(l => l.ItemId == item.Id),
+            "لازم تكون فيه طبقة تكلفة قبل المسح.");
+        Assert.True(
+            await context.InventoryCostConsumptions.AnyAsync(c => c.ItemId == item.Id),
+            "لازم يكون فيه استهلاك طبقة قبل المسح.");
+
+        // قبل الإصلاح كان هنا بيرمي FK violation على InventoryCostConsumptions.LayerId
+        var report = await purge.PurgeOrganizationDataAsync(PurgeDbFixture.PurgePin);
+
+        Assert.True(report.DeletedRows > 0, "يجب أن يحذف المسح صفوفاً حقيقية.");
+        Assert.Equal(0, await context.InventoryCostLayers.CountAsync());
+        Assert.Equal(0, await context.InventoryCostConsumptions.CountAsync());
+        Assert.Equal(0, await context.Items.CountAsync());
+
+        var verification = await purge.VerifyCleanSlateAsync();
+        Assert.True(
+            verification.IsClean,
+            $"NotEmptyOrg=[{string.Join(", ", verification.NotEmptyOrgTables)}]");
     }
 
     private static async Task<(Warehouse Warehouse, UnitOfMeasure Unit, Item Item, Customer Customer)> SeedShopAsync(
