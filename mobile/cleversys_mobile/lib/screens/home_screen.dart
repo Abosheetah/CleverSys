@@ -12,6 +12,7 @@ import 'today_screen.dart';
 import 'vouchers_screen.dart';
 import 'expense_screen.dart';
 import 'installments_screen.dart';
+import 'live_sales_screen.dart';
 
 /// الشاشة الرئيسية: التابات بتتحدد بصلاحيات اللي داخل.
 /// الكاشير بيشوف البيع وورديته، وصاحب المحل بيشوف النهاردة كمان.
@@ -66,6 +67,15 @@ class _HomeScreenState extends State<HomeScreen> {
             icon: Icons.today_outlined,
             selectedIcon: Icons.today,
             builder: _todayTab,
+          ),
+        // مبيعات مباشرة: صاحب المحل يشوف البيعة وهي بتحصل.
+        if (state.canSeeReports)
+          const _HomeTab(
+            key: 'live',
+            title: 'مبيعات مباشرة',
+            icon: Icons.bolt_outlined,
+            selectedIcon: Icons.bolt,
+            builder: _liveTab,
           ),
         if (state.canSeeItems)
           const _HomeTab(
@@ -280,6 +290,7 @@ class _HomeScreenState extends State<HomeScreen> {
   static Widget _saleTab(AppState state) => SaleScreen(state: state);
   static Widget _shiftReportTab(AppState state) => ShiftReportScreen(state: state);
   static Widget _todayTab(AppState state) => TodayScreen(state: state);
+  static Widget _liveTab(AppState state) => LiveSalesScreen(state: state);
   static Widget _lowStockTab(AppState state) => LowStockScreen(state: state);
   static Widget _debtsTab(AppState state) => DebtsScreen(state: state);
   static Widget _vouchersTab(AppState state) => VouchersScreen(state: state);
