@@ -61,6 +61,30 @@ class Repository {
     }
   }
 
+  /// الأصناف اللي قربت تنتهي أو انتهت (افتراضيًا ٣٠ يوم).
+  Future<List<ExpiringItem>> expiringItems({int days = 30, bool includeOk = false}) async {
+    final json = await api.getRaw('/api/stock/expiring', query: {
+      'days': '$days',
+      'includeOk': '$includeOk',
+    });
+    return (json as List)
+        .map((e) => ExpiringItem.fromJson((e as Map).cast<String, dynamic>()))
+        .toList();
+  }
+
+  /// تعديل تواريخ الصلاحية لصنف من الموبايل.
+  Future<ExpiringItem> setItemExpiry({
+    required String itemId,
+    DateTime? productionDate,
+    DateTime? expiryDate,
+  }) async {
+    final json = await api.postJson('/api/items/$itemId/expiry', {
+      'productionDate': productionDate == null ? null : _dateOnly(productionDate),
+      'expiryDate': expiryDate == null ? null : _dateOnly(expiryDate),
+    });
+    return ExpiringItem.fromJson((json as Map).cast<String, dynamic>());
+  }
+
   /// مستندات التالف الأخيرة — التالف ليه قايمته لوحده.
   Future<List<DamageDocument>> damageDocuments({int take = 50}) async {
     final json = await api.getRaw('/api/stock/damage', query: {'take': '$take'});
@@ -721,5 +745,6 @@ class VoucherSyncSummary {
   bool get isEmpty => sent == 0 && failed == 0;
 }
 
-
-
+/// تاريخ بصيغة yyyy-MM-dd — السيرفر بيستقبل DateOnly كده.
+String _dateOnly(DateTime value) =>
+    '${value.year.toString().padLeft(4, '0')}-${value.month.toString().padLeft(2, '0')}-${value.day.toString().padLeft(2, '0')}';
