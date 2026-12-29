@@ -1490,3 +1490,28 @@ class ShiftHandover {
         forceClosedBy: j['forceClosedBy'] as String?,
       );
 }
+
+/// وردية منسية: لسه مفتوحة بعد حد الساعات — تنبيه لصاحب المحل والمدير.
+class StaleShift {
+  StaleShift({
+    required this.shiftId,
+    required this.userId,
+    required this.cashierName,
+    required this.openedAt,
+    required this.hoursOpen,
+  });
+
+  final String shiftId;
+  final String userId;
+  final String cashierName;
+  final DateTime? openedAt;
+  final double hoursOpen;
+
+  factory StaleShift.fromJson(Map<String, dynamic> j) => StaleShift(
+        shiftId: _s(j['shiftId']),
+        userId: _s(j['userId']),
+        cashierName: _s(j['cashierName']),
+        openedAt: _dt(j['openedAt']),
+        hoursOpen: (j['hoursOpen'] as num?)?.toDouble() ?? 0,
+      );
+}

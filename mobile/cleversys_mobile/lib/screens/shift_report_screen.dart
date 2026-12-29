@@ -24,6 +24,7 @@ class _ShiftReportScreenState extends State<ShiftReportScreen> {
   ShiftInfo? _shift;
   ShiftSummary? _summary;
   List<ShiftInfo> _openShifts = const [];
+  List<StaleShift> _staleShifts = const [];
   bool _loading = true;
   String? _error;
 
@@ -59,11 +60,20 @@ class _ShiftReportScreenState extends State<ShiftReportScreen> {
         openShifts = const <ShiftInfo>[];
       }
 
+      var staleShifts = const <StaleShift>[];
+      try {
+        staleShifts = await widget.state.repository.staleShifts();
+      } on ApiException {
+        // الكاشير مش مسموح له بالنقطة دي — مفيش تنبيه يخصه.
+        staleShifts = const <StaleShift>[];
+      }
+
       if (!mounted) return;
       setState(() {
         _shift = shift;
         _summary = summary;
         _openShifts = openShifts;
+        _staleShifts = staleShifts;
         _loading = false;
       });
     } on ApiException catch (e) {
@@ -81,6 +91,55 @@ class _ShiftReportScreenState extends State<ShiftReportScreen> {
     }
   }
 
+  /// تنبيه الوردية المنسية: بتفضل مفتوحة (مفيش إقفال تلقائي) والبينات دي للمالك والمدير.
+  Widget _staleBanner() {
+    final lines = _staleShifts
+        .map((s) => '${s.cashierName.isEmpty ? 'موظف' : s.cashierName} — ${formatQty(s.hoursOpen)} ساعة')
+        .join('\n');
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: CleverColors.brandOrangeSoft,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: CleverColors.brandOrange),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.warning_amber_rounded, color: CleverColors.brandOrange, size: 20),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  _staleShifts.length == 1
+                      ? 'وردية منسية لسه مفتوحة'
+                      : '${_staleShifts.length} ورديات منسية لسه مفتوحة',
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                    color: CleverColors.ink,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            lines,
+            style: const TextStyle(fontSize: 12, color: CleverColors.text, height: 1.6),
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'الوردية مش بتتقفل لوحدها — راجعها من برنامج كليفر على الكمبيوتر.',
+            style: TextStyle(fontSize: 11, color: CleverColors.textMuted, height: 1.5),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_loading) return const LoadingBox();
@@ -92,6 +151,10 @@ class _ShiftReportScreenState extends State<ShiftReportScreen> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(14),
         children: [
+          if (_staleShifts.isNotEmpty) ...[
+            _staleBanner(),
+            const SizedBox(height: 12),
+          ],
           const Text(
             'تقرير الوردية',
             style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: CleverColors.ink),

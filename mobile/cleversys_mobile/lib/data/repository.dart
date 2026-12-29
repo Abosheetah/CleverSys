@@ -384,6 +384,14 @@ class Repository {
     return null;
   }
 
+  /// الورديات المنسية — اللي عدّت حد الساعات ولسه مفتوحة (صاحب المحل والمدير بس).
+  Future<List<StaleShift>> staleShifts({double hours = 14}) async {
+    final json = await api.getRaw('/api/shifts/stale', query: {'hours': '$hours'});
+    return (json as List)
+        .map((e) => StaleShift.fromJson((e as Map).cast<String, dynamic>()))
+        .toList();
+  }
+
   /// الورديات المفتوحة — لصاحب المحل والمدير بس (السيرفر بيرفض غيرهم).
   Future<List<ShiftInfo>> openShifts() async {
     final json = await api.getRaw('/api/shifts/open');
