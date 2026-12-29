@@ -33,7 +33,8 @@ public sealed record ApiSaleUnitDto(
     string Name,
     decimal ConversionFactor,
     decimal SellingPrice,
-    decimal? WholesalePrice = null);
+    decimal? WholesalePrice = null,
+    string MeasurementKind = "count");
 
 /// <summary>صنف جاهز للسلة: الوحدة الأساسية وسعرها والمتاح في المخزن.</summary>
 public sealed record ApiSaleItemDetailsDto(
@@ -45,7 +46,9 @@ public sealed record ApiSaleItemDetailsDto(
     decimal SellingPrice,
     decimal AvailableQuantity,
     IReadOnlyList<ApiSaleUnitDto> Units,
-    DateOnly? ExpiryDate);
+    DateOnly? ExpiryDate,
+    bool IsWeighed = false,
+    string MeasurementKind = "count");
 
 /// <summary>
 /// رد الباركود: الصنف + الوحدة اللي الباركود بيخصها (ممكن تكون عبوة مش الوحدة الأساسية)
