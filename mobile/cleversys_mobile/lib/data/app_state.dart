@@ -5,6 +5,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api/api_client.dart';
 import 'device_info.dart';
+import 'models.dart';
+import 'shift_ownership.dart';
 import 'local_store.dart';
 import 'permissions.dart';
 import 'repository.dart';
@@ -36,8 +38,12 @@ class AppState extends ChangeNotifier {
   static const _kPermissions = 'permissions';
   static const _kLastSync = 'lastSyncUtc';
   static const _kDeviceTag = 'deviceTag';
+  static const _kUserId = 'userId';
 
   String get baseUrl => api.baseUrl;
+
+  /// معرّف المستخدم اللي داخل — بيتحفظ مع الجلسة.
+  String get userId => prefs.getString(_kUserId) ?? '';
   String get displayName => prefs.getString(_kDisplayName) ?? prefs.getString(_kUsername) ?? '';
   String get role => prefs.getString(_kRole) ?? '';
 
@@ -53,6 +59,13 @@ class AppState extends ChangeNotifier {
   }
 
   bool get isCashier => role == 'Cashier';
+
+  /// الوردية المفتوحة دي بتاعة اللي داخل؟ (بالمعرّف، وبالاسم كاحتياطي)
+  bool ownsShift(ShiftInfo? shift) => shiftBelongsToUser(
+        shift: shift,
+        userId: userId,
+        displayName: displayName,
+      );
 
   /// السندات لصاحب المحل والمدير بس — الكاشير مالوش سندات في النسخة دي.
   bool get canUseVouchers => isManagerOrAdmin;
@@ -120,6 +133,7 @@ class AppState extends ChangeNotifier {
     await prefs.setString(_kDisplayName, result.displayName);
     await prefs.setString(_kRole, result.role);
     await prefs.setInt(_kPermissions, result.permissions);
+    await prefs.setString(_kUserId, result.userId ?? '');
     notifyListeners();
   }
 
@@ -129,6 +143,7 @@ class AppState extends ChangeNotifier {
     await prefs.remove(_kTokenExpiry);
     await prefs.remove(_kRole);
     await prefs.remove(_kPermissions);
+    await prefs.remove(_kUserId);
     notifyListeners();
   }
 
@@ -137,4 +152,5 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 }
+
 

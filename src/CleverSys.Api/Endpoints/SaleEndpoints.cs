@@ -6,6 +6,7 @@ using CleverSys.Application.Features.Items;
 using CleverSys.Application.Features.Lookups;
 using CleverSys.Application.Features.Printing;
 using CleverSys.Application.Features.Sales;
+using CleverSys.Application.Features.Shifts;
 using CleverSys.Domain.Entities;
 using CleverSys.Domain.Enums;
 using MediatR;
@@ -191,6 +192,23 @@ public static class SaleEndpoints
                 }
 
                 cashierShiftId = requestedShift.Id;
+            }
+
+            // قاعدة صاحب المحل: الوردية المفتوحة على النظام لازم تكون وردية اللي داخل.
+            // لو فيه وردية مفتوحة على اسم حد تاني (حتى مدير النظام) البيع بيترفض —
+            // الفحص هنا على السيرفر كمان، مش في التطبيق بس.
+            if (!CanApproveDiscount(user.Role))
+            {
+                var openResult = await mediator.Send(new ListOpenShiftsQuery(), ct);
+                if (openResult.IsSuccess && openResult.Value is { } openShiftsList)
+                {
+                    var foreign = openShiftsList.FirstOrDefault(s => s.UserId != userId);
+                    if (foreign is not null)
+                    {
+                        return ApiResponses.Forbidden(
+                            $"الوردية المفتوحة على اسم {foreign.CashierName} — لازم تسجّل الدخول من حساب صاحب الوردية.");
+                    }
+                }
             }
 
             // منع تكرار الفاتورة: نفس clientRequestId = نفس الفاتورة، مش فاتورة تانية.
@@ -454,4 +472,5 @@ public static class SaleEndpoints
                     i.LineTotal))
                 .ToList());
 }
+
 

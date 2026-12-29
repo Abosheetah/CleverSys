@@ -11,7 +11,6 @@ import '../theme/clever_theme.dart';
 import '../widgets/ui.dart';
 import 'barcode_scan_screen.dart';
 import 'receipt_screen.dart';
-import 'shift_screen.dart';
 
 /// نقطة البيع من الموبايل: باركود بالكاميرا أو بحث يدوي، سلة، خصم بسقف،
 /// كاش أو آجل، وحفظ الفاتورة على نفس أمر البيع اللي في البرنامج.
@@ -57,6 +56,11 @@ class _SaleScreenState extends State<SaleScreen> {
   bool _searching = false;
   Timer? _debounce;
 
+  /// قائمة الأصناف اللي الكاشير يتصفحها ويختار منها بإيده (من غير باركود).
+  List<SaleItemHit> _browse = const [];
+  bool _browseLoading = true;
+  bool _showBrowse = true;
+
   /// محاولة مزامنة دورية للتذاكر المستنية طالما الشاشة مفتوحة —
   /// أول ما الشبكة ترجع التذاكر تترحل لوحدها من غير ما الكاشير يعمل حاجة.
   Timer? _syncTimer;
@@ -83,7 +87,10 @@ class _SaleScreenState extends State<SaleScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _load();
+      _loadBrowse();
+    });
     _syncTimer = Timer.periodic(const Duration(seconds: 60), (_) {
       if (!mounted || _pending == 0 || _busy) return;
       unawaited(_syncPending());
@@ -116,8 +123,8 @@ class _SaleScreenState extends State<SaleScreen> {
     try {
       final context = await widget.state.repository.saleContext();
 
-      // الوردية: لو الحساب مش ليه صلاحية الورديات، النقطة مش هتوقف الشاشة —
-      // بنعرض «لا توجد وردية مفتوحة» والكاشير يطلب من المدير يفتح وردية.
+      // الوردية: قراءة بس. لو مفيش وردية مفتوحة بنعرض رسالة إنها بتتفتح من
+      // البرنامج على الكمبيوتر — مفيش أي إجراء فتح أو قفل من التطبيق.
       ShiftInfo? shift;
       try {
         shift = await widget.state.repository.currentShift();
@@ -269,13 +276,6 @@ class _SaleScreenState extends State<SaleScreen> {
     }
   }
 
-  Future<void> _openShiftScreen() async {
-    await Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => ShiftScreen(state: widget.state)),
-    );
-    await _load();
-  }
-
   // ── البحث والباركود ────────────────────────────────────────────────────
 
   void _onSearchChanged(String value) {
@@ -290,6 +290,23 @@ class _SaleScreenState extends State<SaleScreen> {
     }
 
     _debounce = Timer(const Duration(milliseconds: 350), () => _search(term));
+  }
+
+  /// تحميل قائمة الأصناف للتصفح اليدوي.
+  Future<void> _loadBrowse() async {
+    if (!mounted) return;
+    setState(() => _browseLoading = true);
+    try {
+      final items = await widget.state.repository.browseSaleItems(limit: 60);
+      if (!mounted) return;
+      setState(() {
+        _browse = items;
+        _browseLoading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _browseLoading = false);
+    }
   }
 
   Future<void> _search(String term) async {
@@ -1125,9 +1142,10 @@ class _SaleScreenState extends State<SaleScreen> {
             SizedBox(height: MediaQuery.of(context).size.height * 0.2),
             StateMessage(
               icon: Icons.lock_outline,
-              message: 'لا توجد وردية مفتوحة — افتح وردية الأول عشان تقدر تبيع وتسجل الفواتير.',
-              onRetry: widget.state.canUseShifts ? _openShiftScreen : null,
-              retryLabel: 'افتح وردية',
+              message: 'مفيش وردية مفتوحة — فتح الوردية وقفلها بيحصل من برنامج كليفر '
+                  'على الكمبيوتر بس.\nاطلب من صاحب المحل يفتح ورديتك من هناك.',
+              onRetry: _load,
+              retryLabel: 'تحديث',
             ),
           ],
         ),
@@ -1159,6 +1177,15 @@ class _SaleScreenState extends State<SaleScreen> {
                 child: const Icon(Icons.cloud_upload_outlined),
               ),
             ),
+          IconButton(
+            tooltip: _showBrowse ? 'السلة' : 'كل الأصناف',
+            onPressed: () => setState(() => _showBrowse = !_showBrowse),
+            icon: Badge(
+              isLabelVisible: _lines.isNotEmpty,
+              label: Text('${_lines.length}'),
+              child: Icon(_showBrowse ? Icons.shopping_cart_outlined : Icons.inventory_2_outlined),
+            ),
+          ),
           IconButton(
             tooltip: 'تحديث',
             onPressed: _load,
@@ -1214,7 +1241,9 @@ class _SaleScreenState extends State<SaleScreen> {
             ),
           ),
           Expanded(
-            child: searching ? _buildSearchResults() : _buildCart(),
+            child: searching
+                ? _buildSearchResults()
+                : (_showBrowse ? _buildBrowse() : _buildCart()),
           ),
           _buildFooter(),
         ],
@@ -1272,6 +1301,69 @@ class _SaleScreenState extends State<SaleScreen> {
           onTap: () => _addHit(hit),
         );
       },
+    );
+  }
+
+  /// كل الأصناف المتاحة للبيع — يتصفحها بإيده ويضغط على الصنف يضاف للسلة.
+  Widget _buildBrowse() {
+    if (_browseLoading) {
+      return const Center(child: CircularProgressIndicator(color: CleverColors.brandGreen));
+    }
+
+    if (_browse.isEmpty) {
+      return StateMessage(
+        icon: Icons.inventory_2_outlined,
+        message: 'مفيش أصناف ظاهرة دلوقتي.\nحدّث القائمة، أو ابحث بالاسم، أو امسح الباركود.',
+        onRetry: _loadBrowse,
+      );
+    }
+
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 2, 14, 6),
+          child: Row(
+            children: [
+              const Icon(Icons.inventory_2_outlined, size: 16, color: CleverColors.textMuted),
+              const SizedBox(width: 6),
+              Text(
+                'كل الأصناف (${_browse.length})',
+                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: CleverColors.textMuted),
+              ),
+              const Spacer(),
+              const Text(
+                'اضغط على الصنف يضاف للسلة',
+                style: TextStyle(fontSize: 11, color: CleverColors.textMuted),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: RefreshIndicator(
+            color: CleverColors.brandGreen,
+            onRefresh: _loadBrowse,
+            child: ListView.separated(
+              itemCount: _browse.length,
+              separatorBuilder: (_, __) => const Divider(height: 1),
+              itemBuilder: (_, index) {
+                final hit = _browse[index];
+                return ListTile(
+                  title: Text(hit.name),
+                  subtitle: Text(
+                    '${hit.code} · متاح ${formatQty(hit.availableQuantity)}',
+                    style: const TextStyle(fontSize: 11),
+                  ),
+                  trailing: Text(
+                    '${formatMoney(hit.sellingPrice)} ج.م.',
+                    style: const TextStyle(fontWeight: FontWeight.w700, color: CleverColors.brandGreen),
+                  ),
+                  onTap: () => _addHit(hit),
+                );
+              },
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -1389,7 +1481,7 @@ class _SaleScreenState extends State<SaleScreen> {
                       Expanded(
                         child: Text(
                           _selectedShift == null
-                              ? 'مفيش وردية مفتوحة — افتح وردية الأول'
+                              ? 'مفيش وردية مفتوحة — بتتفتح من البرنامج على الكمبيوتر'
                               : 'البيع على وردية: ${_selectedShift!.cashierName}',
                           style: const TextStyle(fontSize: 12, color: CleverColors.textMuted),
                           overflow: TextOverflow.ellipsis,
@@ -1446,4 +1538,6 @@ class _SaleScreenState extends State<SaleScreen> {
     );
   }
 }
+
+
 
