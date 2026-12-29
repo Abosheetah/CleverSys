@@ -1,5 +1,6 @@
 using CleverSys.Application.Abstractions;
 using CleverSys.Application.Features.Shifts;
+using CleverSys.Domain.Entities;
 using CleverSys.Domain.Enums;
 using CleverSys.Infrastructure.Persistence;
 using CleverSys.Infrastructure.Services;
@@ -12,6 +13,7 @@ namespace CleverSys.IntegrationTests;
 /// <summary>
 /// إقفال الوردية عبر الأوامر: الفرق بدون سبب مرفوض، والسبب بيتحفظ،
 /// وصاحب المحل/المدير يقفل وردية موظف تاني وبيتسجل مين قفلها.
+/// كل اختبار بيعمل مستخدم خاص بيه عشان ما يتصادمش مع ورديات مفتوحة في القاعدة المشتركة.
 /// </summary>
 [Collection("db")]
 public sealed class ShiftCloseReasonTests(TestFixture fixture)
@@ -22,14 +24,27 @@ public sealed class ShiftCloseReasonTests(TestFixture fixture)
         session.SetSession(userId, username, role, long.MaxValue);
     }
 
+    private static async Task<User> NewUserAsync(IServiceScope scope, string prefix, UserRole role = UserRole.Cashier)
+    {
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var suffix = Guid.NewGuid().ToString("N")[..6];
+        var user = User.Create($"{prefix}-{suffix}", $"{prefix} {suffix}", passwordHash: null, role: role);
+        db.Users.Add(user);
+        await db.SaveChangesAsync();
+        return user;
+    }
+
     [Fact]
     public async Task Close_WithDifference_WithoutReason_IsRejected()
     {
         using var scope = fixture.CreateScope();
         var sender = scope.ServiceProvider.GetRequiredService<ISender>();
-        ActAs(scope, fixture.AdminUserId, "admin", UserRole.Admin);
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
-        var opened = await sender.Send(new OpenShiftCommand(fixture.AdminUserId, OpeningBalance: 100m));
+        var cashier = await NewUserAsync(scope, "shift-noreason");
+        ActAs(scope, cashier.Id, cashier.Username, UserRole.Cashier);
+
+        var opened = await sender.Send(new OpenShiftCommand(cashier.Id, OpeningBalance: 100m));
         Assert.True(opened.IsSuccess, opened.Error);
 
         var closed = await sender.Send(new CloseShiftCommand(opened.Value!.Id, CountedCash: 90m));
@@ -37,7 +52,6 @@ public sealed class ShiftCloseReasonTests(TestFixture fixture)
         Assert.False(closed.IsSuccess);
         Assert.Contains("سبب", closed.Error);
 
-        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var shift = await db.CashierShifts.AsNoTracking().FirstAsync(s => s.Id == opened.Value.Id);
         Assert.Equal(ShiftStatus.Open, shift.Status);
     }
@@ -47,9 +61,11 @@ public sealed class ShiftCloseReasonTests(TestFixture fixture)
     {
         using var scope = fixture.CreateScope();
         var sender = scope.ServiceProvider.GetRequiredService<ISender>();
-        ActAs(scope, fixture.AdminUserId, "admin", UserRole.Admin);
 
-        var opened = await sender.Send(new OpenShiftCommand(fixture.AdminUserId, OpeningBalance: 100m));
+        var cashier = await NewUserAsync(scope, "shift-reason");
+        ActAs(scope, cashier.Id, cashier.Username, UserRole.Cashier);
+
+        var opened = await sender.Send(new OpenShiftCommand(cashier.Id, OpeningBalance: 100m));
         Assert.True(opened.IsSuccess, opened.Error);
 
         var closed = await sender.Send(new CloseShiftCommand(
@@ -68,18 +84,41 @@ public sealed class ShiftCloseReasonTests(TestFixture fixture)
     {
         using var scope = fixture.CreateScope();
         var sender = scope.ServiceProvider.GetRequiredService<ISender>();
-        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
-        var cashier = await db.Users.AsNoTracking().FirstAsync(u => u.Id != fixture.AdminUserId);
+        var cashier = await NewUserAsync(scope, "shift-cashier");
+        var manager = await NewUserAsync(scope, "shift-manager", UserRole.Manager);
 
         ActAs(scope, cashier.Id, cashier.Username, UserRole.Cashier);
         var opened = await sender.Send(new OpenShiftCommand(cashier.Id, OpeningBalance: 50m));
         Assert.True(opened.IsSuccess, opened.Error);
 
-        ActAs(scope, fixture.AdminUserId, "admin", UserRole.Manager);
-        var closed = await sender.Send(new CloseShiftCommand(opened.Value!.Id, CountedCash: 50m));
+        ActAs(scope, manager.Id, manager.Username, UserRole.Manager);
+        var closed = await sender.Send(new CloseShiftCommand(
+            opened.Value!.Id,
+            CountedCash: 50m,
+            DifferenceReason: "إقفال إجباري من المدير"));
 
         Assert.True(closed.IsSuccess, closed.Error);
-        Assert.Equal("admin", closed.Value!.ForceClosedBy);
+        Assert.Equal(manager.Username, closed.Value!.ForceClosedBy);
+    }
+
+    [Fact]
+    public async Task Cashier_CannotCloseAnotherUsersShift()
+    {
+        using var scope = fixture.CreateScope();
+        var sender = scope.ServiceProvider.GetRequiredService<ISender>();
+
+        var owner = await NewUserAsync(scope, "shift-owner");
+        var other = await NewUserAsync(scope, "shift-other");
+
+        ActAs(scope, owner.Id, owner.Username, UserRole.Cashier);
+        var opened = await sender.Send(new OpenShiftCommand(owner.Id, OpeningBalance: 20m));
+        Assert.True(opened.IsSuccess, opened.Error);
+
+        ActAs(scope, other.Id, other.Username, UserRole.Cashier);
+        var closed = await sender.Send(new CloseShiftCommand(opened.Value!.Id, CountedCash: 20m));
+
+        Assert.False(closed.IsSuccess);
+        Assert.Contains("موظف تاني", closed.Error);
     }
 }
