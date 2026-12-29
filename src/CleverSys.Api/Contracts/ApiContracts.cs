@@ -29,7 +29,14 @@ public sealed record ApiError(string Error, string? Detail = null);
 /// طلب الدخول: يا إما اسم المستخدم وكلمة المرور (صاحب المحل والمدير)،
 /// يا إما الموظف المختار من القائمة ورقمه السري (الكاشير).
 /// </summary>
-public sealed record LoginRequest(string? Username, string? Password, Guid? UserId, string? Pin);
+public sealed record LoginRequest(
+    string? Username,
+    string? Password,
+    Guid? UserId,
+    string? Pin,
+    string? DeviceId = null,
+    string? DeviceName = null,
+    string? Platform = null);
 
 public sealed record ApiUserDto(
     Guid Id,
@@ -44,7 +51,7 @@ public sealed record ApiLoginUserDto(Guid Id, string DisplayName, string Role, s
 
 public sealed record LoginUsersResponse(IReadOnlyList<ApiLoginUserDto> Users);
 
-public sealed record LoginResponse(string Token, DateTime ExpiresAtUtc, ApiUserDto User);
+public sealed record LoginResponse(string Token, DateTime ExpiresAtUtc, ApiUserDto User, Guid SessionId);
 
 public sealed record HealthResponse(string Status, string Database, DateTime ServerTimeUtc, string Version, string? Detail = null);
 
@@ -87,3 +94,15 @@ public sealed record ApiShiftMovement(
     decimal InAmount,
     decimal OutAmount,
     decimal RunningBalance);
+
+/// <summary>جهاز داخل على النظام — صاحب المحل بيشوفه ويقدر يقفله.</summary>
+public sealed record MobileSessionDto(
+    Guid Id,
+    Guid UserId,
+    string UserName,
+    string DeviceId,
+    string DeviceName,
+    string Platform,
+    DateTime CreatedAtUtc,
+    DateTime LastSeenAtUtc,
+    bool IsCurrent);

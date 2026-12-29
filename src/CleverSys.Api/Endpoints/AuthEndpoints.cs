@@ -2,6 +2,7 @@ using CleverSys.Api.Contracts;
 using CleverSys.Api.Security;
 using CleverSys.Application.Features.Auth;
 using CleverSys.Application.Features.Users;
+using CleverSys.Domain.Entities;
 using CleverSys.Domain.Enums;
 using CleverSys.Infrastructure.Persistence;
 using MediatR;
@@ -11,6 +12,9 @@ namespace CleverSys.Api.Endpoints;
 
 public static class AuthEndpoints
 {
+    /// <summary>عدد الأجهزة المسموح لكل موظف لو الإعداد مش مضبوط.</summary>
+    private const int DefaultMaxDevices = 2;
+
     public static IEndpointRouteBuilder MapAuthEndpoints(this IEndpointRouteBuilder app)
     {
         // ١) موظفو المحل — شاشة الدخول بتعرض الأسماء والأدوار بس
@@ -90,8 +94,52 @@ public static class AuthEndpoints
             var session = result.Value;
             throttle.Reset(throttleKey);
 
+            // جلسة الجهاز: نفس الجهاز لو دخل تاني بنقفل جلسته القديمة بدل ما يستهلك حد الأجهزة،
+            // وجهاز جديد بيتحسب على حد الأجهزة المسموح للموظف.
+            var maxDevices = http.RequestServices
+                .GetRequiredService<IConfiguration>()
+                .GetValue<int?>("CleverSysApi:MaxDevicesPerUser") ?? DefaultMaxDevices;
+            if (maxDevices <= 0)
+            {
+                maxDevices = DefaultMaxDevices;
+            }
+
+            var deviceId = (body.DeviceId ?? string.Empty).Trim();
+            var activeSessions = await db.MobileSessions
+                .Where(s => s.UserId == session.Id && !s.IsDeleted && s.RevokedAtUtc == null)
+                .ToListAsync(ct);
+
+            if (deviceId.Length > 0)
+            {
+                foreach (var previous in activeSessions.Where(s =>
+                             string.Equals(s.DeviceId, deviceId, StringComparison.OrdinalIgnoreCase)))
+                {
+                    previous.Revoke("login");
+                }
+
+                activeSessions = activeSessions
+                    .Where(s => !string.Equals(s.DeviceId, deviceId, StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+            }
+
+            if (activeSessions.Count >= maxDevices)
+            {
+                return ApiResponses.Forbidden(
+                    $"الموظف ده داخل من {activeSessions.Count} جهاز، والحد {maxDevices}. "
+                    + "اقفل جهاز من شاشة الأجهزة (أو من الإعدادات) وبعدين سجّل الدخول.");
+            }
+
+            var mobileSession = MobileSession.Create(session.Id, deviceId, body.DeviceName, body.Platform);
+            db.MobileSessions.Add(mobileSession);
+            await db.SaveChangesAsync(ct);
+
             var effective = (long)SystemPermissionPolicy.EffectivePermissions(session.Role, session.PermissionFlags);
-            var (token, expiresAt) = tokens.Issue(session.Id, session.Username, session.Role, session.PermissionFlags);
+            var (token, expiresAt) = tokens.Issue(
+                session.Id,
+                session.Username,
+                session.Role,
+                session.PermissionFlags,
+                mobileSession.Id);
 
             return Results.Ok(new LoginResponse(
                 token,
@@ -102,7 +150,8 @@ public static class AuthEndpoints
                     session.DisplayName,
                     session.Role.ToString(),
                     session.PermissionFlags,
-                    effective)));
+                    effective),
+                mobileSession.Id));
         });
 
         return app;
