@@ -434,6 +434,40 @@ class Repository {
         .toList();
   }
 
+  /// تغيير سعر البيع من الموبايل (بلا سقف) — بيرجع سطر السجل الجديد.
+  Future<PriceChangeRow> changeItemPrice({
+    required String itemId,
+    required double newPrice,
+    String? reason,
+  }) async {
+    final json = await api.postJson('/api/items/$itemId/price', {
+      'newPrice': newPrice,
+      'reason': reason,
+    });
+    return PriceChangeRow.fromJson((json as Map).cast<String, dynamic>());
+  }
+
+  /// سجل تغييرات أسعار الصنف — الأحدث الأول.
+  Future<List<PriceChangeRow>> itemPriceHistory(String itemId) async {
+    final json = await api.getRaw('/api/items/$itemId/price-history');
+    return (json as List)
+        .map((e) => PriceChangeRow.fromJson((e as Map).cast<String, dynamic>()))
+        .toList();
+  }
+
+  /// إيقاف/تفعيل صنف.
+  Future<bool> setItemActive(String itemId, bool isActive) async {
+    final json = await api.postJson('/api/items/$itemId/active', {'isActive': isActive});
+    return (json as Map)['isActive'] == true;
+  }
+
+  /// إضافة باركود لصنف موجود.
+  Future<void> addItemBarcode(String itemId, String barcode, {String? description}) =>
+      api.postJson('/api/items/$itemId/barcodes', {
+        'barcode': barcode,
+        'description': description,
+      });
+
   /// أنواع المصروفات لشاشة المصروف.
   Future<List<ExpenseTypeOption>> expenseTypes() async {
     final json = await api.getRaw('/api/expenses/types');

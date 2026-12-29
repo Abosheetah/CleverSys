@@ -1682,3 +1682,31 @@ class DueInstallment {
         status: _s(j['status']),
       );
 }
+
+/// سطر في سجل تغييرات الأسعار.
+class PriceChangeRow {
+  PriceChangeRow({
+    required this.oldPrice,
+    required this.newPrice,
+    required this.difference,
+    required this.changedBy,
+    required this.changedAt,
+    required this.reason,
+  });
+
+  final double oldPrice;
+  final double newPrice;
+  final double difference;
+  final String changedBy;
+  final DateTime? changedAt;
+  final String? reason;
+
+  factory PriceChangeRow.fromJson(Map<String, dynamic> j) => PriceChangeRow(
+        oldPrice: _d(j['oldPrice']),
+        newPrice: _d(j['newPrice']),
+        difference: _d(j['difference']),
+        changedBy: _s(j['changedByUsername']),
+        changedAt: _dt(j['changedAt']),
+        reason: j['reason'] as String?,
+      );
+}
