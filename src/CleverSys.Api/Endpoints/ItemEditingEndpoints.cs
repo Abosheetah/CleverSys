@@ -84,6 +84,31 @@ public static class ItemEditingEndpoints
                 : ApiResponses.Failure(result.Error);
         });
 
+        // ٦) سعر الجملة لوحدة صنف (سعرين: تجزئة وجملة)
+        items.MapPost("/units/{unitId:guid}/wholesale-price", async (
+            Guid unitId,
+            SetWholesalePriceRequest body,
+            IMediator mediator,
+            CancellationToken ct) =>
+        {
+            var result = await mediator.Send(new SetItemUnitWholesalePriceCommand(unitId, body.WholesalePrice), ct);
+            return result.IsSuccess
+                ? Results.Ok(new { itemUnitId = unitId, wholesalePrice = result.Value })
+                : ApiResponses.Failure(result.Error);
+        });
+
+        // ٧) سعرين الوحدة مع بعض — شاشة البيع بتختار حسب نوع العميل
+        items.MapGet("/units/{unitId:guid}/prices", async (
+            Guid unitId,
+            IMediator mediator,
+            CancellationToken ct) =>
+        {
+            var result = await mediator.Send(new GetItemUnitPricesQuery(unitId), ct);
+            return result.IsSuccess && result.Value is not null
+                ? Results.Ok(result.Value)
+                : ApiResponses.Failure(result.Error);
+        });
+
         return app;
     }
 }
@@ -99,3 +124,6 @@ public sealed record SetItemDangerLevelRequest(Guid WarehouseId, decimal DangerQ
 
 /// <summary>باركود جديد لصنف موجود.</summary>
 public sealed record AddItemBarcodeRequest(string Barcode, string? Description = null);
+
+/// <summary>سعر الجملة لوحدة صنف — null معناه الجملة بترجع للتجزئة.</summary>
+public sealed record SetWholesalePriceRequest(decimal? WholesalePrice);

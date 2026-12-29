@@ -7,7 +7,8 @@ public sealed record ItemUnitDto(
     decimal ConversionFactor,
     decimal PurchaseCost,
     decimal DefaultSellingPrice,
-    decimal? FinalSellingPrice);
+    decimal? FinalSellingPrice,
+    decimal? WholesalePrice = null);
 
 public sealed record ItemBarcodeDto(Guid Id, string Barcode, bool IsPrimary, Guid? ItemUnitId, string? Description);
 
