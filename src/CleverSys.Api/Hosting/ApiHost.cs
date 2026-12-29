@@ -167,6 +167,7 @@ public static class ApiHost
         app.MapSaleEndpoints();
         app.MapExpenseEndpoints();
         app.MapInstallmentEndpoints();
+        app.MapItemEditingEndpoints();
 
         app.MapGet("/", () => Results.Ok(new { name = "CleverSys API", version = ApiInfo.Version }));
 
