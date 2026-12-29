@@ -616,6 +616,29 @@ class Repository {
         .map((e) => SaleCustomer.fromJson((e as Map).cast<String, dynamic>()))
         .toList();
   }
+  /// فتح ملف عميل آجل من شاشة البيع — الكود بيتولّد على السيرفر.
+  /// لو الموبايل مسجّل قبل كده، السيرفر بيرجّع الملف الموجود و existing = true.
+  Future<CreatedSaleCustomer> createSaleCustomer({
+    required String name,
+    String? companyName,
+    String? mobile,
+    String? address,
+    String? city,
+    double creditLimit = 0,
+    String customerType = 'Retail',
+  }) async {
+    final json = await api.postJson('/api/sale/customers', {
+      'name': name.trim(),
+      'companyName': companyName?.trim(),
+      'mobile': mobile?.trim(),
+      'address': address?.trim(),
+      'city': city?.trim(),
+      'creditLimit': creditLimit,
+      'customerType': customerType,
+    });
+    return CreatedSaleCustomer.fromJson((json as Map).cast<String, dynamic>());
+  }
+
 
   /// إصدار الفاتورة — نفس أمر البيع بتاع البرنامج.
   /// managerUsername/managerPassword بيتبعتوا بس لو الخصم عدّى المسموح للكاشير.

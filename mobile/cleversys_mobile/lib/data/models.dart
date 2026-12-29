@@ -967,6 +967,21 @@ class SaleCustomer {
       );
 }
 
+/// نتيجة فتح ملف عميل آجل من الموبايل: العميل، وهل كان مسجّل قبل كده بنفس الموبايل.
+class CreatedSaleCustomer {
+  CreatedSaleCustomer({required this.customer, required this.existing});
+
+  final SaleCustomer customer;
+
+  /// true معناها إن السيرفر لقى ملف بنفس الموبايل ورجّعه بدل ما يفتح ملف مكرر.
+  final bool existing;
+
+  factory CreatedSaleCustomer.fromJson(Map<String, dynamic> j) => CreatedSaleCustomer(
+        customer: SaleCustomer.fromJson((j['customer'] as Map).cast<String, dynamic>()),
+        existing: j['existing'] == true,
+      );
+}
+
 /// بند في تذكرة البيع — بيتخزن على الموبايل كجزء من التذكرة (أوفلاين).
 class SaleDraftLine {
   SaleDraftLine({

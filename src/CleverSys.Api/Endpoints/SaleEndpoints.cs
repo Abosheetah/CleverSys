@@ -134,6 +134,90 @@ public static class SaleEndpoints
                 .ToList());
         });
 
+        // ٥-ب) فتح ملف عميل آجل من الموبايل — العميل الجديد بيتسجل وهو واقف على الكاشير.
+        // الكود بيتولّد من سلسلة العملاء في البرنامج، والرصيد الافتتاحي صفر،
+        // ولو الموبايل متسجل قبل كده بيرجّع الملف الموجود (Existing = true) بدل ملف مكرر.
+        sale.MapPost("/customers", async (
+            ApiSaleCustomerCreateRequest body,
+            IMediator mediator,
+            INumberGenerator numbers,
+            CancellationToken ct) =>
+        {
+            var name = body.Name?.Trim() ?? string.Empty;
+            if (name.Length < SaleCustomerIntake.MinimumNameLength)
+            {
+                return ApiResponses.Failure("اسم العميل مطلوب (حرفين على الأقل).");
+            }
+
+            if (body.CreditLimit < 0m)
+            {
+                return ApiResponses.Failure("حد الائتمان لا يمكن يكون بالسالب.");
+            }
+
+            var mobile = SaleCustomerIntake.NormalizeMobile(body.Mobile);
+
+            if (mobile is not null)
+            {
+                var existing = await mediator.Send(new FindCustomerByMobileQuery(mobile), ct);
+                if (!existing.IsSuccess)
+                {
+                    return ApiResponses.Failure(existing.Error);
+                }
+
+                if (existing.Value is { } found)
+                {
+                    return Results.Ok(new ApiSaleCustomerCreatedDto(
+                        new ApiSaleCustomerDto(
+                            found.Id,
+                            found.Code,
+                            found.Name,
+                            found.CompanyName,
+                            found.Contact.Mobile,
+                            found.OpeningBalance,
+                            found.CreditLimit,
+                            found.IsActive,
+                            found.CustomerType.ToString()),
+                        Existing: true));
+                }
+            }
+
+            var code = await numbers.NextAsync(NumberSeries.Customer, ct);
+            var created = await mediator.Send(new CreateCustomerCommand(
+                SaleCustomerIntake.ParseType(body.CustomerType),
+                code,
+                string.IsNullOrWhiteSpace(body.CompanyName) ? name : body.CompanyName.Trim(),
+                name,
+                CardNumber: null,
+                new ContactDto(
+                    string.IsNullOrWhiteSpace(body.Address) ? null : body.Address.Trim(),
+                    string.IsNullOrWhiteSpace(body.City) ? null : body.City.Trim(),
+                    string.IsNullOrWhiteSpace(body.Phone) ? null : body.Phone.Trim(),
+                    mobile),
+                OpeningBalance: 0m,
+                CreditLimit: body.CreditLimit,
+                CurrencyId: null,
+                AreaId: null), ct);
+
+            if (!created.IsSuccess || created.Value is null)
+            {
+                return ApiResponses.Failure(created.Error);
+            }
+
+            var customer = created.Value;
+            return Results.Ok(new ApiSaleCustomerCreatedDto(
+                new ApiSaleCustomerDto(
+                    customer.Id,
+                    customer.Code,
+                    customer.Name,
+                    customer.CompanyName,
+                    customer.Contact.Mobile,
+                    customer.OpeningBalance,
+                    customer.CreditLimit,
+                    customer.IsActive,
+                    customer.CustomerType.ToString()),
+                Existing: false));
+        });
+
         // ٦) إصدار فاتورة البيع
         sale.MapPost("/invoices", async (
             ApiSaleInvoiceRequest body,

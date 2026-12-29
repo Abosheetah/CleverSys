@@ -73,6 +73,23 @@ public sealed record ApiSaleCustomerDto(
     bool IsActive,
     string CustomerType = "Retail");
 
+/// <summary>
+/// طلب فتح ملف عميل آجل من الموبايل: الاسم إلزامي، والموبايل اختياري
+/// (لو موجود ومتسجل قبل كده السيرفر بيرجّع الملف الموجود بدل ما يفتح ملف مكرر).
+/// </summary>
+public sealed record ApiSaleCustomerCreateRequest(
+    string Name,
+    string? CompanyName = null,
+    string? Mobile = null,
+    string? Phone = null,
+    string? Address = null,
+    string? City = null,
+    decimal CreditLimit = 0,
+    string? CustomerType = null);
+
+/// <summary>نتيجة فتح الملف: العميل، وهل كان موجود قبل كده بنفس الموبايل.</summary>
+public sealed record ApiSaleCustomerCreatedDto(ApiSaleCustomerDto Customer, bool Existing);
+
 /// <summary>بند في تذكرة البيع الجاية من الموبايل.</summary>
 public sealed record ApiSaleLineRequest(
     Guid ItemId,
