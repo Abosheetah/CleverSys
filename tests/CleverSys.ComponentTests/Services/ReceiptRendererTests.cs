@@ -94,7 +94,8 @@ public class ReceiptRendererTests
         var text = ThermalText(_renderer);
 
         Assert.Contains("شارع النصر", text);
-        Assert.Contains("ت: 0233333333 / 01000000000", text);
+        // أرقام الفرع الأول وبعدها أرقام المحل — مفيش رقم بيضيع (كان الفرع بيحل محل المحل).
+        Assert.Contains("ت: 02 / 01000000000 / 0233333333", text);
         Assert.Contains("الرقم الضريبي: 123-456-789", text);
         Assert.Contains("السجل التجاري: CR-001", text);
     }
