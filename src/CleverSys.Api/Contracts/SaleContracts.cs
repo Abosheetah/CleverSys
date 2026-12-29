@@ -32,7 +32,8 @@ public sealed record ApiSaleUnitDto(
     Guid Id,
     string Name,
     decimal ConversionFactor,
-    decimal SellingPrice);
+    decimal SellingPrice,
+    decimal? WholesalePrice = null);
 
 /// <summary>صنف جاهز للسلة: الوحدة الأساسية وسعرها والمتاح في المخزن.</summary>
 public sealed record ApiSaleItemDetailsDto(
@@ -66,7 +67,8 @@ public sealed record ApiSaleCustomerDto(
     string? Mobile,
     decimal Balance,
     decimal CreditLimit,
-    bool IsActive);
+    bool IsActive,
+    string CustomerType = "Retail");
 
 /// <summary>بند في تذكرة البيع الجاية من الموبايل.</summary>
 public sealed record ApiSaleLineRequest(

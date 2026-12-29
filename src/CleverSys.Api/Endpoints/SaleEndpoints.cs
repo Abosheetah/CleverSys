@@ -129,7 +129,8 @@ public static class SaleEndpoints
                     c.Mobile,
                     c.Balance,
                     c.CreditLimit,
-                    c.IsActive))
+                    c.IsActive,
+                    c.CustomerTypeName))
                 .ToList());
         });
 
@@ -435,7 +436,8 @@ public static class SaleEndpoints
                     u.Id,
                     u.UnitName,
                     u.ConversionFactor,
-                    u.FinalSellingPrice ?? u.DefaultSellingPrice))
+                    u.FinalSellingPrice ?? u.DefaultSellingPrice,
+                    u.WholesalePrice))
                 .ToList(),
             item.ExpiryDate);
     }
