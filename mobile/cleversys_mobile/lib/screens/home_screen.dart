@@ -10,6 +10,7 @@ import 'settings_screen.dart';
 import 'shift_report_screen.dart';
 import 'today_screen.dart';
 import 'vouchers_screen.dart';
+import 'expense_screen.dart';
 
 /// الشاشة الرئيسية: التابات بتتحدد بصلاحيات اللي داخل.
 /// الكاشير بيشوف البيع وورديته، وصاحب المحل بيشوف النهاردة كمان.
@@ -80,6 +81,15 @@ class _HomeScreenState extends State<HomeScreen> {
             icon: Icons.account_balance_wallet_outlined,
             selectedIcon: Icons.account_balance_wallet,
             builder: _debtsTab,
+          ),
+        // مصروف: الكاشير بحد ٥٠٠ جنيه، وصاحب المحل والمدير من غير حد.
+        if (state.canUseExpenses)
+          const _HomeTab(
+            key: 'expense',
+            title: 'مصروف',
+            icon: Icons.payments_outlined,
+            selectedIcon: Icons.payments,
+            builder: _expenseTab,
           ),
         // السندات لصاحب المحل والمدير بس — الكاشير مبيشوفهاش.
         if (state.canUseVouchers)
@@ -263,6 +273,8 @@ class _HomeScreenState extends State<HomeScreen> {
   static Widget _lowStockTab(AppState state) => LowStockScreen(state: state);
   static Widget _debtsTab(AppState state) => DebtsScreen(state: state);
   static Widget _vouchersTab(AppState state) => VouchersScreen(state: state);
+
+  static Widget _expenseTab(AppState state) => ExpenseScreen(state: state);
 }
 
 class _HomeTab {

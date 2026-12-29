@@ -99,6 +99,12 @@ class AppState extends ChangeNotifier {
 
   bool get canUseShifts => Permissions.has(permissions, Permissions.shifts);
 
+  /// مصروف من الموبايل: الكاشير بحد ٥٠٠ جنيه، وصاحب المحل والمدير بصلاحية المصاريف.
+  bool get canUseExpenses =>
+      isManagerOrAdmin ||
+      Permissions.has(permissions, Permissions.expenses) ||
+      canSell;
+
   /// البيع من الموبايل: صلاحية نقطة البيع أو المبيعات — زي البرنامج.
   bool get canSell =>
       Permissions.has(permissions, Permissions.quickSale) ||

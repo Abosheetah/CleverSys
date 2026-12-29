@@ -384,6 +384,32 @@ class Repository {
     return null;
   }
 
+  /// أنواع المصروفات لشاشة المصروف.
+  Future<List<ExpenseTypeOption>> expenseTypes() async {
+    final json = await api.getRaw('/api/expenses/types');
+    return (json as List)
+        .map((e) => ExpenseTypeOption.fromJson((e as Map).cast<String, dynamic>()))
+        .toList();
+  }
+
+  /// تسجيل مصروف من الموبايل — السيرفر بيرفض الكاشير فوق ٥٠٠ جنيه.
+  Future<CreatedExpense> createExpense({
+    required String expenseTypeId,
+    required double amount,
+    String? description,
+  }) async {
+    final json = await api.postJson('/api/expenses', {
+      'expenseTypeId': expenseTypeId,
+      'amount': amount,
+      'description': description,
+    });
+    return CreatedExpense.fromJson((json as Map).cast<String, dynamic>());
+  }
+
+  /// رفع صورة إيصال على مصروف.
+  Future<void> uploadExpenseReceipt(String expenseId, List<int> bytes, String contentType) =>
+      api.postMultipartBytes('/api/expenses/$expenseId/receipt', bytes, contentType);
+
   /// الورديات المنسية — اللي عدّت حد الساعات ولسه مفتوحة (صاحب المحل والمدير بس).
   Future<List<StaleShift>> staleShifts({double hours = 14}) async {
     final json = await api.getRaw('/api/shifts/stale', query: {'hours': '$hours'});

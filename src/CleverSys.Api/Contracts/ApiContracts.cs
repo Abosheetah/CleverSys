@@ -114,3 +114,21 @@ public sealed record MobileSessionDto(
     DateTime CreatedAtUtc,
     DateTime LastSeenAtUtc,
     bool IsCurrent);
+
+/// <summary>طلب تسجيل مصروف من الموبايل. صورة الإيصال بترفع بعد كده على /api/expenses/{id}/receipt.</summary>
+public sealed record MobileExpenseRequest(
+    Guid ExpenseTypeId,
+    decimal Amount,
+    DateTime? ExpenseDate = null,
+    string? Description = null,
+    string? ReceiptNumber = null);
+
+/// <summary>رد تسجيل المصروف من الموبايل.</summary>
+public sealed record MobileExpenseResult(
+    Guid Id,
+    string ExpenseTypeName,
+    DateTime ExpenseDate,
+    decimal Amount,
+    string? Description,
+    string? ReceiptNumber,
+    bool HasReceipt);

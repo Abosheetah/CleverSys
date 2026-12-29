@@ -17,6 +17,12 @@ public class Expense : AuditableEntity
     public CashierShift? CashierShift { get; private set; }
     public Guid? CreatedByUserId { get; private set; }
 
+    /// <summary>مسار صورة إيصال المصروف على جهاز الخدمة (لو اترفعت).</summary>
+    public string? ReceiptImagePath { get; private set; }
+
+    /// <summary>نوع صورة الإيصال (image/jpeg أو image/png).</summary>
+    public string? ReceiptImageContentType { get; private set; }
+
     protected Expense()
     {
     }
@@ -54,6 +60,19 @@ public class Expense : AuditableEntity
         }
 
         return new Expense(expenseTypeId, expenseDate, amount, description, receiptNumber, cashierShiftId, createdByUserId);
+    }
+
+    /// <summary>ربط صورة إيصال بالمصروف بعد رفعها.</summary>
+    public void AttachReceipt(string path, string contentType)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            throw new ArgumentException("مسار صورة الإيصال مطلوب.", nameof(path));
+        }
+
+        ReceiptImagePath = path;
+        ReceiptImageContentType = string.IsNullOrWhiteSpace(contentType) ? "image/jpeg" : contentType;
+        Touch();
     }
 
     public void UpdateAmount(decimal amount)

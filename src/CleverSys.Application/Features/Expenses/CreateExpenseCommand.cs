@@ -41,11 +41,20 @@ public sealed class CreateExpenseCommandHandler(
     IRepository<ExpenseType> expenseTypes,
     IUnitOfWork unitOfWork,
     IPostingService postingService,
-    IAccountDefaultsService accountDefaults)
+    IAccountDefaultsService accountDefaults,
+    ICurrentUser currentUser)
     : IRequestHandler<CreateExpenseCommand, Result<ExpenseDto>>
 {
     public async Task<Result<ExpenseDto>> Handle(CreateExpenseCommand request, CancellationToken ct)
     {
+        // حد الكاشير ٥٠٠ جنيه للسجل الواحد — الملك والمدير من غير حد.
+        if (currentUser.Role == UserRole.Cashier
+            && CleverSys.Domain.Rules.ExpenseLimitRules.IsOverCashierLimit(request.Amount))
+        {
+            return Result<ExpenseDto>.Failure(
+                CleverSys.Domain.Rules.ExpenseLimitRules.CashierLimitMessage(request.Amount));
+        }
+
         var expenseType = await expenseTypes.Query()
             .AsNoTracking()
             .Where(t => t.Id == request.ExpenseTypeId)

@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart';
 
 import '../data/models.dart';
 
@@ -270,6 +271,58 @@ class ApiClient {
       return 'مش قادر أوصل للسيرفر. اتأكد إن Tailscale شغال على الموبايل وجهاز المحل.';
     }
     return 'مش قادر أوصل للسيرفر. اتأكد إن جهاز المحل مفتوح والخدمة شغالة. ($detail)';
+  }
+
+  /// رفع صورة (إيصال) كـ multipart/form-data — بيرجع الرد زي أي POST عادي.
+  Future<dynamic> postMultipartBytes(
+    String path,
+    List<int> bytes,
+    String contentType, {
+    String field = 'file',
+    String fileName = 'receipt.jpg',
+  }) async {
+    if (_baseUrl.isEmpty) {
+      throw ApiException('عنوان السيرفر مش متظبط. افتح الإعدادات واكتب عنوان جهاز المحل.');
+    }
+
+    final uri = Uri.parse('$_baseUrl$path');
+    final request = http.MultipartRequest('POST', uri)
+      ..headers.addAll(_headers)
+      ..files.add(http.MultipartFile.fromBytes(
+        field,
+        bytes,
+        filename: fileName,
+        contentType: MediaType.parse(contentType),
+      ));
+
+    http.Response response;
+    try {
+      final streamed = await _client.send(request).timeout(_timeout);
+      response = await http.Response.fromStream(streamed);
+    } on TimeoutException {
+      throw ApiException('السيرفر مش بيرد. اتأكد إن جهاز المحل مفتوح.', isNetwork: true);
+    } catch (e) {
+      throw ApiException(_connectionMessage('$e'), isNetwork: true);
+    }
+
+    final text = utf8.decode(response.bodyBytes);
+    if (response.statusCode != 200) {
+      String message = 'خطأ من السيرفر (${response.statusCode}).';
+      try {
+        final decoded = jsonDecode(text);
+        if (decoded is Map && decoded['error'] != null) {
+          message = '${decoded['error']}';
+        }
+      } catch (_) {
+        // مش JSON
+      }
+      throw ApiException(message, statusCode: response.statusCode);
+    }
+
+    if (text.trim().isEmpty) {
+      return <String, dynamic>{};
+    }
+    return jsonDecode(text);
   }
 
   Future<dynamic> _send(

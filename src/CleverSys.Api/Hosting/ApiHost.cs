@@ -108,6 +108,7 @@ public static class ApiHost
         builder.Services.AddSingleton<ApiTokenService>();
         builder.Services.AddSingleton<LoginThrottle>();
         builder.Services.AddSingleton<IdempotencyStore>();
+        builder.Services.AddSingleton<CleverSys.Api.Storage.ReceiptImageStore>();
 
         // عشان العربي يطلع مقروء في استجابات الـ JSON (بدون \uXXXX)
         builder.Services.ConfigureHttpJsonOptions(json =>
@@ -164,6 +165,7 @@ public static class ApiHost
         app.MapSupplierEndpoints();
         app.MapSessionEndpoints();
         app.MapSaleEndpoints();
+        app.MapExpenseEndpoints();
 
         app.MapGet("/", () => Results.Ok(new { name = "CleverSys API", version = ApiInfo.Version }));
 
