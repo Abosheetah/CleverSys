@@ -54,7 +54,16 @@ public static class SaleCustomerIntake
             return CustomerType.Retail;
         }
 
-        return Enum.TryParse<CustomerType>(value.Trim(), ignoreCase: true, out var parsed) &&
+        var trimmed = value.Trim();
+
+        // التطبيق بيبعت الاسم (Retail / Wholesale ...). أي رقم جاي (زي "99") مش نوع عميل
+        // حتى لو رقمه موجود في الـ enum — بنعتبره تجزئة بدل ما نفترض حاجة.
+        if (trimmed.All(char.IsDigit))
+        {
+            return CustomerType.Retail;
+        }
+
+        return Enum.TryParse<CustomerType>(trimmed, ignoreCase: true, out var parsed) &&
                Enum.IsDefined(parsed)
             ? parsed
             : CustomerType.Retail;
