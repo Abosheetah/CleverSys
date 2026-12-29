@@ -83,12 +83,19 @@ jobs:
         run: |
           dotnet test tests/CleverSys.IntegrationTests/CleverSys.IntegrationTests.csproj --logger "console;verbosity=normal" 2>&1 | Tee-Object -FilePath integration.log
           $code = $LASTEXITCODE
-          $failed = Select-String -Path integration.log -Pattern '^\s*Failed\s+CleverSys\.' | ForEach-Object { $_.Line.Trim() }
-          if ($failed) {
-            foreach ($f in $failed) { Write-Host "::error::$f" }
-          } else {
-            Write-Host "مفيش اختبارات فاشلة"
+          # لما اختبار يفشل، السطر اللي بعده فيه رسالة الـAssert والـstack —
+          # بنطبعهم في الـannotation عشان السبب يبان من غير ما حد ينزل اللوج كله.
+          $lines = Get-Content integration.log
+          $found = $false
+          for ($i = 0; $i -lt $lines.Count; $i++) {
+            if ($lines[$i] -match '^\s*Failed\s+CleverSys\.') {
+              $found = $true
+              $end = [Math]::Min($i + 10, $lines.Count - 1)
+              $detail = ($lines[$i..$end] | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' }) -join ' | '
+              Write-Host "::error::$detail"
+            }
           }
+          if (-not $found) { Write-Host "مفيش اختبارات فاشلة" }
           exit $code
 
   component-tests:
