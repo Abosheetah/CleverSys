@@ -20,7 +20,7 @@ internal static class ItemMapper
         item.Notes,
         item.IsActive,
         item.Units.Select(u => new ItemUnitDto(
-            u.Id, u.UnitOfMeasureId, u.UnitOfMeasure?.Name ?? string.Empty, u.ConversionFactor, u.PurchaseCost, u.DefaultSellingPrice, u.FinalSellingPrice)).ToList(),
+            u.Id, u.UnitOfMeasureId, u.UnitOfMeasure?.Name ?? string.Empty, u.ConversionFactor, u.PurchaseCost, u.DefaultSellingPrice, u.FinalSellingPrice, u.WholesalePrice)).ToList(),
         item.Barcodes.Select(b => new ItemBarcodeDto(b.Id, b.Barcode, b.IsPrimary, b.ItemUnitId, b.Description)).ToList(),
         item.Stocks.Select(s => new ItemStockDto(
             s.WarehouseId,

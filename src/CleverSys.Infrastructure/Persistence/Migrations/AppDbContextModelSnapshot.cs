@@ -1589,6 +1589,10 @@ namespace CleverSys.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("UnitOfMeasureId");
 
+                    b.Property<decimal?>("WholesalePrice")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("decimal(19,4)");
+
                     b.ToTable("ItemUnits", (string)null);
                 });
 

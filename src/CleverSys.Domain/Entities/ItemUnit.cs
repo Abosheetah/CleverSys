@@ -17,6 +17,9 @@ public class ItemUnit : AuditableEntity
     public decimal DefaultSellingPrice { get; private set; }
     public decimal? FinalSellingPrice { get; private set; }
 
+    /// <summary>سعر الجملة للوحدة — فاضي معناه «الجملة بتاخد سعر التجزئة».</summary>
+    public decimal? WholesalePrice { get; private set; }
+
     protected ItemUnit()
     {
     }
@@ -80,6 +83,20 @@ public class ItemUnit : AuditableEntity
         PurchaseCost = purchaseCost;
         DefaultSellingPrice = defaultSellingPrice;
         FinalSellingPrice = finalSellingPrice;
+        Touch();
+    }
+
+    /// <summary>
+    /// تحديد سعر الجملة للوحدة. null معناه إن الجملة بتاخد سعر التجزئة.
+    /// </summary>
+    public void SetWholesalePrice(decimal? wholesalePrice)
+    {
+        if (wholesalePrice is < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(wholesalePrice), "سعر الجملة لا يمكن أن يكون سالباً.");
+        }
+
+        WholesalePrice = wholesalePrice;
         Touch();
     }
 
