@@ -1,4 +1,5 @@
 using CleverSys.Api.Contracts;
+using CleverSys.Application.Abstractions;
 using CleverSys.Api.Security;
 using CleverSys.Domain.Enums;
 using CleverSys.Infrastructure.Persistence;
