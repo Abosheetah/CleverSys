@@ -13,6 +13,7 @@ import 'vouchers_screen.dart';
 import 'expense_screen.dart';
 import 'installments_screen.dart';
 import 'live_sales_screen.dart';
+import 'stock_movements_screen.dart';
 
 /// الشاشة الرئيسية: التابات بتتحدد بصلاحيات اللي داخل.
 /// الكاشير بيشوف البيع وورديته، وصاحب المحل بيشوف النهاردة كمان.
@@ -76,6 +77,15 @@ class _HomeScreenState extends State<HomeScreen> {
             icon: Icons.bolt_outlined,
             selectedIcon: Icons.bolt,
             builder: _liveTab,
+          ),
+        // حركة المخزون: قراءة بس — إيه اللي دخل وطلع.
+        if (state.canSeeItems)
+          const _HomeTab(
+            key: 'stock',
+            title: 'حركة المخزون',
+            icon: Icons.swap_vert_outlined,
+            selectedIcon: Icons.swap_vert,
+            builder: _stockTab,
           ),
         if (state.canSeeItems)
           const _HomeTab(
@@ -291,6 +301,7 @@ class _HomeScreenState extends State<HomeScreen> {
   static Widget _shiftReportTab(AppState state) => ShiftReportScreen(state: state);
   static Widget _todayTab(AppState state) => TodayScreen(state: state);
   static Widget _liveTab(AppState state) => LiveSalesScreen(state: state);
+  static Widget _stockTab(AppState state) => StockMovementsScreen(state: state);
   static Widget _lowStockTab(AppState state) => LowStockScreen(state: state);
   static Widget _debtsTab(AppState state) => DebtsScreen(state: state);
   static Widget _vouchersTab(AppState state) => VouchersScreen(state: state);

@@ -61,6 +61,13 @@ class Repository {
     }
   }
 
+  /// حركة المخزون للقراءة — بفلتر نوع الحركة اختياريًا.
+  Future<LoadResult<StockMovements>> stockMovements({String? type}) => _load(
+        'stock-movements',
+        '/api/stock/movements${type == null || type.isEmpty ? '' : '?type=$type'}',
+        (j) => StockMovements.fromJson(j as Map<String, dynamic>),
+      );
+
   /// المبيعات المباشرة لصاحب المحل — قراءة بس، الشاشة بتناديها كل شوية.
   Future<LoadResult<LiveSales>> liveSales({int limit = 20}) => _load(
         'live-sales',
