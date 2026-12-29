@@ -244,4 +244,55 @@ public sealed class ApiEndToEndTests(ApiE2EFixture fixture)
         var after = await client.GetAsync("/api/dashboard");
         Assert.Equal(HttpStatusCode.Unauthorized, after.StatusCode);
     }
+
+    [Fact]
+    public async Task RevokedDevice_IsRejectedOnWriteEndpointsToo()
+    {
+        using var client = await fixture.LoginAsync(fixture.AdminUsername, fixture.AdminPassword, "e2e-device-revoke-write");
+
+        using (var scope = fixture.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var session = await db.MobileSessions
+                .Where(s => s.RevokedAtUtc == null && s.DeviceId == "e2e-device-revoke-write")
+                .OrderByDescending(s => s.CreatedAt)
+                .FirstAsync();
+            session.Revoke("e2e");
+            await db.SaveChangesAsync();
+        }
+
+        // نقاط الكتابة مرفوضة برضه بعد إلغاء الجهاز — مش القراءة بس.
+        var write = await client.PostAsJsonAsync("/api/expenses", new
+        {
+            expenseTypeId = Guid.NewGuid(),
+            amount = 100m,
+            description = "محاولة بعد الإلغاء",
+        });
+
+        Assert.Equal(HttpStatusCode.Unauthorized, write.StatusCode);
+    }
+
+    [Fact]
+    public async Task SettingsAndAuthResponses_NeverLeakSecrets()
+    {
+        using var client = await fixture.LoginAsync(fixture.AdminUsername, fixture.AdminPassword, "e2e-device-secrets");
+
+        foreach (var path in new[] { "/api/sessions", "/api/dashboard", "/api/expenses/types" })
+        {
+            var response = await client.GetAsync(path);
+            if (response.StatusCode != HttpStatusCode.OK)
+            {
+                continue;
+            }
+
+            var body = (await response.Content.ReadAsStringAsync()).ToLowerInvariant();
+
+            Assert.DoesNotContain("passwordhash", body);
+            Assert.DoesNotContain("password_hash", body);
+            Assert.DoesNotContain("secret", body);
+            Assert.DoesNotContain("apikey", body);
+            Assert.DoesNotContain("api_key", body);
+            Assert.DoesNotContain("bearer ", body);
+        }
+    }
 }
