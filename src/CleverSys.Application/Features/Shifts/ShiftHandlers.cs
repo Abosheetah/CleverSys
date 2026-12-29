@@ -107,6 +107,20 @@ public sealed record ShiftHandoverDto(
 
 public sealed record GetShiftHandoverQuery(Guid ShiftId) : IRequest<Result<ShiftHandoverDto>>;
 
+/// <summary>
+/// وردية منسية: وردية لسه مفتوحة بعد عدد ساعات الحد — بتفضل مفتوحة (مبتتقفلش لوحدها)
+/// والبينات دي بتوصل تنبيه لصاحب المحل/المدير.
+/// </summary>
+public sealed record StaleShiftDto(
+    Guid ShiftId,
+    Guid UserId,
+    string CashierName,
+    DateTime OpenedAt,
+    double HoursOpen);
+
+/// <summary>الورديات المفتوحة اللي عدّت حد الساعات — تنبيه الوردية المنسية.</summary>
+public sealed record ListStaleShiftsQuery(double MinHours = 14) : IRequest<Result<IReadOnlyList<StaleShiftDto>>>;
+
 internal static class ShiftMapper
 {
     public static ShiftDto ToDto(CashierShift shift, string cashierName) => new(
@@ -141,6 +155,7 @@ public sealed class ShiftHandlers(
       IRequestHandler<GetOpenShiftQuery, Result<ShiftDto?>>,
       IRequestHandler<ListShiftsQuery, Result<PagedResult<ShiftDto>>>,
       IRequestHandler<ListOpenShiftsQuery, Result<IReadOnlyList<ShiftDto>>>,
+      IRequestHandler<ListStaleShiftsQuery, Result<IReadOnlyList<StaleShiftDto>>>,
       IRequestHandler<GetShiftCloseSummaryQuery, Result<ShiftCloseSummaryDto>>,
       IRequestHandler<GetShiftHandoverQuery, Result<ShiftHandoverDto>>
 {
@@ -243,6 +258,35 @@ public sealed class ShiftHandlers(
 
         var dtos = items.Select(s => ShiftMapper.ToDto(s, s.Cashier?.DisplayName ?? string.Empty)).ToList();
         return Result<IReadOnlyList<ShiftDto>>.Success(dtos);
+    }
+
+    /// <summary>
+    /// الوردية المنسية: بتفضل مفتوحة زي ما هي — مفيش إقفال تلقائي — والبينات بترجع
+    /// لصاحب المحل/المدير عشان ياخد باله ويقفلها بإيده.
+    /// </summary>
+    public async Task<Result<IReadOnlyList<StaleShiftDto>>> Handle(ListStaleShiftsQuery request, CancellationToken ct)
+    {
+        var minHours = request.MinHours <= 0 ? 14d : request.MinHours;
+        var now = DateTime.Now;
+        var cutoff = now.AddHours(-minHours);
+
+        var items = await shifts.Query()
+            .AsNoTracking()
+            .Include(s => s.Cashier)
+            .Where(s => !s.IsDeleted && s.Status == ShiftStatus.Open && s.OpenedAt <= cutoff)
+            .OrderBy(s => s.OpenedAt)
+            .ToListAsync(ct);
+
+        var dtos = items
+            .Select(s => new StaleShiftDto(
+                s.Id,
+                s.UserId,
+                s.Cashier?.DisplayName ?? string.Empty,
+                s.OpenedAt,
+                Math.Round((now - s.OpenedAt).TotalHours, 1)))
+            .ToList();
+
+        return Result<IReadOnlyList<StaleShiftDto>>.Success(dtos);
     }
 
     public async Task<Result<ShiftCloseSummaryDto>> Handle(GetShiftCloseSummaryQuery request, CancellationToken ct)
