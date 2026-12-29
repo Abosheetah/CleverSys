@@ -62,7 +62,8 @@ class ApiClient {
   Map<String, dynamic> _deviceFields() => {
         if (deviceId.isNotEmpty) 'deviceId': deviceId,
         if (deviceName.isNotEmpty) 'deviceName': deviceName,
-        'platform': Platform.operatingSystem,
+        // من غير dart:io عشان يشتغل على الويب كمان؛ defaultTargetPlatform من foundation.
+        'platform': kIsWeb ? 'web' : defaultTargetPlatform.name,
       };
 
   ApiClient({required String baseUrl, String? token, http.Client? client})
