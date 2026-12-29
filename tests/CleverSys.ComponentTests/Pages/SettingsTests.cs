@@ -30,7 +30,7 @@ public class SettingsTests
             await cut.InvokeAsync(() => Task.CompletedTask);
         }
 
-        Assert.Equal(9, cut.FindAll(".form-row-card").Count);
+        Assert.Equal(10, cut.FindAll(".form-row-card").Count);
     }
 
     [Fact]
@@ -47,7 +47,7 @@ public class SettingsTests
             sender: s => s.Returns<ListBaseDataQuery, ListBaseDataListDto>(baseData));
         using var cut = ctx.Render<CleverSys.App.Components.Pages.Settings>();
 
-        cut.WaitForAssertion(() => Assert.Equal(9, cut.FindAll(".form-row-card").Count));
+        cut.WaitForAssertion(() => Assert.Equal(10, cut.FindAll(".form-row-card").Count));
 
         var bodies = cut.FindAll(".form-row-card");
         Assert.Contains("1 تصنيف", bodies[0].TextContent);
@@ -73,7 +73,7 @@ public class SettingsTests
                          .Returns<CreateCategoryCommand, Guid>(Guid.NewGuid()));
         using var cut = ctx.Render<CleverSys.App.Components.Pages.Settings>();
 
-        cut.WaitForAssertion(() => Assert.Equal(9, cut.FindAll(".form-row-card").Count));
+        cut.WaitForAssertion(() => Assert.Equal(10, cut.FindAll(".form-row-card").Count));
 
         cut.FindAll(".form-row-card input")[0].TriggerEvent("oninput", new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = "C101" });
         cut.FindAll(".form-row-card input")[1].TriggerEvent("oninput", new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = "منظفات" });
@@ -96,7 +96,7 @@ public class SettingsTests
                          .Fails<CreateWarehouseCommand, Guid>("كود المخزن مطلوب."));
         using var cut = ctx.Render<CleverSys.App.Components.Pages.Settings>();
 
-        cut.WaitForAssertion(() => Assert.Equal(9, cut.FindAll(".form-row-card").Count));
+        cut.WaitForAssertion(() => Assert.Equal(10, cut.FindAll(".form-row-card").Count));
 
         cut.FindAll(".form-row-card input")[7].TriggerEvent("oninput", new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = "" });
         cut.FindAll(".form-row-card input")[8].TriggerEvent("oninput", new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = "مخزن تجريبي" });
@@ -120,7 +120,7 @@ public class SettingsTests
             sender: s => s.Returns<ListBaseDataQuery, ListBaseDataListDto>(empty));
         using var cut = ctx.Render<CleverSys.App.Components.Pages.Settings>();
 
-        cut.WaitForAssertion(() => Assert.Equal(9, cut.FindAll(".form-row-card").Count));
+        cut.WaitForAssertion(() => Assert.Equal(10, cut.FindAll(".form-row-card").Count));
         var bodies = cut.FindAll(".form-row-card");
         Assert.Contains("0 تصنيف", bodies[0].TextContent);
         Assert.Contains("0 علامة", bodies[1].TextContent);
@@ -159,7 +159,7 @@ public class SettingsTests
             user: u => u.AuthenticateAs(role: UserRole.Manager));
         using var cut = ctx.Render<CleverSys.App.Components.Pages.Settings>();
 
-        cut.WaitForAssertion(() => Assert.Equal(9, cut.FindAll(".form-row-card").Count));
+        cut.WaitForAssertion(() => Assert.Equal(10, cut.FindAll(".form-row-card").Count));
         Assert.Empty(cut.FindAll(".admin-password-card"));
     }
 }
