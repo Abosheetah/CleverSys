@@ -162,6 +162,30 @@ public static class ShiftEndpoints
             return Results.Ok(result.Value);
         });
 
+        // ٤د) تنبيه الوردية المنسية — الورديات اللي عدّت حد الساعات ولسه مفتوحة
+        // (بنسيبها مفتوحة زي ما هي: مفيش إقفال تلقائي — صاحب المحل بيقرر).
+        shifts.MapGet("/stale", async (
+            IMediator mediator,
+            ICurrentUser user,
+            CancellationToken ct,
+            double hours = 14) =>
+        {
+            if (user.Role is not (UserRole.Admin or UserRole.Manager))
+            {
+                return ApiResponses.Forbidden("تنبيه الوردية المنسية لصاحب المحل والمدير بس.");
+            }
+
+            var result = await mediator.Send(new ListStaleShiftsQuery(hours), ct);
+            if (!result.IsSuccess || result.Value is null)
+            {
+                return ApiResponses.Failure(result.Error);
+            }
+
+            return Results.Ok(result.Value
+                .Select(s => new ApiStaleShiftDto(s.ShiftId, s.UserId, s.CashierName, s.OpenedAt, s.HoursOpen))
+                .ToList());
+        });
+
         // ٥) الورديات المفتوحة كلها — لصاحب المحل والمدير بس، عشان يختار يبيع على وردية مين
         shifts.MapGet("/open", async (IMediator mediator, ICurrentUser user, CancellationToken ct) =>
         {

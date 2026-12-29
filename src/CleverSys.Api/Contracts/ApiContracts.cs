@@ -76,6 +76,14 @@ public sealed record ApiShiftDto(
     string StatusLabel,
     string? Notes);
 
+/// <summary>وردية منسية: لسه مفتوحة بعد حد الساعات — تنبيه لصاحب المحل/المدير.</summary>
+public sealed record ApiStaleShiftDto(
+    Guid ShiftId,
+    Guid UserId,
+    string CashierName,
+    DateTime OpenedAt,
+    double HoursOpen);
+
 /// <summary>ملخص الإقفال: المتوقع، الوارد، الصادر، وحركات الخزنة.</summary>
 public sealed record ApiShiftCloseSummary(
     Guid ShiftId,
