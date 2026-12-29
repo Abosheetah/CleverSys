@@ -347,7 +347,8 @@ public sealed class PurgeDataIntegrationTests(PurgeDbFixture fixture)
             CreatedByUserId: null,
             PaidAmount: 500m,
             Notes: "شراء قبل المسح",
-            Items: [new PurchaseLineRequest(item.Id, item.Units.First().Id, 50m, 10m, 500m)]));
+            // الوسيط الخامس خصم مش إجمالي: 50 × 10 = 500 والمدفوع 500، فالخصم لازم يكون صفر.
+            Items: [new PurchaseLineRequest(item.Id, item.Units.First().Id, 50m, 10m, 0m)]));
 
         Assert.True(purchase.IsSuccess, purchase.Error);
 
