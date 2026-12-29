@@ -84,7 +84,9 @@ public sealed class ShiftStaleAlertTests(TestFixture fixture)
             cashier.Id, OpeningBalance: 0m, OpenedAt: DateTime.Now.AddHours(-30)));
         Assert.True(opened.IsSuccess, opened.Error);
 
-        var closed = await sender.Send(new CloseShiftCommand(opened.Value!.Id, CountedCash: 0m, Notes: "إقفال"));
+        // المتوقع في الدرج = رصيد الخزنة الكلي، فبنكتب سبب الفرق عشان الإقفال يعدّي.
+        var closed = await sender.Send(new CloseShiftCommand(
+            opened.Value!.Id, CountedCash: 0m, Notes: "إقفال", DifferenceReason: "فرق تجريبي للاختبار"));
         Assert.True(closed.IsSuccess, closed.Error);
 
         var stale = await sender.Send(new ListStaleShiftsQuery(14));
