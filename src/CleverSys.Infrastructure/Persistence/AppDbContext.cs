@@ -75,6 +75,9 @@ public class AppDbContext : DbContext
 
     public DbSet<User> Users => Set<User>();
 
+    /// <summary>جلسات أجهزة الموبايل — كل توكن مربوط بجلسة قابلة للإلغاء.</summary>
+    public DbSet<MobileSession> MobileSessions => Set<MobileSession>();
+
     public DbSet<CompanyProfile> CompanyProfiles => Set<CompanyProfile>();
     public DbSet<License> Licenses => Set<License>();
     public DbSet<Branch> Branches => Set<Branch>();

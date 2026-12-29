@@ -4,6 +4,7 @@ import '../api/api_client.dart';
 import '../data/app_state.dart';
 import '../theme/clever_theme.dart';
 import '../widgets/ui.dart';
+import 'sessions_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key, required this.state});
@@ -205,6 +206,32 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     side: const BorderSide(color: CleverColors.danger),
                     minimumSize: const Size.fromHeight(46),
                   ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          CleverCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'الأجهزة الداخلة',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: CleverColors.ink),
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  'شوف الأجهزة اللي داخلة على النظام واقفل أي جهاز مش عايزه — الإقفال بيسري فورًا.',
+                  style: TextStyle(fontSize: 12, color: CleverColors.textMuted, height: 1.6),
+                ),
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => SessionsScreen(state: state)),
+                  ),
+                  icon: const Icon(Icons.devices_other, size: 18),
+                  label: const Text('عرض الأجهزة'),
+                  style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(46)),
                 ),
               ],
             ),

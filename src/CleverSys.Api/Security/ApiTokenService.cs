@@ -6,10 +6,10 @@ using CleverSys.Domain.Enums;
 namespace CleverSys.Api.Security;
 
 /// <summary>هوية مستخدم مصادَق عليها من التوكن — بترجع من كل طلب.</summary>
-public sealed record ApiPrincipal(Guid UserId, string Username, UserRole Role, long PermissionFlags, DateTime ExpiresAtUtc);
+public sealed record ApiPrincipal(Guid UserId, string Username, UserRole Role, long PermissionFlags, DateTime ExpiresAtUtc, Guid SessionId);
 
 /// <summary>محتوى التوكن قبل التوقيع.</summary>
-public sealed record ApiTokenPayload(Guid Uid, string Un, UserRole Role, long Perm, long Exp);
+public sealed record ApiTokenPayload(Guid Uid, string Un, UserRole Role, long Perm, long Exp, Guid Sid);
 
 /// <summary>
 /// توكن موقّع بـ HMAC-SHA256 — مفيش JWT ولا باكدج خارجية.
@@ -39,7 +39,12 @@ public sealed class ApiTokenService
         _key = LoadOrCreateKey(keyFile);
     }
 
-    public (string Token, DateTime ExpiresAtUtc) Issue(Guid userId, string username, UserRole role, long permissionFlags)
+    public (string Token, DateTime ExpiresAtUtc) Issue(
+        Guid userId,
+        string username,
+        UserRole role,
+        long permissionFlags,
+        Guid sessionId)
     {
         var expiresAt = DateTime.UtcNow.Add(_lifetime);
         var payload = new ApiTokenPayload(
@@ -47,7 +52,8 @@ public sealed class ApiTokenService
             username,
             role,
             permissionFlags,
-            new DateTimeOffset(expiresAt).ToUnixTimeSeconds());
+            new DateTimeOffset(expiresAt).ToUnixTimeSeconds(),
+            sessionId);
 
         var body = Base64UrlEncode(JsonSerializer.SerializeToUtf8Bytes(payload));
         return ($"{body}.{Sign(body)}", expiresAt);
@@ -90,7 +96,8 @@ public sealed class ApiTokenService
             return null;
         }
 
-        if (payload is null || string.IsNullOrWhiteSpace(payload.Un))
+        // توكن بلا جلسة مرفوض: كل توكن لازم يكون مربوط بصف جلسة قابل للإلغاء.
+        if (payload is null || string.IsNullOrWhiteSpace(payload.Un) || payload.Sid == Guid.Empty)
         {
             return null;
         }
@@ -110,7 +117,7 @@ public sealed class ApiTokenService
             return null;
         }
 
-        return new ApiPrincipal(payload.Uid, payload.Un, payload.Role, payload.Perm, expiresAt);
+        return new ApiPrincipal(payload.Uid, payload.Un, payload.Role, payload.Perm, expiresAt, payload.Sid);
     }
 
     private string Sign(string body)

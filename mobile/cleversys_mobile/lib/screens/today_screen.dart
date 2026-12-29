@@ -5,6 +5,8 @@ import '../data/models.dart';
 import '../data/repository.dart';
 import '../theme/clever_theme.dart';
 import '../widgets/ui.dart';
+import 'suppliers_screen.dart';
+import 'treasury_screen.dart';
 
 class TodayScreen extends StatefulWidget {
   const TodayScreen({super.key, required this.state});
@@ -112,6 +114,34 @@ class _TodayScreenState extends State<TodayScreen> {
               ),
             ],
           ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              if (widget.state.canSeeSuppliers)
+                Expanded(
+                  child: _ShortcutCard(
+                    title: 'الموردون',
+                    subtitle: 'أرصدة وكشف حساب',
+                    icon: Icons.local_shipping_outlined,
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => SuppliersScreen(state: widget.state)),
+                    ),
+                  ),
+                ),
+              if (widget.state.canSeeSuppliers && widget.state.canSeeTreasury) const SizedBox(width: 12),
+              if (widget.state.canSeeTreasury)
+                Expanded(
+                  child: _ShortcutCard(
+                    title: 'الخزنة',
+                    subtitle: 'حركة النقدية',
+                    icon: Icons.savings_outlined,
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => TreasuryScreen(state: widget.state)),
+                    ),
+                  ),
+                ),
+            ],
+          ),
           const SizedBox(height: 20),
           const Text(
             'الأكثر رواجًا (الشهر)',
@@ -152,6 +182,41 @@ class _TodayScreenState extends State<TodayScreen> {
             ),
           const SizedBox(height: 24),
         ],
+      ),
+    );
+  }
+}
+
+/// اختصار لشاشة تانية من شاشة النهاردة — نفس شكل الكروت عشان الصفحة تفضل متسقة.
+class _ShortcutCard extends StatelessWidget {
+  const _ShortcutCard({
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.onTap,
+  });
+
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(kRadius),
+      onTap: onTap,
+      child: CleverCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, color: CleverColors.brandGreen, size: 22),
+            const SizedBox(height: 10),
+            Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: CleverColors.ink)),
+            const SizedBox(height: 4),
+            Text(subtitle, style: const TextStyle(fontSize: 11, color: CleverColors.textMuted)),
+          ],
+        ),
       ),
     );
   }

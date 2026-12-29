@@ -54,6 +54,18 @@ class LoginResult {
 
 /// عميل خدمة CleverSys.Api — بيتكلم HTTP مع جهاز المحل على Tailscale.
 class ApiClient {
+  /// معرّف الجهاز واسمه — بيتحفظوا على التليفون وبيتبعتوا مع الدخول
+  /// عشان السيرفر يفتح جلسة للجهاز ويقدر يقفلها من بعيد.
+  String deviceId = '';
+  String deviceName = '';
+
+  Map<String, dynamic> _deviceFields() => {
+        if (deviceId.isNotEmpty) 'deviceId': deviceId,
+        if (deviceName.isNotEmpty) 'deviceName': deviceName,
+        // من غير dart:io عشان يشتغل على الويب كمان؛ defaultTargetPlatform من foundation.
+        'platform': kIsWeb ? 'web' : defaultTargetPlatform.name,
+      };
+
   ApiClient({required String baseUrl, String? token, http.Client? client})
       : _baseUrl = _normalize(baseUrl),
         _token = token,
@@ -100,7 +112,7 @@ class ApiClient {
     final json = await _send(
       'POST',
       '/api/auth/login',
-      body: {'username': username, 'password': password},
+      body: {'username': username, 'password': password, ..._deviceFields()},
       requireAuth: false,
     );
 
@@ -112,12 +124,15 @@ class ApiClient {
     final json = await _send(
       'POST',
       '/api/auth/login',
-      body: {'userId': userId, 'pin': secret},
+      body: {'userId': userId, 'pin': secret, ..._deviceFields()},
       requireAuth: false,
     );
 
     return _loginResult(json, '');
   }
+
+  /// طلب حذف بيرجع JSON — بيستخدم في إقفال جلسات الأجهزة.
+  Future<dynamic> deleteJson(String path) => _send('DELETE', path);
 
   /// موظفو المحل لعرضهم في شاشة الدخول (أسماء وأدوار بس — بدون توكن).
   Future<List<LoginUser>> loginUsers() async {

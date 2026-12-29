@@ -35,6 +35,10 @@ Future<void> main() async {
 
   final device = await resolveDeviceIdentity();
 
+  // الجهاز بيتعرّف على نفسه للسيرفر وقت الدخول: معرّف ثابت + وصف مقروء.
+  api.deviceId = prefs.getString('deviceTag') ?? '';
+  api.deviceName = device.label;
+
   state = AppState(
     api: api,
     store: store,
