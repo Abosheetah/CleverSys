@@ -699,15 +699,17 @@ public static class TestData
         string name = "فرع المهندسين",
         bool active = true,
         string header = "فرع المهندسين — ت:\n02 333 3333",
-        Guid? branchProfileId = null) =>
+        Guid? branchProfileId = null,
+        string? taxReg = "987-654-321",
+        bool withContact = true) =>
         new(
             id ?? Guid.NewGuid(),
             code,
             name,
             active,
-            "987-654-321",
+            taxReg,
             null,
-            new ContactInfoDto("26 شارع التحرير", "المهندسين", "02", "01000000000"),
+            withContact ? new ContactInfoDto("26 شارع التحرير", "المهندسين", "02", "01000000000") : null,
             null,
             new List<LocalizedTextDto> { LocalizedText("ar", header) },
             new List<LocalizedTextDto> { LocalizedText("ar", "شكراً لزيارتكم") },

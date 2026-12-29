@@ -220,7 +220,7 @@ public class BarcodeLabelPrinterTests
 
     private sealed class FakePrinterProvider : IInstalledPrinterProvider
     {
-        public List<string> Installed { get; } = new() { "Zebra ZD230", "HP LaserJet M404" };
+        public List<string> Installed { get; } = new() { "Zebra ZD230", "HP LaserJet M404", "Xprinter XP-235B" };
 
         public IReadOnlyList<string> GetInstalledPrinters() => Installed;
 
