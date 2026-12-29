@@ -79,6 +79,30 @@ class Repository {
   /// ولو نقطة المديونيات مش موجودة على نسخة الكمبيوتر (404) أو رجّعت فاضية،
   /// بنجيب نفس الأرصدة من نقطة عملاء البيع ونفلترها هنا — عشان الشاشة تفضل شغالة
   /// حتى لو نسخة البرنامج على الكمبيوتر قديمة.
+  /// الموردون وأرصدتهم — «أنا دافع للمورد ده كام».
+  Future<LoadResult<List<SupplierBalance>>> suppliers({String search = '', int limit = 100}) => _load(
+        'suppliers',
+        '/api/suppliers',
+        (j) => (((j as Map<String, dynamic>)['items'] as List?) ?? const [])
+            .map((e) => SupplierBalance.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        query: {'q': search, 'pageSize': '$limit'},
+      );
+
+  /// كشف حساب مورد: الحركات والرصيد الجاري.
+  Future<LoadResult<SupplierStatement>> supplierStatement(String supplierId) => _load(
+        'supplierStatement:$supplierId',
+        '/api/suppliers/$supplierId/statement',
+        (j) => SupplierStatement.fromJson(j as Map<String, dynamic>),
+      );
+
+  /// الخزنة وحركة النقدية — «معايا كام في الدرج دلوقتي».
+  Future<LoadResult<TreasuryReport>> treasury() => _load(
+        'treasury',
+        '/api/treasury',
+        (j) => TreasuryReport.fromJson(j as Map<String, dynamic>),
+      );
+
   Future<LoadResult<List<CustomerDebt>>> debts({int limit = 200}) async {
     final result = await _load(
       'debts',

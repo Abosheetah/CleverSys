@@ -112,6 +112,12 @@ class AppState extends ChangeNotifier {
 
   /// المديونيات وكشف العميل لصاحب المحل والمدير بس — الكاشير مالوش فيها حاجة.
   bool get canSeeDebts => isManagerOrAdmin;
+
+  /// الموردون وكشف حسابهم: صلاحية الموردين زي البرنامج (صاحب المحل/المدير عندهم كل الصلاحيات).
+  bool get canSeeSuppliers => Permissions.has(permissions, Permissions.suppliers);
+
+  /// الخزنة وحركة النقدية: تقارير.
+  bool get canSeeTreasury => Permissions.has(permissions, Permissions.reports);
   bool get canSeeReports => Permissions.has(permissions, Permissions.reports);
 
   DateTime? get lastSync {

@@ -1257,3 +1257,141 @@ class PendingSale {
 }
 
 
+/// رصيد مورد: موجب = إحنا مدينين له، سالب = له عندنا.
+class SupplierBalance {
+  SupplierBalance({
+    required this.supplierId,
+    required this.code,
+    required this.name,
+    required this.companyName,
+    required this.mobile,
+    required this.balance,
+    required this.isActive,
+  });
+
+  final String supplierId;
+  final String code;
+  final String name;
+  final String companyName;
+  final String mobile;
+  final double balance;
+  final bool isActive;
+
+  factory SupplierBalance.fromJson(Map<String, dynamic> j) => SupplierBalance(
+        supplierId: (j['id'] ?? '').toString(),
+        code: (j['code'] ?? '').toString(),
+        name: (j['name'] ?? '').toString(),
+        companyName: (j['companyName'] ?? '').toString(),
+        mobile: (j['mobile'] ?? '').toString(),
+        balance: _d(j['balance']),
+        isActive: j['isActive'] == true,
+      );
+}
+
+/// سطر في كشف حساب مورد: مدين ليه (سند صرف)، دائن عليه (فاتورة مشتريات).
+class SupplierStatementLine {
+  SupplierStatementLine({
+    required this.date,
+    required this.reference,
+    required this.description,
+    required this.debit,
+    required this.credit,
+    required this.runningBalance,
+  });
+
+  final DateTime? date;
+  final String reference;
+  final String description;
+  final double debit;
+  final double credit;
+  final double runningBalance;
+
+  factory SupplierStatementLine.fromJson(Map<String, dynamic> j) => SupplierStatementLine(
+        date: DateTime.tryParse((j['date'] ?? '').toString()),
+        reference: (j['reference'] ?? '').toString(),
+        description: (j['description'] ?? '').toString(),
+        debit: _d(j['debit']),
+        credit: _d(j['credit']),
+        runningBalance: _d(j['runningBalance']),
+      );
+}
+
+class SupplierStatement {
+  SupplierStatement({
+    required this.supplierId,
+    required this.supplierName,
+    required this.openingBalance,
+    required this.lines,
+    required this.closingBalance,
+  });
+
+  final String supplierId;
+  final String supplierName;
+  final double openingBalance;
+  final List<SupplierStatementLine> lines;
+  final double closingBalance;
+
+  factory SupplierStatement.fromJson(Map<String, dynamic> j) => SupplierStatement(
+        supplierId: (j['supplierId'] ?? '').toString(),
+        supplierName: (j['supplierName'] ?? '').toString(),
+        openingBalance: _d(j['openingBalance']),
+        lines: ((j['lines'] as List?) ?? const [])
+            .map((e) => SupplierStatementLine.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        closingBalance: _d(j['closingBalance']),
+      );
+}
+
+/// حركة نقدية في الخزنة.
+class TreasuryRow {
+  TreasuryRow({
+    required this.postingDate,
+    required this.reference,
+    required this.description,
+    required this.inAmount,
+    required this.outAmount,
+    required this.runningBalance,
+  });
+
+  final DateTime? postingDate;
+  final String reference;
+  final String description;
+  final double inAmount;
+  final double outAmount;
+  final double runningBalance;
+
+  factory TreasuryRow.fromJson(Map<String, dynamic> j) => TreasuryRow(
+        postingDate: DateTime.tryParse((j['postingDate'] ?? '').toString()),
+        reference: (j['reference'] ?? '').toString(),
+        description: (j['description'] ?? '').toString(),
+        inAmount: _d(j['inAmount']),
+        outAmount: _d(j['outAmount']),
+        runningBalance: _d(j['runningBalance']),
+      );
+}
+
+class TreasuryReport {
+  TreasuryReport({
+    required this.openingBalance,
+    required this.inTotal,
+    required this.outTotal,
+    required this.closingBalance,
+    required this.rows,
+  });
+
+  final double openingBalance;
+  final double inTotal;
+  final double outTotal;
+  final double closingBalance;
+  final List<TreasuryRow> rows;
+
+  factory TreasuryReport.fromJson(Map<String, dynamic> j) => TreasuryReport(
+        openingBalance: _d(j['openingBalance']),
+        inTotal: _d(j['inTotal']),
+        outTotal: _d(j['outTotal']),
+        closingBalance: _d(j['closingBalance']),
+        rows: ((j['rows'] as List?) ?? const [])
+            .map((e) => TreasuryRow.fromJson(e as Map<String, dynamic>))
+            .toList(),
+      );
+}
