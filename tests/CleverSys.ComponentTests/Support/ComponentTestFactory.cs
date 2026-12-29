@@ -9,6 +9,7 @@ using CleverSys.Application.Features.Accounts;
 using CleverSys.Application.Features.CompanyProfile;
 using CleverSys.Application.Features.CustomerLedgerModule;
 using CleverSys.Application.Features.CustomerPayments;
+using CleverSys.Application.Features.Items;
 using CleverSys.Application.Features.Notifications;
 using CleverSys.Application.Features.Periods;
 using CleverSys.Application.Features.Reports;
@@ -81,6 +82,9 @@ public static class ComponentTestFactory
         senderMock.Setup(m => m.Send(It.IsAny<GetDashboardQuery>(), It.IsAny<CancellationToken>()))
                   .ReturnsAsync(Result<DashboardDto>.Success(new DashboardDto(
                       0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, new List<TopSellerDto>())));
+        // شاشة طباعة الملصق بتسأل على الصنف عشان تبني قائمة باركوداته.
+        senderMock.Setup(m => m.Send(It.IsAny<GetItemQuery>(), It.IsAny<CancellationToken>()))
+                  .ReturnsAsync(Result<ItemDto>.Success(TestData.Item()));
         senderMock.Setup(m => m.Send(It.IsAny<GetOpenShiftQuery>(), It.IsAny<CancellationToken>()))
                   .ReturnsAsync(Result<ShiftDto?>.Success(null));
         senderMock.Setup(m => m.Send(It.IsAny<GetOpenInvoicesQuery>(), It.IsAny<CancellationToken>()))
