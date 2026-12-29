@@ -11,6 +11,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace CleverSys.Application.Features.Printing;
 
+[LicenseExempt]
 public sealed record EnqueueBarcodePrintCommand(
     Guid EntityId,
     string EntityType, // "Item", "SerialNumber", "BatchNumber", "AssetTag", "LocationCode"
@@ -175,7 +176,8 @@ public sealed record GetBarcodePrintPreviewQuery(
 public sealed class GetBarcodePrintPreviewQueryHandler(
     IBarcodeGeneratorService barcodeGenerator,
     IBarcodeImageService barcodeImage,
-    IRepository<LabelTemplate> labelTemplateRepos)
+    IRepository<LabelTemplate> labelTemplateRepos,
+    IRepository<Item> itemRepos)
     : IRequestHandler<GetBarcodePrintPreviewQuery, Result<BarcodePrintPreviewDto>>
 {
     public async Task<Result<BarcodePrintPreviewDto>> Handle(GetBarcodePrintPreviewQuery request, CancellationToken ct)
@@ -188,9 +190,18 @@ public sealed class GetBarcodePrintPreviewQueryHandler(
             return Result<BarcodePrintPreviewDto>.Failure("قالب الملصق غير موجود أو غير نشط.");
         }
 
-        var barcodeValue = string.IsNullOrWhiteSpace(request.BarcodeValue)
-            ? barcodeGenerator.GenerateBarcodeValue(request.EntityType, request.EntityId)
-            : request.BarcodeValue.Trim();
+        var barcodeValue = request.BarcodeValue?.Trim();
+        if (string.IsNullOrWhiteSpace(barcodeValue))
+        {
+            barcodeValue = await ResolveDefaultBarcodeAsync(request.EntityType, request.EntityId, ct);
+        }
+
+        if (string.IsNullOrWhiteSpace(barcodeValue))
+        {
+            // قبل كده كان بيرجع الـGUID بتاع الصنف كأنه باركود — قيمة مالهاش معنى على الملصق.
+            return Result<BarcodePrintPreviewDto>.Failure(
+                "مفيش قيمة باركود للطباعة: الصنف مالوش باركود ولا كود. افتح كارت الصنف وأضف باركود الأول.");
+        }
 
         try
         {
@@ -208,8 +219,32 @@ public sealed class GetBarcodePrintPreviewQueryHandler(
             return Result<BarcodePrintPreviewDto>.Failure(ex.Message);
         }
     }
+
+    /// <summary>
+    /// القيمة الافتراضية لما مفيش قيمة متبعتة: للصنف نجيب باركوده من الداتابيز (الأساسي ← أول باركود ← الكود).
+    /// غير كده بنستخدم مولّد الباركود للكيانات التانية زي ما كان.
+    /// </summary>
+    private async Task<string?> ResolveDefaultBarcodeAsync(string entityType, Guid entityId, CancellationToken ct)
+    {
+        if (!string.Equals(entityType, "Item", StringComparison.OrdinalIgnoreCase) || entityId == Guid.Empty)
+        {
+            return barcodeGenerator.GenerateBarcodeValue(entityType, entityId);
+        }
+
+        var row = await itemRepos.Query()
+            .Where(i => i.Id == entityId)
+            .Select(i => new
+            {
+                i.Code,
+                Barcode = i.Barcodes.OrderByDescending(b => b.IsPrimary ? 1 : 0).Select(b => b.Barcode).FirstOrDefault(),
+            })
+            .FirstOrDefaultAsync(ct);
+
+        return row is null ? null : BarcodePrintValue.For(row.Barcode, null, row.Code);
+    }
 }
 
+[LicenseExempt]
 public sealed record BulkEnqueueBarcodePrintCommand(
     IReadOnlyList<BulkPrintItemDto> Items,
     Guid LabelTemplateId,

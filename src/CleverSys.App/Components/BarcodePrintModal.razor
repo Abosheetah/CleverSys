@@ -1,8 +1,15 @@
 @using MediatR
+@using CleverSys.Application.Abstractions
 @using CleverSys.Application.Features.Printing
+@using CleverSys.Application.Features.Items
 @using CleverSys.Application.Features.Printing.Dtos
+@using CleverSys.App.Services.Printing
 @using CleverSys.Domain.Entities
+@using CleverSys.Domain.Enums
 @inject ISender Sender
+
+@inject ICurrentUser CurrentUser
+@inject IInstalledPrinterProvider InstalledPrinters
 
 <div class="modal-backdrop @(Visible ? "" : "modal-hidden")" @onclick="CloseByBackground">
     <div class="modal-panel modal-barcode" @onclick:stopPropagation="true">
@@ -39,28 +46,47 @@
                     <label class="field">عدد النسخ
                         <input class="form-control" type="number" min="1" max="5" @bind="quantity" />
                     </label>
-                    <label class="field">الدفعة
-                        @if (lots.Count == 0)
-                        {
-                            <span class="form-hint">لا توجد دفعات مسجّلة لهذا الصنف — الملصق هيطبع بدون صلاحية.</span>
-                        }
-                        else
-                        {
+                    @if (barcodeOptions.Count > 1)
+                    {
+                        <label class="field">الباركود
+                            <select class="form-control" value="@selectedBarcode" @onchange="OnBarcodeChanged">
+                                @foreach (var b in barcodeOptions)
+                                {
+                                    <option value="@b">@b</option>
+                                }
+                            </select>
+                        </label>
+                    }
+                    @if (lots.Count > 0)
+                    {
+                        <label class="field">الدفعة
                             <select class="form-control" @bind="selectedLot">
                                 @foreach (var lot in lots)
                                 {
                                     <option value="@lot.LotNumber">@LotLabel(lot)</option>
                                 }
                             </select>
-                        }
-                    </label>
+                        </label>
+                    }
                 </div>
             }
         </div>
 
+        @* سبب واضح بالعربي بدل زر ميّت: الزر شغّال دايماً، والسبب اللي مانع الطباعة بيتكتب هنا. *@
+        @if (!loading && blocker != null)
+        {
+            <div class="inline-msg error" style="margin:0 16px 12px">@blocker</div>
+            @if (fixHref != null)
+            {
+                <div style="margin:0 16px 12px">
+                    <a class="btn btn-outline" href="@fixHref" @onclick="Close">@fixText</a>
+                </div>
+            }
+        }
+
         <div class="modal-foot">
             <button class="btn btn-outline" disabled="@busy" @onclick="Close">إلغاء</button>
-            <button class="btn btn-primary" disabled="@busy || preview == null" @onclick="Print">
+            <button class="btn btn-primary" disabled="@busy" @onclick="Print">
                 @(busy ? "جارٍ الإرسال…" : "طباعة الملصق")
             </button>
             @if (message != null)
@@ -87,17 +113,22 @@
     private IReadOnlyList<LabelTemplateDto> templates = new List<LabelTemplateDto>();
     private Guid? selectedTemplateId;
     private int quantity = 1;
-    private IReadOnlyList<LabelLotDto> lots = new List<LabelLotDto>();
-    private string? selectedLot;
     private BarcodePrintPreviewDto? preview;
     private bool loading;
     private bool busy;
     private string? error;
     private string? message;
     private bool messageIsError;
+    private string? blocker;
+    private string? fixHref;
+    private string? fixText;
     private bool lastVisible;
     private Guid lastEntityId;
     private string lastBarcodeValue = string.Empty;
+    private List<string> barcodeOptions = new();
+    private string? selectedBarcode;
+    private List<LabelLotDto> lots = new();
+    private string? selectedLot;
 
     protected override async Task OnParametersSetAsync()
     {
@@ -119,18 +150,36 @@
     public async Task RefreshAndShowAsync()
     {
         loading = true;
+        busy = false;
         error = null;
         message = null;
+        blocker = null;
+        fixHref = null;
+        fixText = null;
         quantity = 1;
         preview = null;
+        barcodeOptions = new List<string>();
+        selectedBarcode = null;
+        lots = new List<LabelLotDto>();
+        selectedLot = null;
         templates = new List<LabelTemplateDto>();
         selectedTemplateId = null;
         try
         {
+            if (!CanPrintLabels())
+            {
+                SetBlocker(
+                    "مالكش صلاحية «ملصقات الباركود»، فالطباعة مش مسموحة لحسابك. اطلب من الأدمن يفعّل الصلاحية من شاشة الصلاحيات.",
+                    CanManagePermissions() ? "permissions" : null,
+                    "فتح شاشة الصلاحيات");
+                return;
+            }
+
             var templatesResult = await Sender.Send(new GetLabelTemplatesQuery());
             if (!templatesResult.IsSuccess)
             {
                 error = templatesResult.Error;
+                blocker = templatesResult.Error;
                 return;
             }
 
@@ -138,20 +187,73 @@
             if (templates.Count > 0)
             {
                 selectedTemplateId = templates[0].Id;
+                await LoadBarcodeOptionsAsync();
+                await LoadLotsAsync();
                 await LoadPreviewAsync(selectedTemplateId.Value);
+                await CheckPrinterAsync(selectedTemplateId.Value);
             }
             else
             {
                 error = "لا يوجد قالب ملصق مفعّل — أنشئه من إعدادات ملصقات الباركود أولاً.";
+                SetBlocker(
+                    "مفيش قالب ملصق مفعّل على النظام، فمفيش حاجة تتطبع. افتح إعدادات ملصقات الباركود وفعّل قالب (أو أضف قالب جديد) وبعدها اطبع الملصق.",
+                    "settings/barcode-print",
+                    "فتح إعدادات ملصقات الباركود");
             }
         }
         catch (Exception)
         {
             error = "تعذر تحميل معاينة الباركود.";
+            blocker = error;
         }
         finally
         {
             loading = false;
+        }
+    }
+
+    /// <summary>
+    /// باركودات الصنف للاختيار. القيمة الافتراضية بنفس قاعدة القائمة والكارت (الأساسي ← أول باركود ← الكود)،
+    /// ولو الصنف له أكتر من باركود بيظهر اختيار صغير فوق.
+    /// </summary>
+    private async Task LoadBarcodeOptionsAsync()
+    {
+        var current = BarcodeValue?.Trim();
+
+        if (!string.Equals(EntityType, "Item", StringComparison.OrdinalIgnoreCase) || EntityId == Guid.Empty)
+        {
+            selectedBarcode = string.IsNullOrWhiteSpace(current) ? null : current;
+            return;
+        }
+
+        var itemResult = await Sender.Send(new GetItemQuery(EntityId));
+        var item = itemResult.IsSuccess ? itemResult.Value : null;
+        if (item?.Barcodes is null)
+        {
+            selectedBarcode = string.IsNullOrWhiteSpace(current) ? null : current;
+            return;
+        }
+
+        barcodeOptions = item.Barcodes
+            .Select(b => b.Barcode)
+            .Where(b => !string.IsNullOrWhiteSpace(b))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        var fallback = BarcodePrintValue.For(
+            item.Barcodes.FirstOrDefault(b => b.IsPrimary)?.Barcode,
+            item.Barcodes.FirstOrDefault()?.Barcode,
+            item.Code);
+
+        selectedBarcode = string.IsNullOrWhiteSpace(current) ? fallback : current;
+    }
+
+    private async Task OnBarcodeChanged(ChangeEventArgs e)
+    {
+        selectedBarcode = e.Value?.ToString();
+        if (selectedTemplateId is Guid templateId)
+        {
+            await LoadPreviewAsync(templateId);
         }
     }
 
@@ -166,20 +268,21 @@
                 EntityType,
                 templateId,
                 Math.Max(1, quantity),
-                BarcodeValue));
+                selectedBarcode ?? BarcodeValue));
             if (result.IsSuccess)
             {
                 preview = result.Value;
-                await LoadLotsAsync();
             }
             else
             {
                 error = result.Error;
             }
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            error = "تعذر إنشاء صورة الباركود للمعاينة.";
+            // الرسالة العامة لوحدها مش بتقول السبب، والاستثناء بيتبلع من غير تسجيل،
+            // فبنحط نص الاستثناء الحقيقي عشان المشكلة تبان على جهاز العميل من غير ديباجر.
+            error = "تعذر إنشاء صورة الباركود للمعاينة: " + ExceptionDetail(ex);
         }
         finally
         {
@@ -187,10 +290,76 @@
         }
     }
 
+    /// <summary>
+    /// هل القالب مربوط بطابعة موجودة فعلًا؟ لو لأ، بنقول السبب قبل الإرسال بدل ما المهمة تتفشل بعد ما تقول «تم الإرسال».
+    /// مصدر القائمة هو طوابير الطباعة المثبتة على الجهاز (ويندوز)؛ ولو قراءة الطابعة فشلت بنسيب الأمر لمهمة الطباعة.
+    /// </summary>
+    private async Task CheckPrinterAsync(Guid templateId)
+    {
+        var template = templates.FirstOrDefault(t => t.Id == templateId);
+        if (template is null)
+        {
+            return;
+        }
+
+        if (template.PrinterConfigurationId is null)
+        {
+            SetBlocker(
+                $"القالب «{template.Name}» مش مربوط بطابعة، فمهمة الطباعة هتتفشل. اربطه بطابعة من إعدادات ملصقات الباركود وبعدها اطبع.",
+                "settings/barcode-print",
+                "ربط القالب بطابعة");
+            return;
+        }
+
+        PrinterConfigurationDto? printer = null;
+        try
+        {
+            var printerResult = await Sender.Send(new GetPrinterConfigurationQuery(template.PrinterConfigurationId.Value));
+            printer = printerResult.IsSuccess ? printerResult.Value : null;
+        }
+        catch (Exception)
+        {
+            // مشكلة في قراءة الطابعة مش سبب كافٍ نقفل الطباعة — مهمة الطباعة نفسها هتبلّغ لو فيه خلل.
+            return;
+        }
+
+        if (printer is null)
+        {
+            SetBlocker(
+                "الطابعة المربوطة بالقالب مش موجودة. اختار طابعة تانية للقالب من إعدادات ملصقات الباركود.",
+                "settings/barcode-print",
+                "تصحيح طابعة القالب");
+            return;
+        }
+
+        if (InstalledPrinters.Resolve(printer.Name) is null)
+        {
+            SetBlocker(
+                $"الطابعة «{printer.Name}» مش مثبتة على الجهاز ده، فالملصق مش هيتطبع. افتح إعدادات ملصقات الباركود واختار طابعة من قائمة الطوابير المثبتة (أو ثبّت الطابعة في ويندوز الأول).",
+                "settings/barcode-print",
+                "اختيار الطابعة الصحيحة");
+        }
+    }
+
+    private bool CanPrintLabels() =>
+        !CurrentUser.IsAuthenticated || CurrentUser.HasPermission(SystemPermission.BarcodePrinting);
+
+    private bool CanManagePermissions() =>
+        !CurrentUser.IsAuthenticated || CurrentUser.HasPermission(SystemPermission.Permissions);
+
+    private void SetBlocker(string reason, string? href, string? text)
+    {
+        blocker = reason;
+        fixHref = href;
+        fixText = href is null ? null : text;
+    }
+
+    /// <summary>
+    /// الدفعات المتاحة للصنف عشان المستخدم يختار الدفعة اللي هتطبع صلاحيتها.
+    /// فشل تحميل الدفعات مايمنعش عرض الملصق: بنرجع لقائمة فاضية والملصق يطبع بصلاحية الصنف.
+    /// </summary>
     private async Task LoadLotsAsync()
     {
-        // فشل تحميل الدفعات مايجبش يمنع عرض الملصق نفسه: بنرجع لقائمة فاضية
-        // والملصق يطبع بدون صلاحية، زي صنف مالوش دفعات مسجّلة.
         try
         {
             var content = await Sender.Send(new GetLabelContentQuery(EntityId, EntityType));
@@ -201,7 +370,7 @@
                 return;
             }
 
-            lots = content.Value.AvailableLots;
+            lots = content.Value.AvailableLots.ToList();
             selectedLot = content.Value.LotNumber;
         }
         catch (Exception)
@@ -221,14 +390,37 @@
         if (Guid.TryParse(e.Value?.ToString(), out var templateId))
         {
             selectedTemplateId = templateId;
+            blocker = null;
+            fixHref = null;
+            fixText = null;
             await LoadPreviewAsync(templateId);
+            await CheckPrinterAsync(templateId);
         }
     }
 
     private async Task Print()
     {
+        if (busy)
+        {
+            return;
+        }
+
+        // الزر شغّال دايماً — لو فيه حاجة ناقصة بنقولها بالعربي بدل ما نسيبه ميّت.
+        // المعاينة صورة للعرض بس، ومهمة الطباعة مش محتاجاها: لو المعاينة فشلت لأي سبب
+        // على جهاز العميل (مكتبة ناقصة مثلاً) لازم الطباعة تفضل شغالة بدل ما تتقفل خالص.
         if (selectedTemplateId is null)
         {
+            messageIsError = true;
+            message = blocker
+                ?? error
+                ?? "الملصق مش جاهز للطباعة — راجع إعدادات ملصقات الباركود (قالب مفعّل وطابعة مربوطة) وبعدها جرّب تاني.";
+            return;
+        }
+
+        if (blocker != null)
+        {
+            messageIsError = true;
+            message = blocker;
             return;
         }
 
@@ -236,16 +428,51 @@
         message = null;
         try
         {
-            var result = await Sender.Send(new EnqueueBarcodePrintCommand(
+            // ممنوع نبعت معرّف الكيان (GUID) كقيمة باركود — ده بيطبع باركود عريض بقيمة غلط.
+            var barcodeValue = string.IsNullOrWhiteSpace(BarcodeValue) ? preview?.BarcodeValue : BarcodeValue;
+            if (string.IsNullOrWhiteSpace(barcodeValue))
+            {
+                messageIsError = true;
+                message = "الصنف مش له باركود ولا كود، فمفيش قيمة تتطبع. راجع بيانات الصنف وأضف باركود أو كود الأول.";
+                return;
+            }
+
+            var command = new EnqueueBarcodePrintCommand(
                 EntityId,
                 EntityType,
-                string.IsNullOrWhiteSpace(BarcodeValue) ? preview?.BarcodeValue ?? EntityId.ToString() : BarcodeValue,
+                barcodeValue,
                 selectedTemplateId.Value,
                 PrinterConfigurationId: null,
                 Copies: Math.Max(1, quantity),
-                PreferredLotNumber: selectedLot));
+                PreferredLotNumber: selectedLot);
+
+            // الطلب مالوش سقف انتظار في السيرفر، ولو قاعدة البيانات أو بوابة الطلبات اتعلّقت
+            // الزر كان بيفضل «جارٍ الإرسال…» مقفول للأبد. بعد المهلة بنفكّ الزر ونقول السبب.
+            using var cts = new CancellationTokenSource(EnqueueTimeout);
+            var sendTask = Sender.Send(command, cts.Token);
+            var finished = await Task.WhenAny(sendTask, Task.Delay(EnqueueTimeout + TimeSpan.FromSeconds(2)));
+
+            if (finished != sendTask)
+            {
+                messageIsError = true;
+                message = "الطلب اتأخر من غير رد — اتأكد إن قاعدة البيانات شغّالة، وراجع قائمة الطباعة قبل ما تحاول تاني (المهمة ممكن تكون اتسجلت).";
+                return;
+            }
+
+            var result = await sendTask;
             messageIsError = !result.IsSuccess;
             message = result.IsSuccess ? "أُرسلت مهمة الطباعة بنجاح." : result.Error;
+        }
+        catch (OperationCanceledException)
+        {
+            messageIsError = true;
+            message = "الطلب اتأخر من غير رد — راجع قائمة الطباعة قبل ما تحاول تاني.";
+        }
+        catch (Exception ex)
+        {
+            messageIsError = true;
+            message = "حصل خطأ وإحنا بنبعت مهمة الطباعة: " + ExceptionDetail(ex)
+                + " — جرّب تاني، ولو اتكرر ابعتلنا النص ده وراجع قائمة الطباعة.";
         }
         finally
         {
@@ -253,11 +480,38 @@
         }
     }
 
+    /// <summary>
+    /// نص الاستثناء الحقيقي (الأعمق) — بيتحط في رسالة الخطأ عشان السبب يبان على جهاز
+    /// العميل من غير ما نحتاج ديباجر، بدل الرسالة العامة اللي مش بتقول حاجة.
+    /// </summary>
+    private static string ExceptionDetail(Exception ex)
+    {
+        var inner = ex;
+        while (inner.InnerException is not null)
+        {
+            inner = inner.InnerException;
+        }
+
+        var text = inner.Message?.Trim();
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return inner.GetType().Name;
+        }
+
+        return text.Length <= 300 ? text : text[..300] + "…";
+    }
+
+    private static readonly TimeSpan EnqueueTimeout = TimeSpan.FromSeconds(20);
+
     private void Close()
     {
         preview = null;
+        busy = false;
         message = null;
         error = null;
+        blocker = null;
+        fixHref = null;
+        fixText = null;
         VisibleChanged.InvokeAsync(false);
         OnClosed.InvokeAsync();
     }

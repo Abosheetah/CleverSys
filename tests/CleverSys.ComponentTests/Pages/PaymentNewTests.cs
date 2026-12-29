@@ -42,20 +42,21 @@ public class PaymentNewTests
     }
 
     [Fact]
-    public void PaymentNew_InvalidAmount_ShouldDisableSaveButton()
+    public async Task PaymentNew_InvalidAmount_ShouldDisableSaveButton()
     {
         var (ctx, _, _) = ComponentTestFactory.Create(sender: WithCustomer);
         using var cut = ctx.Render<CleverSys.App.Components.Pages.PaymentNew>();
 
         var customer = TestData.Customer();
-        cut.FindAll("select.form-control")[0].Change(customer.Id.ToString());
+        // العنصر بيتقرأ من الشجرة الحالية جوه InvokeAsync قبل كل حدث: الصفحة بتعيد الرسم
+        // بعد كل تغيير، والعنصر القديم بيفقد معالج الحدث (UnknownEventHandlerIdException).
+        await cut.InvokeAsync(() => cut.FindAll("select.form-control")[0].Change(customer.Id.ToString()));
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("button.btn-primary")));
 
-        var amountInput = cut.Find("input[type='number']");
-        amountInput.Change("0");
+        await cut.InvokeAsync(() => cut.Find("input[type='number']").Change("0"));
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("button.btn-primary").GetAttribute("disabled")));
 
-        amountInput.Change("50");
+        await cut.InvokeAsync(() => cut.Find("input[type='number']").Change("50"));
         cut.WaitForAssertion(() => Assert.Null(cut.Find("button.btn-primary").GetAttribute("disabled")));
     }
 }

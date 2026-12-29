@@ -52,6 +52,9 @@ public sealed record GetOpenShiftQuery(Guid UserId) : IRequest<Result<ShiftDto?>
 public sealed record ListShiftsQuery(int Page = 1, int PageSize = 50)
     : IRequest<Result<PagedResult<ShiftDto>>>;
 
+/// <summary>الورديات المفتوحة كلها — لصاحب المحل والمدير عشان يختاروا يبيعوا على وردية مين.</summary>
+public sealed record ListOpenShiftsQuery : IRequest<Result<IReadOnlyList<ShiftDto>>>;
+
 /// <summary>تقرير إقفال الوردية — يعرض الرصيد الكلي للخزنة مع حركات النقدية قبل تأكيد الإقفال.</summary>
 public sealed record ShiftCloseSummaryDto(
     Guid ShiftId,
@@ -96,6 +99,7 @@ public sealed class ShiftHandlers(
       IRequestHandler<CloseShiftCommand, Result<ShiftDto>>,
       IRequestHandler<GetOpenShiftQuery, Result<ShiftDto?>>,
       IRequestHandler<ListShiftsQuery, Result<PagedResult<ShiftDto>>>,
+      IRequestHandler<ListOpenShiftsQuery, Result<IReadOnlyList<ShiftDto>>>,
       IRequestHandler<GetShiftCloseSummaryQuery, Result<ShiftCloseSummaryDto>>
 {
     public async Task<Result<ShiftDto>> Handle(OpenShiftCommand request, CancellationToken ct)
@@ -163,6 +167,19 @@ public sealed class ShiftHandlers(
 
         var dtos = items.Select(s => ShiftMapper.ToDto(s, s.Cashier?.DisplayName ?? string.Empty)).ToList();
         return Result<PagedResult<ShiftDto>>.Success(new PagedResult<ShiftDto>(dtos, request.Page, request.PageSize, total));
+    }
+
+    public async Task<Result<IReadOnlyList<ShiftDto>>> Handle(ListOpenShiftsQuery request, CancellationToken ct)
+    {
+        var items = await shifts.Query()
+            .AsNoTracking()
+            .Include(s => s.Cashier)
+            .Where(s => !s.IsDeleted && s.Status == ShiftStatus.Open)
+            .OrderBy(s => s.OpenedAt)
+            .ToListAsync(ct);
+
+        var dtos = items.Select(s => ShiftMapper.ToDto(s, s.Cashier?.DisplayName ?? string.Empty)).ToList();
+        return Result<IReadOnlyList<ShiftDto>>.Success(dtos);
     }
 
     public async Task<Result<ShiftCloseSummaryDto>> Handle(GetShiftCloseSummaryQuery request, CancellationToken ct)

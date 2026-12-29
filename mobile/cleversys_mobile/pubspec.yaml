@@ -1,0 +1,34 @@
+name: cleversys_mobile
+description: تطبيق صاحب المحل — كليفر (CleverSys)
+publish_to: 'none'
+version: 0.2.0+5
+
+environment:
+  sdk: '>=3.4.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  http: ^1.2.2
+  sqflite: ^2.3.3+1
+  path: ^1.9.0
+  shared_preferences: ^2.3.2
+  device_info_plus: ^10.1.0
+  # كاميرا الموبايل لقراءة الباركود (نقطة البيع)
+  mobile_scanner: ^7.0.1
+  # مشاركة الإيصال من شاشة الفاتورة
+  share_plus: ^11.0.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true
+
+  assets:
+    - assets/images/cleversys-logo.png
+

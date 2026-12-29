@@ -1,5 +1,4 @@
 using System.Text;
-using CleverSys.Application.Features.Printing.Dtos;
 using CleverSys.App.Services.Printing;
 using CleverSys.ComponentTests.Support;
 
@@ -8,6 +7,8 @@ namespace CleverSys.ComponentTests.Services;
 /// <summary>
 /// الملصق لازم يطبع الاسم والسعر والصلاحية فعلياً — قبل كده كانت الحقول
 /// بتطلع نصاً فارغاً والملصق بيخرج ناقص بدون أي تحذير.
+/// النص العربي بيتحول صورة (تشكيل ZPL مبيعرفوش)، فالتأكيدات هنا على نص لاتيني
+/// عشان نتأكد إن السطر نفسه اتبني بالحقول الصح.
 /// </summary>
 public sealed class LabelContentPrintTests
 {
@@ -17,28 +18,28 @@ public sealed class LabelContentPrintTests
     public void BuildZpl_WithContent_PrintsNamePriceAndExpiry()
     {
         var zpl = Build(new LabelContent(
-            Name: "شاي العروسة 250 جم",
-            Price: 125.5m,
-            ExpiryDate: new DateOnly(2027, 3, 31),
-            LotNumber: "L-2027-03"));
+            "1234567",
+            Name: "Tea 250g",
+            Price: "125.50",
+            Expiry: "2027-03-31"));
 
-        Assert.Contains("شاي العروسة 250 جم", zpl);
+        Assert.Contains("Tea 250g", zpl);
         Assert.Contains("125.50", zpl);
         Assert.Contains("2027-03-31", zpl);
     }
 
     [Fact]
-    public void BuildZpl_WithLot_PrintsLotNumber()
+    public void BuildZpl_WithWarehouse_PrintsWarehouseLine()
     {
-        var zpl = Build(new LabelContent(Name: "صنف", Price: 10m, ExpiryDate: null, LotNumber: "LOT-77"));
+        var zpl = Build(new LabelContent("1234567", Name: "Tea", Warehouse: "Main store"));
 
-        Assert.Contains("LOT-77", zpl);
+        Assert.Contains("Main store", zpl);
     }
 
     [Fact]
     public void BuildZpl_WithoutContent_StaysValidAndPrintsNoValues()
     {
-        var zpl = Build(content: null);
+        var zpl = Build(new LabelContent("1234567"));
 
         Assert.Contains("^XA", zpl);
         Assert.Contains("^XZ", zpl);
@@ -47,20 +48,21 @@ public sealed class LabelContentPrintTests
     }
 
     [Fact]
-    public void BuildZpl_WithEmptyContent_PrintsBlankFieldsInsteadOfBreaking()
+    public void BuildZpl_WithArabicName_SendsTextAsGraphicNotAsRawZplText()
     {
-        var zpl = Build(new LabelContent());
+        var zpl = Build(new LabelContent("1234567", Name: "شاي العروسة 250 جم"));
 
-        Assert.Contains("^XA", zpl);
-        Assert.Contains("^XZ", zpl);
+        // العربي بيترسم صورة (^GFA) لأن ZPL مفيش فيه تشكيل عربي.
+        Assert.Contains("^GFA", zpl);
+        Assert.DoesNotContain("شاي العروسة", zpl);
     }
 
-    private string Build(LabelContent? content)
+    private string Build(LabelContent content)
     {
         var template = TestData.LabelTemplate();
         var printer = TestData.PrinterConfiguration();
 
-        var bytes = _builder.BuildZpl(template, printer, "1234567", copies: 1, content: content);
+        var bytes = _builder.BuildZpl(template, printer, content, copies: 1);
         return Encoding.UTF8.GetString(bytes);
     }
 }

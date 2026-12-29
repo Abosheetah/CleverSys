@@ -1,0 +1,134 @@
+namespace CleverSys.Api.Contracts;
+
+// ── شاشة البيع من الموبايل ────────────────────────────────────────────────
+// كل الأنواع هنا للقراءة والعرض بس. أي كتابة بتم عن طريق أوامر البرنامج
+// الموجودة (CreateSalesInvoiceCommand / EnqueuePrintJobCommand) — مفيش منطق بيع جديد.
+
+/// <summary>مخزن يظهر للكاشير في شاشة البيع.</summary>
+public sealed record ApiSaleWarehouseDto(Guid Id, string Name);
+
+/// <summary>
+/// سياق شاشة البيع: المخازن المتاحة، نسبة الخصم المسموحة للكاشير،
+/// وهل اللي داخل يقدر يوافق على خصم أعلى من النسبة (مدير/صاحب محل).
+/// </summary>
+public sealed record ApiSaleContextDto(
+    IReadOnlyList<ApiSaleWarehouseDto> Warehouses,
+    Guid? DefaultWarehouseId,
+    decimal CashierDiscountPercent,
+    bool CanApproveDiscount,
+    string CashierName,
+    string Role);
+
+/// <summary>نتيجة بحث في أصناف البيع — بدون أي تكلفة أو هامش (زي شاشة البرنامج).</summary>
+public sealed record ApiSaleItemHitDto(
+    Guid Id,
+    string Code,
+    string Name,
+    decimal SellingPrice,
+    decimal AvailableQuantity,
+    bool IsWeighed);
+
+public sealed record ApiSaleUnitDto(
+    Guid Id,
+    string Name,
+    decimal ConversionFactor,
+    decimal SellingPrice);
+
+/// <summary>صنف جاهز للسلة: الوحدة الأساسية وسعرها والمتاح في المخزن.</summary>
+public sealed record ApiSaleItemDetailsDto(
+    Guid Id,
+    string Code,
+    string Name,
+    bool IsActive,
+    string UnitName,
+    decimal SellingPrice,
+    decimal AvailableQuantity,
+    IReadOnlyList<ApiSaleUnitDto> Units,
+    DateOnly? ExpiryDate);
+
+/// <summary>
+/// رد الباركود: الصنف + الوحدة اللي الباركود بيخصها (ممكن تكون عبوة مش الوحدة الأساسية)
+/// + وصف النوع لو الباركود مربوط بنوع معين.
+/// </summary>
+public sealed record ApiSaleBarcodeDto(
+    ApiSaleItemDetailsDto Item,
+    Guid? ItemUnitId,
+    string? VariantDescription,
+    decimal? UnitPriceOverride,
+    decimal? QuantityOverride);
+
+/// <summary>عميل البيع الآجل: الرصيد وحد الائتمان عشان التطبيق ينبّه قبل الحفظ.</summary>
+public sealed record ApiSaleCustomerDto(
+    Guid Id,
+    string Code,
+    string Name,
+    string CompanyName,
+    string? Mobile,
+    decimal Balance,
+    decimal CreditLimit,
+    bool IsActive);
+
+/// <summary>بند في تذكرة البيع الجاية من الموبايل.</summary>
+public sealed record ApiSaleLineRequest(
+    Guid ItemId,
+    Guid ItemUnitId,
+    decimal Quantity,
+    decimal UnitPrice,
+    string? ScannedBarcode = null,
+    string? VariantDescription = null);
+
+/// <summary>
+/// طلب إصدار فاتورة بيع من الموبايل.
+/// ClientRequestId: معرّف التذكرة على الموبايل — نفس المعرّف لو اتبعت تاني بيرجّع نفس الفاتورة
+/// ومش بيعمل فاتورة مكررة (شبكة قطعت وسط الحفظ مثلاً).
+/// ManagerUsername/ManagerPassword: بتبعت بس لو الخصم أكبر من المسموح للكاشير.
+/// ShiftId: بتيجي من صاحب المحل/المدير بس — يختار يبيع على أنهي وردية مفتوحة.
+/// أي حد تاني لو بعتها بتتجاهل، والوردية بتتحدد من جلسته هو.
+/// </summary>
+public sealed record ApiSaleInvoiceRequest(
+    Guid WarehouseId,
+    string PaymentType,
+    Guid? CustomerId,
+    decimal PaidAmount,
+    string? Notes,
+    string? ClientRequestId,
+    string? ManagerUsername,
+    string? ManagerPassword,
+    bool AllowExpiredLots,
+    IReadOnlyList<ApiSaleLineRequest> Lines,
+    Guid? ShiftId = null);
+
+public sealed record ApiSaleReceiptLineDto(
+    Guid ItemId,
+    string ItemName,
+    string UnitName,
+    decimal Quantity,
+    decimal UnitPrice,
+    decimal LineTotal);
+
+/// <summary>
+/// إيصال البيع اللي بيرجع للموبايل: الأرقام اللي على الفاتورة نفسها،
+/// مع الخصم الفعلي وسقفه عشان الكاشير يشوف اللي حصل بالظبط.
+/// </summary>
+public sealed record ApiSaleReceiptDto(
+    Guid Id,
+    string Number,
+    DateTime InvoiceDate,
+    string PaymentType,
+    Guid? CustomerId,
+    string? CustomerName,
+    string WarehouseName,
+    decimal SubTotal,
+    decimal DiscountAmount,
+    decimal Total,
+    decimal PaidAmount,
+    decimal RemainingAmount,
+    decimal DiscountGiven,
+    decimal DiscountCeiling,
+    string? DiscountApprovedBy,
+    bool AlreadyProcessed,
+    IReadOnlyList<ApiSaleReceiptLineDto> Lines);
+
+/// <summary>رد طباعة الإيصال: اتضافت مهمة طباعة على جهاز المحل.</summary>
+public sealed record ApiSalePrintDto(Guid JobId, string DocumentNumber);
+

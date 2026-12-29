@@ -1,0 +1,39 @@
+# ملف اختبار سريع — افتحه في Visual Studio (HTTP file) أو استخدم نفس القيم في curl
+@host = http://localhost:5080
+@password = PUT_ADMIN_PASSWORD_HERE
+
+### 1) فحص الاتصال
+GET {{host}}/api/health
+
+### 2) دخول
+# @name login
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{
+  "username": "admin",
+  "password": "{{password}}"
+}
+
+### التوكن من رد الدخول
+@token = {{login.response.body.token}}
+
+### 3) لوحة التحكم
+GET {{host}}/api/dashboard
+Authorization: Bearer {{token}}
+
+### 4) قرب يخلص
+GET {{host}}/api/items/low-stock?limit=50
+Authorization: Bearer {{token}}
+
+### 5) الأكثر رواجًا (آخر 30 يوم)
+GET {{host}}/api/items/top-selling?days=30&limit=10
+Authorization: Bearer {{token}}
+
+### 6) مديونيات العملاء
+GET {{host}}/api/customers/debts?limit=100
+Authorization: Bearer {{token}}
+
+### 7) مزامنة من آخر وقت
+GET {{host}}/api/sync/pull?since=2026-01-01T00:00:00Z&limit=300
+Authorization: Bearer {{token}}
