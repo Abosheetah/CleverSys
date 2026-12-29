@@ -386,12 +386,6 @@ class SyncCustomer {
   final String mobile;
   final double creditLimit;
   final bool isActive;
-
-  /// نوع العميل زي ما السيرفر بيرجّعه: Retail / Wholesale / Distributor / Company / Other.
-  final String customerType;
-
-  /// عميل جملة: بياخد سعر الجملة لو الوحدة لها سعر جملة.
-  bool get isWholesale => customerType.isNotEmpty && customerType.toLowerCase() != 'retail';
   final bool isDeleted;
   final String updatedAt;
 
@@ -927,6 +921,12 @@ class SaleCustomer {
   final double balance;
   final double creditLimit;
   final bool isActive;
+
+  /// نوع العميل زي ما السيرفر بيرجّعه: Retail / Wholesale / Distributor / Company / Other.
+  final String customerType;
+
+  /// عميل جملة: بياخد سعر الجملة لو الوحدة لها سعر جملة.
+  bool get isWholesale => customerType.isNotEmpty && customerType.toLowerCase() != 'retail';
 
   /// الرصيد الحالي + الفاتورة الجديدة عدّى حد الائتمان.
   bool exceedsLimit(double invoiceTotal) => creditLimit > 0 && balance + invoiceTotal > creditLimit;
