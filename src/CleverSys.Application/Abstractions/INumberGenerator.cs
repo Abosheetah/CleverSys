@@ -19,6 +19,7 @@ public enum NumberSeries
     DebitNote,
     CreditNote,
     StockTransfer,
+    Stocktake,
 }
 
 /// <summary>

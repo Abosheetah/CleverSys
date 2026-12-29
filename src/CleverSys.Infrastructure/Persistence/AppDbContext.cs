@@ -86,6 +86,9 @@ public class AppDbContext : DbContext
     public DbSet<PrinterConfiguration> PrinterConfigurations => Set<PrinterConfiguration>();
     public DbSet<LabelTemplate> LabelTemplates => Set<LabelTemplate>();
 
+    public DbSet<StocktakeSession> StocktakeSessions => Set<StocktakeSession>();
+    public DbSet<StocktakeLine> StocktakeLines => Set<StocktakeLine>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
