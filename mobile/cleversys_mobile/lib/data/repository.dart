@@ -61,6 +61,32 @@ class Repository {
     }
   }
 
+  /// التحويلات المرسلة اللي مستنية استلام في المخزن.
+  Future<List<StockTransferSummary>> stockTransfers({String? status}) async {
+    final json = await api.getRaw('/api/stock/transfers', query: {
+      if (status != null && status.isNotEmpty) 'status': status,
+      'take': '50',
+    });
+    return (json as List)
+        .map((e) => StockTransferSummary.fromJson((e as Map).cast<String, dynamic>()))
+        .toList();
+  }
+
+  /// استلام تحويل — كامل (من غير بنود) أو جزئي ببنود محددة.
+  Future<StockTransferSummary> receiveTransfer({
+    required String transferId,
+    Map<String, double>? lines,
+  }) async {
+    final json = await api.postJson('/api/stock/transfers/$transferId/receive', {
+      'lines': lines == null
+          ? null
+          : lines.entries
+              .map((e) => {'lineId': e.key, 'quantity': e.value})
+              .toList(),
+    });
+    return StockTransferSummary.fromJson((json as Map).cast<String, dynamic>());
+  }
+
   /// الأصناف اللي قربت تنتهي أو انتهت (افتراضيًا ٣٠ يوم).
   Future<List<ExpiringItem>> expiringItems({int days = 30, bool includeOk = false}) async {
     final json = await api.getRaw('/api/stock/expiring', query: {
