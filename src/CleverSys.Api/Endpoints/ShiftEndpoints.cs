@@ -138,6 +138,30 @@ public static class ShiftEndpoints
                 : ApiResponses.Failure(result.Error);
         });
 
+        // ٤ج) مستند تسليم الوردية — نفس الأرقام اللي الموظف بيسلّم عليها الدرج
+        shifts.MapGet("/{id:guid}/handover", async (
+            Guid id,
+            IMediator mediator,
+            ICurrentUser user,
+            CancellationToken ct) =>
+        {
+            var result = await mediator.Send(new GetShiftHandoverQuery(id), ct);
+            if (!result.IsSuccess || result.Value is null)
+            {
+                return ApiResponses.Failure(result.Error);
+            }
+
+            // صاحب الوردية أو صاحب المحل/المدير بس — مش أي حد داخل.
+            var isOwner = user.UserId == result.Value.UserId;
+            var canManage = user.Role is UserRole.Admin or UserRole.Manager;
+            if (!isOwner && !canManage)
+            {
+                return ApiResponses.Forbidden("مستند تسليم الوردية لصاحبها أو لصاحب المحل.");
+            }
+
+            return Results.Ok(result.Value);
+        });
+
         // ٥) الورديات المفتوحة كلها — لصاحب المحل والمدير بس، عشان يختار يبيع على وردية مين
         shifts.MapGet("/open", async (IMediator mediator, ICurrentUser user, CancellationToken ct) =>
         {
