@@ -308,7 +308,8 @@ public sealed class NewFeaturesTests(TestFixture fixture)
             sold.Value.Id,
             warehouse.Id,
             Notes: "كسر أثناء النقل",
-            Items: [new SalesReturnLineRequest(invoiceItemId, Quantity: 1m)]));
+            Items: [new SalesReturnLineRequest(invoiceItemId, Quantity: 1m)],
+            Reason: "كسر أثناء النقل"));
 
         Assert.True(returned.IsSuccess, returned.Error);
         Assert.Equal(25m, returned.Value!.Total);
@@ -368,7 +369,8 @@ public sealed class NewFeaturesTests(TestFixture fixture)
             sold.Value.Id,
             warehouse.Id,
             Notes: null,
-            Items: [new SalesReturnLineRequest(invoiceItemId, Quantity: 5m)]));
+            Items: [new SalesReturnLineRequest(invoiceItemId, Quantity: 5m)],
+            Reason: "مرتجع اختبار"));
 
         Assert.False(returned.IsSuccess);
         Assert.Contains("تتجاوز", returned.Error);
@@ -424,7 +426,8 @@ public sealed class NewFeaturesTests(TestFixture fixture)
 
         var firstLine = sold.Value!.Items.First(i => i.Quantity == 1m && i.LineTotal == 25m);
         var firstReturn = await sender.Send(new CreateSalesReturnCommand(
-            sold.Value.Id, warehouse.Id, Notes: null, Items: [new SalesReturnLineRequest(firstLine.Id, 1m)]));
+            sold.Value.Id, warehouse.Id, Notes: null, Items: [new SalesReturnLineRequest(firstLine.Id, 1m)],
+            Reason: "مرتجع اختبار"));
         Assert.True(firstReturn.IsSuccess, firstReturn.Error);
         Assert.Equal(25m, firstReturn.Value!.Total);
 
@@ -485,7 +488,8 @@ public sealed class NewFeaturesTests(TestFixture fixture)
 
         // مردود أول: نصف الكمية (20) → المتبقي 60 - 10 = 50
         var first = await sender.Send(new CreateSalesReturnCommand(
-            sold.Value.Id, warehouse.Id, Notes: null, Items: [new SalesReturnLineRequest(lineId, 1m)]));
+            sold.Value.Id, warehouse.Id, Notes: null, Items: [new SalesReturnLineRequest(lineId, 1m)],
+            Reason: "مرتجع اختبار"));
         Assert.True(first.IsSuccess, first.Error);
         Assert.Equal(20m, first.Value!.Total);
 
@@ -497,7 +501,8 @@ public sealed class NewFeaturesTests(TestFixture fixture)
 
         // مردود ثاني على نفس البند: الكمية المتبقية (1) → المتبقي صفر
         var second = await sender.Send(new CreateSalesReturnCommand(
-            sold.Value.Id, warehouse.Id, Notes: null, Items: [new SalesReturnLineRequest(lineId, 1m)]));
+            sold.Value.Id, warehouse.Id, Notes: null, Items: [new SalesReturnLineRequest(lineId, 1m)],
+            Reason: "مرتجع اختبار"));
         Assert.True(second.IsSuccess, second.Error);
 
         var detail2 = await sender.Send(new GetSalesInvoiceQuery(sold.Value.Id));
@@ -543,7 +548,8 @@ public sealed class NewFeaturesTests(TestFixture fixture)
         Assert.Equal(0m, sold.Value!.RemainingAmount);
 
         var returned = await sender.Send(new CreateSalesReturnCommand(
-            sold.Value.Id, warehouse.Id, Notes: null, Items: [new SalesReturnLineRequest(sold.Value!.Items.Single().Id, 1m)]));
+            sold.Value.Id, warehouse.Id, Notes: null, Items: [new SalesReturnLineRequest(sold.Value!.Items.Single().Id, 1m)],
+            Reason: "مرتجع اختبار"));
 
         Assert.True(returned.IsSuccess, returned.Error);
         Assert.Equal(30m, returned.Value!.Total);
@@ -591,7 +597,8 @@ public sealed class NewFeaturesTests(TestFixture fixture)
 
         // LineTotal = (30 × 1) - 5 = 25 → مردود الكمية كاملة = 25 وليس 30
         var returned = await sender.Send(new CreateSalesReturnCommand(
-            sold.Value.Id, warehouse.Id, Notes: null, Items: [new SalesReturnLineRequest(sold.Value!.Items.Single().Id, 1m)]));
+            sold.Value.Id, warehouse.Id, Notes: null, Items: [new SalesReturnLineRequest(sold.Value!.Items.Single().Id, 1m)],
+            Reason: "مرتجع اختبار"));
 
         Assert.True(returned.IsSuccess, returned.Error);
         Assert.Equal(25m, returned.Value!.Total);
@@ -618,7 +625,7 @@ public sealed class NewFeaturesTests(TestFixture fixture)
         await unitOfWork.SaveChangesAsync();
 
         var result = await sender.Send(new CreateSalesReturnCommand(
-            invoice.Id, warehouse.Id, Notes: null, Items: [new SalesReturnLineRequest(Guid.Empty, 1m)]));
+            invoice.Id, warehouse.Id, Notes: null, Items: [new SalesReturnLineRequest(Guid.Empty, 1m)], Reason: "مرتجع اختبار"));
 
         Assert.False(result.IsSuccess);
         Assert.Contains("مرحّلة", result.Error);

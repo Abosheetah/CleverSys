@@ -68,7 +68,7 @@ public sealed class PostingGuardTests(TestFixture fixture)
             sale.Id,
             parties.WarehouseId,
             null,
-            [new SalesReturnLineRequest(sale.Items[0].Id, 5m)]));
+            [new SalesReturnLineRequest(sale.Items[0].Id, 5m)], Reason: "مرتجع اختبار"));
 
         Assert.False(rejected.IsSuccess);
         Assert.Contains("تتجاوز", rejected.Error);

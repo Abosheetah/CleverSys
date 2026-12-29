@@ -3152,6 +3152,10 @@ namespace CleverSys.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("WarehouseId");
 
+                    b.Property<string>("ReturnReason")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
                     b.ToTable("SalesReturns", (string)null);
                 });
 

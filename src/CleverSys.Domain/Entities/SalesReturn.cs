@@ -25,6 +25,9 @@ public class SalesReturn : AuditableEntity
     public decimal Total { get; private set; }
     public string? Notes { get; private set; }
 
+    /// <summary>سبب المرتجع — إلزامي (قرار الخطة: مفيش مرتجع من غير سبب مكتوب).</summary>
+    public string? ReturnReason { get; private set; }
+
     public ICollection<SalesReturnItem> Items { get; private set; } = [];
 
     protected SalesReturn() { }
@@ -59,6 +62,15 @@ public class SalesReturn : AuditableEntity
         ArgumentException.ThrowIfNullOrWhiteSpace(number);
 
         return new SalesReturn(number, salesInvoiceId, warehouseId, customerId, paymentType, notes, returnDate);
+    }
+
+    /// <summary>تسجيل سبب المرتجع.</summary>
+    public void SetReason(string reason)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(reason);
+
+        ReturnReason = reason.Trim();
+        Touch();
     }
 
     public void AddItem(

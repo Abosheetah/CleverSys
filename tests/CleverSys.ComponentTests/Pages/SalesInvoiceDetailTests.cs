@@ -146,6 +146,7 @@ s.Returns<GetSalesInvoiceQuery, SalesInvoiceDto>(
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("input.return-qty")));
 
         cut.Find("input.return-qty").TriggerEvent("oninput", new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = "1" });
+        cut.Find("textarea.return-note").TriggerEvent("oninput", new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = "بضاعة تالفة" });
         cut.Find(".btn-primary").Click();
 
         cut.WaitForAssertion(() => Assert.Contains("الكمية المرتجعة تتجاوز المتاح.", cut.Find(".alert-error").TextContent));
