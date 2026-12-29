@@ -134,3 +134,17 @@ public sealed record ApiSaleReceiptDto(
 /// <summary>رد طباعة الإيصال: اتضافت مهمة طباعة على جهاز المحل.</summary>
 public sealed record ApiSalePrintDto(Guid JobId, string DocumentNumber);
 
+/// <summary>بند في طلب المرتجع الجاي من الموبايل.</summary>
+public sealed record ApiSalesReturnLineRequest(Guid SalesInvoiceItemId, decimal Quantity);
+
+/// <summary>
+/// طلب مرتجع من الموبايل: السبب إلزامي، وطريقة الرد (كاش/رصيد) اختيارية،
+/// والمرتجع القديم بيرفضه السيرفر إلا لو اللي بيعمل المرتجع صاحب المحل.
+/// </summary>
+public sealed record ApiSalesReturnRequest(
+    Guid SalesInvoiceId,
+    Guid? WarehouseId,
+    string? Reason,
+    List<ApiSalesReturnLineRequest>? Items,
+    string? RefundMode = null,
+    string? Notes = null);

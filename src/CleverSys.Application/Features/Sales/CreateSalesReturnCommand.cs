@@ -9,11 +9,21 @@ using Microsoft.EntityFrameworkCore;
 
 namespace CleverSys.Application.Features.Sales;
 
+/// <summary>طريقة رد قيمة المرتجع: تلقائي زي الأول، كاش، أو رصيد على حساب العميل.</summary>
+public enum SalesReturnRefundMode
+{
+    Auto = 1,
+    Cash = 2,
+    CustomerCredit = 3,
+}
+
 public sealed record CreateSalesReturnCommand(
     Guid SalesInvoiceId,
     Guid? WarehouseId,
     string? Notes,
-    List<SalesReturnLineRequest> Items)
+    List<SalesReturnLineRequest> Items,
+    string? Reason = null,
+    SalesReturnRefundMode RefundMode = SalesReturnRefundMode.Auto)
     : IRequest<Result<SalesReturnDto>>;
 
 public sealed class CreateSalesReturnCommandValidator : AbstractValidator<CreateSalesReturnCommand>
@@ -21,6 +31,12 @@ public sealed class CreateSalesReturnCommandValidator : AbstractValidator<Create
     public CreateSalesReturnCommandValidator()
     {
         RuleFor(x => x.Items).NotEmpty().WithMessage("يجب تحديد صنف واحد على الأقل للمردود.");
+        RuleFor(x => x.Reason)
+            .NotEmpty()
+            .WithMessage("سبب المرتجع إلزامي — اكتب سبب واضح.")
+            .MinimumLength(3)
+            .When(x => !string.IsNullOrWhiteSpace(x.Reason))
+            .WithMessage("سبب المرتجع قصير جداً — اكتب سبب واضح.");
         RuleForEach(x => x.Items).ChildRules(item =>
         {
             item.RuleFor(x => x.Quantity).GreaterThan(0).WithMessage("الكمية يجب أن تكون أكبر من صفر.");
@@ -64,6 +80,19 @@ public sealed class CreateSalesReturnCommandHandler(
         if (invoice.Status != InvoiceStatus.Posted)
         {
             return Result<SalesReturnDto>.Failure("لا يمكن عمل مردود إلا على فاتورة بيع مرحّلة.");
+        }
+
+        // المرتجع القديم (بعد أسبوع من تاريخ الفاتورة) بموافقة المالك بس.
+        if (invoice.InvoiceDate.Date < DateTime.Today.AddDays(-7)
+            && currentUser.Role != UserRole.Admin)
+        {
+            return Result<SalesReturnDto>.Failure(
+                "المرتجع على فاتورة قديمة (أكثر من أسبوع) محتاج موافقة صاحب المحل.");
+        }
+
+        if (string.IsNullOrWhiteSpace(request.Reason))
+        {
+            return Result<SalesReturnDto>.Failure("سبب المرتجع إلزامي — اكتب سبب واضح.");
         }
 
         var warehouseId = request.WarehouseId ?? invoice.WarehouseId;
@@ -134,6 +163,8 @@ public sealed class CreateSalesReturnCommandHandler(
                 request.Notes,
                 DateTime.Now);
 
+            salesReturn.SetReason(request.Reason!);
+
             var totalCost = 0m;
             foreach (var (line, quantity) in resolved)
             {
@@ -185,7 +216,13 @@ public sealed class CreateSalesReturnCommandHandler(
 
             var returnTotal = salesReturn.Total;
             var paidNotReturned = Math.Max(0m, invoice.PaidAmount - invoice.ReturnedAmount);
-            var cashRefund = Math.Min(returnTotal, Math.Round(paidNotReturned, 2, MidpointRounding.AwayFromZero));
+
+            // طريقة الرد: كاش، أو رصيد على حساب العميل، أو التلقائي (كاش لحد المدفوع والباقي على الحساب).
+            var cashRefund = request.RefundMode switch
+            {
+                SalesReturnRefundMode.CustomerCredit => 0m,
+                _ => Math.Min(returnTotal, Math.Round(paidNotReturned, 2, MidpointRounding.AwayFromZero)),
+            };
             var receivableReduction = returnTotal - cashRefund;
 
             var postingLines = new List<PostingLine>

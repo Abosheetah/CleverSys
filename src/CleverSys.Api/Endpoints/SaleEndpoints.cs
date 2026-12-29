@@ -405,6 +405,41 @@ public static class SaleEndpoints
             return Results.Ok(new ApiSalePrintDto(result.Value.Id, result.Value.DocumentNumber));
         });
 
+        // ٨) مرتجع بضوابط من الموبايل: سبب إلزامي، كاش أو رصيد على حساب العميل،
+        // والقديم (أكثر من أسبوع) بموافقة صاحب المحل بس.
+        sale.MapPost("/returns", async (
+            ApiSalesReturnRequest body,
+            IMediator mediator,
+            CancellationToken ct) =>
+        {
+            var mode = body.RefundMode?.Trim().ToLowerInvariant() switch
+            {
+                "cash" => SalesReturnRefundMode.Cash,
+                "credit" or "customercredit" => SalesReturnRefundMode.CustomerCredit,
+                _ => SalesReturnRefundMode.Auto,
+            };
+
+            var result = await mediator.Send(
+                new CreateSalesReturnCommand(
+                    body.SalesInvoiceId,
+                    body.WarehouseId,
+                    body.Notes,
+                    (body.Items ?? []).Select(i => new SalesReturnLineRequest(i.SalesInvoiceItemId, i.Quantity)).ToList(),
+                    body.Reason,
+                    mode),
+                ct);
+
+            return result.IsSuccess && result.Value is not null
+                ? Results.Ok(new
+                {
+                    id = result.Value.Id,
+                    number = result.Value.Number,
+                    total = result.Value.Total,
+                    returnDate = result.Value.ReturnDate,
+                })
+                : ApiResponses.Failure(result.Error);
+        }).AddEndpointFilter(new RequirePermissionFilter(SystemPermission.Sales));
+
         return app;
     }
 
