@@ -1426,3 +1426,67 @@ class DeviceSession {
         isCurrent: j['isCurrent'] == true,
       );
 }
+
+/// مستند تسليم الوردية: أرقام الدرج كاملة اللي الموظف بيسلّم عليها.
+class ShiftHandover {
+  ShiftHandover({
+    required this.shiftId,
+    required this.cashierName,
+    required this.openedAt,
+    required this.closedAt,
+    required this.status,
+    required this.openingBalance,
+    required this.salesCount,
+    required this.salesTotal,
+    required this.returnsTotal,
+    required this.expensesTotal,
+    required this.customerPaymentsTotal,
+    required this.expectedCash,
+    required this.countedCash,
+    required this.difference,
+    required this.differenceReason,
+    required this.forceClosedBy,
+  });
+
+  final String shiftId;
+  final String cashierName;
+  final DateTime? openedAt;
+  final DateTime? closedAt;
+  final String status;
+  final double openingBalance;
+  final int salesCount;
+  final double salesTotal;
+  final double returnsTotal;
+  final double expensesTotal;
+  final double customerPaymentsTotal;
+  final double expectedCash;
+  final double? countedCash;
+  final double? difference;
+  final String? differenceReason;
+  final String? forceClosedBy;
+
+  /// السيرفر بيرجّع الحالة رقم (1 = مفتوحة، 2 = مقفولة) أو نص، فبنوحّدها هنا.
+  bool get isClosed {
+    final value = status.trim().toLowerCase();
+    return value == '2' || value == 'closed';
+  }
+
+  factory ShiftHandover.fromJson(Map<String, dynamic> j) => ShiftHandover(
+        shiftId: _s(j['shiftId']),
+        cashierName: _s(j['cashierName']),
+        openedAt: _dt(j['openedAt']),
+        closedAt: _dt(j['closedAt']),
+        status: _s(j['status']),
+        openingBalance: _d(j['openingBalance']),
+        salesCount: (j['salesCount'] as num?)?.toInt() ?? 0,
+        salesTotal: _d(j['salesTotal']),
+        returnsTotal: _d(j['returnsTotal']),
+        expensesTotal: _d(j['expensesTotal']),
+        customerPaymentsTotal: _d(j['customerPaymentsTotal']),
+        expectedCash: _d(j['expectedCash']),
+        countedCash: j['countedCash'] == null ? null : _d(j['countedCash']),
+        difference: j['difference'] == null ? null : _d(j['difference']),
+        differenceReason: j['differenceReason'] as String?,
+        forceClosedBy: j['forceClosedBy'] as String?,
+      );
+}
