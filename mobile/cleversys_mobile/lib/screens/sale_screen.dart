@@ -12,6 +12,9 @@ import '../widgets/ui.dart';
 import 'barcode_scan_screen.dart';
 import 'receipt_screen.dart';
 
+/// علامة داخلية: الكاشير دوس «عميل جديد آجل» في شيت اختيار العميل.
+const Object _newCustomerMarker = Object();
+
 /// نقطة البيع من الموبايل: باركود بالكاميرا أو بحث يدوي، سلة، خصم بسقف،
 /// كاش أو آجل، وحفظ الفاتورة على نفس أمر البيع اللي في البرنامج.
 ///
@@ -832,7 +835,7 @@ class _SaleScreenState extends State<SaleScreen> {
     var loading = false;
     var loaded = false;
 
-    final selected = await showModalBottomSheet<SaleCustomer>(
+    final selected = await showModalBottomSheet<Object>(
       context: context,
       isScrollControlled: true,
       builder: (sheetContext) => StatefulBuilder(
@@ -861,6 +864,16 @@ class _SaleScreenState extends State<SaleScreen> {
               height: 420,
               child: Column(
                 children: [
+                  ListTile(
+                    leading: const Icon(Icons.person_add_alt_1, color: CleverColors.brandOrangeHover),
+                    title: const Text('عميل جديد آجل'),
+                    subtitle: const Text(
+                      'افتح ملفه من هنا وكمّل البيعة على طول',
+                      style: TextStyle(fontSize: 11),
+                    ),
+                    onTap: () => Navigator.of(sheetContext).pop(_newCustomerMarker),
+                  ),
+                  const Divider(height: 1),
                   Padding(
                     padding: const EdgeInsets.all(12),
                     child: TextField(
@@ -902,7 +915,106 @@ class _SaleScreenState extends State<SaleScreen> {
       ),
     );
 
-    return selected;
+    if (identical(selected, _newCustomerMarker)) {
+      return _createCustomer();
+    }
+
+    return selected is SaleCustomer ? selected : null;
+  }
+
+  /// فتح ملف عميل آجل جديد من الموبايل — الاسم إلزامي، والموبايل بيستخدم للبحث
+  /// عن ملف قديم بنفس الرقم قبل ما السيرفر يفتح ملف مكرر.
+  Future<SaleCustomer?> _createCustomer() async {
+    final nameController = TextEditingController();
+    final companyController = TextEditingController();
+    final mobileController = TextEditingController();
+    final limitController = TextEditingController(text: '0');
+
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('عميل آجل جديد'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: nameController,
+                decoration: const InputDecoration(labelText: 'اسم العميل *'),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: companyController,
+                decoration: const InputDecoration(labelText: 'اسم الشركة (اختياري)'),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: mobileController,
+                keyboardType: TextInputType.phone,
+                decoration: const InputDecoration(
+                  labelText: 'الموبايل',
+                  helperText: 'لو الرقم مسجّل قبل كده هنستخدم ملفه القديم',
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: limitController,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(
+                  labelText: 'حد الائتمان',
+                  helperText: 'صفر معناه مفيش حد — البيع الآجل مفتوح',
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('إلغاء'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('فتح الملف'),
+          ),
+        ],
+      ),
+    );
+
+    if (saved != true) return null;
+
+    final name = nameController.text.trim();
+    if (name.length < 2) {
+      setState(() => _error = 'اسم العميل مطلوب (حرفين على الأقل).');
+      return null;
+    }
+
+    final creditLimit = double.tryParse(limitController.text.trim()) ?? 0;
+    if (creditLimit < 0) {
+      setState(() => _error = 'حد الائتمان لا يمكن يكون بالسالب.');
+      return null;
+    }
+
+    try {
+      final created = await widget.state.repository.createSaleCustomer(
+        name: name,
+        companyName: companyController.text,
+        mobile: mobileController.text,
+        creditLimit: creditLimit,
+      );
+
+      setState(() {
+        _customer = created.customer;
+        _error = created.existing
+            ? 'الرقم مسجّل قبل كده — فتحنا ملف ${created.customer.displayName} الموجود.'
+            : null;
+      });
+
+      return created.customer;
+    } on ApiException catch (e) {
+      setState(() => _error = e.message);
+      return null;
+    }
   }
 
   Future<(String, String)?> _askManagerApproval() async {
