@@ -110,6 +110,9 @@ public class StockTransfer : AuditableEntity
         Touch();
     }
 
+    /// <summary>كل بنود التحويل اتاستلمت (مش بالضرورة في مرة واحدة).</summary>
+    public bool AllLinesReceived => Items.Count > 0 && Items.All(l => l.IsFullyReceived);
+
     /// <summary>الاستلام: يضيف الكميات لمخزن الوجهة وينقل المستند لحالة مستلم.</summary>
     public void Receive()
     {

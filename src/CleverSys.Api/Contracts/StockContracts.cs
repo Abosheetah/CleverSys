@@ -48,3 +48,32 @@ public sealed record ApiDamageDocumentDto(
     decimal TotalValue,
     string? Reason,
     int LineCount);
+
+// ── تحويلات المخزون: الاستلام الجزئي ──────────────────────────────────────
+
+/// <summary>بند في قايمة تحويل: الصنف والكمية المرسلة والمستلمة والمتبقي.</summary>
+public sealed record ApiTransferLineDto(
+    Guid LineId,
+    Guid ItemId,
+    string ItemName,
+    decimal Quantity,
+    decimal ReceivedQuantity,
+    decimal RemainingQuantity);
+
+/// <summary>تحويل مخزون جاهز للاستلام: من مخزن لإيه، وحالته وبنوده.</summary>
+public sealed record ApiTransferDto(
+    Guid Id,
+    string Number,
+    DateTime TransferDate,
+    string FromWarehouseName,
+    string ToWarehouseName,
+    string Status,
+    string StatusName,
+    string? Notes,
+    IReadOnlyList<ApiTransferLineDto> Lines);
+
+/// <summary>طلب استلام بند أو أكتر بكميات محددة (الاستلام الجزئي).</summary>
+public sealed record ApiTransferReceiveLineRequest(Guid LineId, decimal Quantity);
+
+/// <summary>طلب استلام تحويل: بنود بكميات، أو فاضي معناه استلام كل المتبقي.</summary>
+public sealed record ApiTransferReceiveRequest(IReadOnlyList<ApiTransferReceiveLineRequest>? Lines);

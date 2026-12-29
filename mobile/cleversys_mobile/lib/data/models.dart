@@ -2150,3 +2150,81 @@ class ExpiringItem {
         isActive: j['isActive'] != false,
       );
 }
+
+// ── تحويلات المخزون: الاستلام ─────────────────────────────────────────────
+
+/// تحويل مخزون جاهز للاستلام.
+class StockTransferSummary {
+  StockTransferSummary({
+    required this.id,
+    required this.number,
+    required this.transferDate,
+    required this.fromWarehouseName,
+    required this.toWarehouseName,
+    required this.status,
+    required this.statusName,
+    required this.notes,
+    required this.lines,
+  });
+
+  final String id;
+  final String number;
+  final DateTime transferDate;
+  final String fromWarehouseName;
+  final String toWarehouseName;
+  final String status;
+  final String statusName;
+  final String? notes;
+  final List<StockTransferLineRow> lines;
+
+  bool get isSent => status.toLowerCase() == 'sent';
+  bool get isReceived => status.toLowerCase() == 'received';
+
+  /// المتبقي الكلي على التحويل — صفر معناه اتاستلم كله.
+  double get remainingTotal =>
+      lines.fold(0, (sum, line) => sum + line.remainingQuantity);
+
+  factory StockTransferSummary.fromJson(Map<String, dynamic> j) => StockTransferSummary(
+        id: _s(j['id']),
+        number: _s(j['number']),
+        transferDate: DateTime.tryParse(_s(j['transferDate']))?.toLocal() ?? DateTime.now(),
+        fromWarehouseName: _s(j['fromWarehouseName']),
+        toWarehouseName: _s(j['toWarehouseName']),
+        status: _s(j['status']),
+        statusName: _s(j['statusName']),
+        notes: j['notes'] == null ? null : _s(j['notes']),
+        lines: ((j['lines'] as List?) ?? const [])
+            .map((e) => StockTransferLineRow.fromJson((e as Map).cast<String, dynamic>()))
+            .toList(),
+      );
+}
+
+/// بند في التحويل: المرسل والمستلم والمتبقي.
+class StockTransferLineRow {
+  StockTransferLineRow({
+    required this.lineId,
+    required this.itemId,
+    required this.itemName,
+    required this.quantity,
+    required this.receivedQuantity,
+    required this.remainingQuantity,
+  });
+
+  final String lineId;
+  final String itemId;
+  final String itemName;
+  final double quantity;
+  final double receivedQuantity;
+  final double remainingQuantity;
+
+  bool get isDone => remainingQuantity <= 0;
+
+  factory StockTransferLineRow.fromJson(Map<String, dynamic> j) => StockTransferLineRow(
+        lineId: _s(j['lineId']),
+        itemId: _s(j['itemId']),
+        itemName: _s(j['itemName']),
+        quantity: _d(j['quantity']),
+        receivedQuantity: _d(j['receivedQuantity']),
+        remainingQuantity: _d(j['remainingQuantity']),
+      );
+}

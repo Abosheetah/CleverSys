@@ -7,7 +7,19 @@ using Microsoft.EntityFrameworkCore;
 
 namespace CleverSys.Application.Features.StockTransfers;
 
-public sealed record ReceiveStockTransferCommand(Guid Id) : IRequest<Result<StockTransferDto>>;
+/// <summary>بند استلام: البند والكمية اللي وصلت منه (الاستلام الجزئي مسموح).</summary>
+public sealed record StockTransferReceiptLine(Guid LineId, decimal Quantity);
+
+/// <summary>
+/// استلام تحويل مخزون — كامل أو جزئي.
+/// Lines = null معناه استلام كل المتبقي في كل البنود (زي الأول بالظبط).
+/// Lines موجودة معناه استلام الأصناف اللي وصلت بس، والتحويل يفضل «مُرسل»
+/// لحد ما كل بنوده تتستلم، ساعتها بس بيتقفل «مستلم».
+/// </summary>
+public sealed record ReceiveStockTransferCommand(
+    Guid Id,
+    List<StockTransferReceiptLine>? Lines = null)
+    : IRequest<Result<StockTransferDto>>;
 
 public sealed class ReceiveStockTransferCommandHandler(
     IRepository<StockTransfer> transfers,
@@ -54,8 +66,37 @@ public sealed class ReceiveStockTransferCommandHandler(
         await using var transaction = await unitOfWork.BeginTransactionAsync(ct);
         try
         {
+            // الكمية المستلمة لكل بند: كل المتبقي لو الطلب مش محدد بنود،
+            // أو اللي اتبعت في الطلب (واللي مش مذكور يفضل مستني).
+            var requested = request.Lines is { Count: > 0 }
+                ? request.Lines
+                    .GroupBy(l => l.LineId)
+                    .ToDictionary(g => g.Key, g => g.Sum(x => x.Quantity))
+                : null;
+
+            if (requested is not null)
+            {
+                var unknown = requested.Keys
+                    .Where(id => transfer.Items.All(l => l.Id != id))
+                    .ToList();
+
+                if (unknown.Count > 0)
+                {
+                    throw new InvalidOperationException("في بند مش تابع للتحويل ده.");
+                }
+            }
+
             foreach (var line in transfer.Items)
             {
+                var receiving = requested is null
+                    ? line.RemainingQuantity
+                    : requested.GetValueOrDefault(line.Id, 0m);
+
+                if (receiving <= 0m)
+                {
+                    continue;
+                }
+
                 if (!itemLookup.TryGetValue(line.ItemId, out var item))
                 {
                     throw new InvalidOperationException("أحد الأصناف غير موجود لاستلام التحويل.");
@@ -67,9 +108,11 @@ public sealed class ReceiveStockTransferCommandHandler(
                     warehouseStocks.Add(item.AddStock(transfer.ToWarehouseId));
                 }
 
+                line.Receive(receiving);
+
                 item.AdjustStock(
                     transfer.ToWarehouseId,
-                    line.Quantity,
+                    receiving,
                     StockMovementType.TransferIn,
                     reference: transfer.Number);
 
@@ -87,7 +130,7 @@ public sealed class ReceiveStockTransferCommandHandler(
                 fifoCost.AddLayer(
                     line.ItemId,
                     transfer.ToWarehouseId,
-                    line.Quantity,
+                    receiving,
                     unitCost,
                     DateTime.Now,
                     "StockTransferReceipt",
@@ -95,7 +138,12 @@ public sealed class ReceiveStockTransferCommandHandler(
                     transfer.Number);
             }
 
-            transfer.Receive();
+            // التحويل مايتقفلش «مستلم» غير لما كل بنوده توصل — الاستلام الجزئي بيسيبه مفتوح.
+            if (transfer.AllLinesReceived)
+            {
+                transfer.Receive();
+            }
+
             await unitOfWork.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
         }

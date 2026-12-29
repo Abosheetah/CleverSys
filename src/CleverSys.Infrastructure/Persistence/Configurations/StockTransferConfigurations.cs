@@ -44,8 +44,13 @@ public sealed class StockTransferLineConfiguration : IEntityTypeConfiguration<St
     public void Configure(EntityTypeBuilder<StockTransferLine> builder)
     {
         builder.ToTable("StockTransferLines", table =>
-            table.HasCheckConstraint("CK_StockTransferLines_Quantity", "[Quantity] > 0"));
+        {
+            table.HasCheckConstraint("CK_StockTransferLines_Quantity", "[Quantity] > 0");
+            // الاستلام الجزئي: الكمية المستلمة بين صفر والكمية المرسلة — مفيش استلام بالسالب ولا أكتر من الشحنة.
+            table.HasCheckConstraint("CK_StockTransferLines_Received", "[ReceivedQuantity] >= 0 AND [ReceivedQuantity] <= [Quantity]");
+        });
         builder.Property(x => x.Quantity).HasPrecision(19, 4);
+        builder.Property(x => x.ReceivedQuantity).HasPrecision(19, 4);
         builder.HasIndex(x => new { x.StockTransferId, x.ItemId }).IsUnique();
 
         builder.HasOne(x => x.StockTransfer)

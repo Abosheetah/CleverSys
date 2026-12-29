@@ -3,6 +3,7 @@ using CleverSys.Api.Security;
 using CleverSys.Application.Abstractions;
 using CleverSys.Application.Features.InventoryAdjustments;
 using CleverSys.Application.Features.StockMovements;
+using CleverSys.Application.Features.StockTransfers;
 using CleverSys.Domain.Entities;
 using CleverSys.Domain.Enums;
 using MediatR;
@@ -152,6 +153,140 @@ public static class StockEndpoints
                 .ToListAsync(ct);
 
             return Results.Ok(rows);
+        });
+
+        // تحويلات المخزون: قايمة التحويلات المرسلة اللي مستنية استلام.
+        stock.MapGet("/transfers", async (
+            string? status,
+            int? take,
+            IMediator mediator,
+            IRepository<StockTransfer> transfers,
+            CancellationToken ct) =>
+        {
+            var size = take is > 0 and <= 200 ? take.Value : 50;
+
+            StockTransferStatus? wanted = null;
+            if (!string.IsNullOrWhiteSpace(status) &&
+                Enum.TryParse<StockTransferStatus>(status.Trim(), ignoreCase: true, out var parsed) &&
+                Enum.IsDefined(parsed))
+            {
+                wanted = parsed;
+            }
+
+            var rows = await transfers.Query()
+                .AsNoTracking()
+                .Where(t => !t.IsDeleted && (wanted == null || t.Status == wanted))
+                .OrderByDescending(t => t.TransferDate)
+                .ThenByDescending(t => t.CreatedAt)
+                .Take(size)
+                .Select(t => new
+                {
+                    t.Id,
+                    t.Number,
+                    t.TransferDate,
+                    FromWarehouseName = t.FromWarehouse != null ? t.FromWarehouse.Name : string.Empty,
+                    ToWarehouseName = t.ToWarehouse != null ? t.ToWarehouse.Name : string.Empty,
+                    t.Status,
+                    t.Notes,
+                    Lines = t.Items.Select(l => new
+                    {
+                        LineId = l.Id,
+                        l.ItemId,
+                        ItemName = l.Item != null ? l.Item.Name : string.Empty,
+                        l.Quantity,
+                        l.ReceivedQuantity,
+                    }).ToList(),
+                })
+                .ToListAsync(ct);
+
+            return Results.Ok(rows
+                .Select(t => new ApiTransferDto(
+                    t.Id,
+                    t.Number,
+                    t.TransferDate,
+                    t.FromWarehouseName,
+                    t.ToWarehouseName,
+                    t.Status.ToString(),
+                    StockTransferStatusNames.Name(t.Status),
+                    t.Notes,
+                    t.Lines
+                        .Select(l => new ApiTransferLineDto(
+                            l.LineId,
+                            l.ItemId,
+                            l.ItemName,
+                            l.Quantity,
+                            l.ReceivedQuantity,
+                            l.Quantity - l.ReceivedQuantity))
+                        .ToList()))
+                .ToList());
+        });
+
+        // استلام تحويل — كامل أو جزئي بالبنود اللي وصلت.
+        stock.MapPost("/transfers/{id:guid}/receive", async (
+            Guid id,
+            ApiTransferReceiveRequest? body,
+            IMediator mediator,
+            IRepository<StockTransfer> transfersRepo,
+            CancellationToken ct) =>
+        {
+            var lines = body?.Lines?
+                .Select(l => new StockTransferReceiptLine(l.LineId, l.Quantity))
+                .ToList();
+
+            if (lines is not null && lines.Any(l => l.Quantity <= 0m))
+            {
+                return ApiResponses.Failure("كمية الاستلام لازم تكون أكبر من صفر.");
+            }
+
+            var result = await mediator.Send(new ReceiveStockTransferCommand(id, lines), ct);
+
+            if (!result.IsSuccess || result.Value is null)
+            {
+                return ApiResponses.Failure(result.Error);
+            }
+
+            // البنود بتتقرأ من قاعدة البيانات بعد الحفظ — عشان المستلم يظهر في الرد فورًا.
+            var saved = await transfersRepo.Query()
+                .AsNoTracking()
+                .Where(t => t.Id == result.Value.Id)
+                .Select(t => new
+                {
+                    t.Id,
+                    t.Number,
+                    t.TransferDate,
+                    FromWarehouseName = t.FromWarehouse != null ? t.FromWarehouse.Name : string.Empty,
+                    ToWarehouseName = t.ToWarehouse != null ? t.ToWarehouse.Name : string.Empty,
+                    t.Status,
+                    t.Notes,
+                    Lines = t.Items.Select(l => new
+                    {
+                        LineId = l.Id,
+                        l.ItemId,
+                        ItemName = l.Item != null ? l.Item.Name : string.Empty,
+                        l.Quantity,
+                        l.ReceivedQuantity,
+                    }).ToList(),
+                })
+                .FirstAsync(ct);
+
+            return Results.Ok(new ApiTransferDto(
+                saved.Id,
+                saved.Number,
+                saved.TransferDate,
+                saved.FromWarehouseName,
+                saved.ToWarehouseName,
+                saved.Status.ToString(),
+                StockTransferStatusNames.Name(saved.Status),
+                saved.Notes,
+                saved.Lines
+                    .Select(l => new ApiTransferLineDto(
+                        l.LineId,
+                        l.ItemId,
+                        l.ItemName,
+                        l.Quantity,
+                        l.ReceivedQuantity,
+                        l.Quantity - l.ReceivedQuantity))
+                    .ToList()));
         });
 
         return app;
