@@ -42,6 +42,11 @@ jobs:
       - name: API tests (address resolver, local server)
         run: dotnet test tests/CleverSys.Api.Tests/CleverSys.Api.Tests.csproj
 
+      # بناء مشروع الـAPI نفسه: api-build بيشتغل على main بس، فأي خطأ تجميع
+      # في طبقة الـAPI كان بيظهر بعد الدمج مش قبله.
+      - name: Build API project
+        run: dotnet build src/CleverSys.Api/CleverSys.Api.csproj -warnaserror-
+
   sql-integration:
     name: SQL integration on disposable LocalDB (Windows)
     runs-on: windows-latest
