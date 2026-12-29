@@ -1,3 +1,4 @@
+
 <Project Sdk="Microsoft.NET.Sdk.Razor">
 
     <PropertyGroup>
@@ -44,6 +45,8 @@
         <PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
         <PackageReference Include="Microsoft.AspNetCore.Components.WebView.Maui" Version="$(MauiVersion)" />
         <PackageReference Include="Microsoft.Extensions.Logging.Debug" Version="10.0.0" />
+        <PackageReference Include="Microsoft.Extensions.Validation" Version="10.0.16" />
+        <PackageReference Include="System.Security.Cryptography.Pkcs" Version="9.0.23" />
         <PackageReference Include="QuestPDF" Version="2026.8.0" />
         <PackageReference Include="System.Drawing.Common" Version="11.0.1" />
         <PackageReference Include="System.Text.Encoding.CodePages" Version="10.0.0" />
