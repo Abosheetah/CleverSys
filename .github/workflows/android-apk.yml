@@ -1,6 +1,13 @@
 name: android-apk
 
 on:
+  # كل دفع على main يبني APK مرقّم تلقائيًا (تغييرات الموبايل أو الووركفلو نفسه بس،
+  # عشان ما نستهلكش دقايق Actions على تغييرات مش بتأثر على التطبيق).
+  push:
+    branches: [main]
+    paths:
+      - 'mobile/**'
+      - '.github/workflows/android-apk.yml'
   workflow_dispatch:
     inputs:
       version_name:
