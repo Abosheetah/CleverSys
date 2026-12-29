@@ -405,6 +405,56 @@ public static class SaleEndpoints
             return Results.Ok(new ApiSalePrintDto(result.Value.Id, result.Value.DocumentNumber));
         });
 
+        // ٧ب) فاتورة ببنودها وكمياتها القابلة للرد — شاشة المرتجع على الموبايل
+        sale.MapGet("/invoices/{id:guid}", async (
+            Guid id,
+            IMediator mediator,
+            CleverSys.Application.Abstractions.IRepository<SalesReturnItem> returnItems,
+            CleverSys.Application.Abstractions.IRepository<SalesReturn> returns,
+            CancellationToken ct) =>
+        {
+            var result = await mediator.Send(new GetSalesInvoiceQuery(id), ct);
+            if (!result.IsSuccess || result.Value is null)
+            {
+                return ApiResponses.NotFound(result.Error ?? "الفاتورة غير موجودة.");
+            }
+
+            var invoice = result.Value;
+
+            var returned = await (
+                    from ri in returnItems.Query()
+                    join r in returns.Query() on ri.SalesReturnId equals r.Id
+                    where !r.IsDeleted && r.SalesInvoiceId == invoice.Id
+                    group ri by ri.SalesInvoiceItemId into g
+                    select new { SalesInvoiceItemId = g.Key, Quantity = g.Sum(x => x.Quantity) })
+                .ToListAsync(ct);
+
+            var returnedMap = returned.ToDictionary(x => x.SalesInvoiceItemId, x => x.Quantity);
+
+            return Results.Ok(new
+            {
+                id = invoice.Id,
+                number = invoice.Number,
+                invoiceDate = invoice.InvoiceDate,
+                customerId = invoice.CustomerId,
+                customerName = invoice.CustomerName,
+                total = invoice.Total,
+                paidAmount = invoice.PaidAmount,
+                returnedAmount = invoice.ReturnedAmount,
+                isOld = invoice.InvoiceDate.Date < DateTime.Today.AddDays(-7),
+                items = invoice.Items.Select(i => new
+                {
+                    salesInvoiceItemId = i.Id,
+                    itemName = i.ItemName,
+                    unitName = i.ItemUnitName,
+                    quantity = i.Quantity,
+                    alreadyReturned = returnedMap.GetValueOrDefault(i.Id),
+                    returnable = i.Quantity - returnedMap.GetValueOrDefault(i.Id),
+                    unitPrice = i.Quantity > 0 ? i.LineTotal / i.Quantity : i.FinalPrice,
+                }).ToList(),
+            });
+        });
+
         // ٨) مرتجع بضوابط من الموبايل: سبب إلزامي، كاش أو رصيد على حساب العميل،
         // والقديم (أكثر من أسبوع) بموافقة صاحب المحل بس.
         sale.MapPost("/returns", async (
