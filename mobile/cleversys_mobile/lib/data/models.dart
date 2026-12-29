@@ -1727,3 +1727,81 @@ class PriceChangeRow {
         reason: j['reason'] as String?,
       );
 }
+
+/// بند فاتورة قابل للرد.
+class ReturnableLine {
+  ReturnableLine({
+    required this.salesInvoiceItemId,
+    required this.itemName,
+    required this.unitName,
+    required this.quantity,
+    required this.alreadyReturned,
+    required this.returnable,
+    required this.unitPrice,
+  });
+
+  final String salesInvoiceItemId;
+  final String itemName;
+  final String unitName;
+  final double quantity;
+  final double alreadyReturned;
+  final double returnable;
+  final double unitPrice;
+
+  factory ReturnableLine.fromJson(Map<String, dynamic> j) => ReturnableLine(
+        salesInvoiceItemId: _s(j['salesInvoiceItemId']),
+        itemName: _s(j['itemName']),
+        unitName: _s(j['unitName']),
+        quantity: _d(j['quantity']),
+        alreadyReturned: _d(j['alreadyReturned']),
+        returnable: _d(j['returnable']),
+        unitPrice: _d(j['unitPrice']),
+      );
+}
+
+/// فاتورة جاهزة للمرتجع: بنودها وكمياتها المتاحة للرد.
+class ReturnableInvoice {
+  ReturnableInvoice({
+    required this.id,
+    required this.number,
+    required this.customerName,
+    required this.invoiceDate,
+    required this.isOld,
+    required this.items,
+  });
+
+  final String id;
+  final String number;
+  final String customerName;
+  final DateTime? invoiceDate;
+
+  /// فاتورة أقدم من أسبوع — المرتجع محتاج موافقة صاحب المحل.
+  final bool isOld;
+  final List<ReturnableLine> items;
+
+  factory ReturnableInvoice.fromJson(Map<String, dynamic> j) => ReturnableInvoice(
+        id: _s(j['id']),
+        number: _s(j['number']),
+        customerName: _s(j['customerName']),
+        invoiceDate: _dt(j['invoiceDate']),
+        isOld: j['isOld'] == true,
+        items: ((j['items'] as List?) ?? const [])
+            .map((e) => ReturnableLine.fromJson((e as Map).cast<String, dynamic>()))
+            .toList(),
+      );
+}
+
+/// نتيجة تسجيل المرتجع.
+class CreatedReturn {
+  CreatedReturn({required this.id, required this.number, required this.total});
+
+  final String id;
+  final String number;
+  final double total;
+
+  factory CreatedReturn.fromJson(Map<String, dynamic> j) => CreatedReturn(
+        id: _s(j['id']),
+        number: _s(j['number']),
+        total: _d(j['total']),
+      );
+}

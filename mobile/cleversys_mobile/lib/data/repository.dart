@@ -468,6 +468,28 @@ class Repository {
         'description': description,
       });
 
+  /// فاتورة ببنودها وكمياتها القابلة للرد.
+  Future<ReturnableInvoice> returnableInvoice(String invoiceId) async {
+    final json = await api.getJson('/api/sale/invoices/$invoiceId');
+    return ReturnableInvoice.fromJson(json);
+  }
+
+  /// تسجيل مرتجع — السبب إلزامي، والرد كاش أو رصيد على حساب العميل.
+  Future<CreatedReturn> createSaleReturn({
+    required String invoiceId,
+    required String reason,
+    required String refundMode,
+    required List<Map<String, dynamic>> lines,
+  }) async {
+    final json = await api.postJson('/api/sale/returns', {
+      'salesInvoiceId': invoiceId,
+      'reason': reason,
+      'refundMode': refundMode,
+      'items': lines,
+    });
+    return CreatedReturn.fromJson((json as Map).cast<String, dynamic>());
+  }
+
   /// أنواع المصروفات لشاشة المصروف.
   Future<List<ExpenseTypeOption>> expenseTypes() async {
     final json = await api.getRaw('/api/expenses/types');
