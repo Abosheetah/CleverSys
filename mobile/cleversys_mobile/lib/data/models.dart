@@ -2099,3 +2099,54 @@ class DamageLine {
         'unitCost': unitCost,
       };
 }
+
+// ── الصلاحية ──────────────────────────────────────────────────────────────
+
+/// صنف قرب ينتهي أو انتهى: التاريخ والحالة والمتاح.
+class ExpiringItem {
+  ExpiringItem({
+    required this.itemId,
+    required this.code,
+    required this.name,
+    required this.productionDate,
+    required this.expiryDate,
+    required this.daysLeft,
+    required this.status,
+    required this.availableQuantity,
+    required this.isActive,
+  });
+
+  final String itemId;
+  final String code;
+  final String name;
+  final DateTime? productionDate;
+  final DateTime? expiryDate;
+  final int? daysLeft;
+
+  /// expired / soon / ok / none — نفس الحالة اللي السيرفر بيحسبها.
+  final String status;
+  final double availableQuantity;
+  final bool isActive;
+
+  bool get isExpired => status == 'expired';
+
+  /// نص المتبقي على الانتهاء زي ما بيتعرض في الشاشة.
+  String get daysLeftLabel {
+    if (expiryDate == null || daysLeft == null) return 'من غير تاريخ';
+    if (daysLeft! < 0) return 'فات من ${-daysLeft!} يوم';
+    if (daysLeft == 0) return 'بينتهي النهاردة';
+    return 'باقي ${daysLeft!} يوم';
+  }
+
+  factory ExpiringItem.fromJson(Map<String, dynamic> j) => ExpiringItem(
+        itemId: _s(j['itemId']),
+        code: _s(j['code']),
+        name: _s(j['name']),
+        productionDate: DateTime.tryParse(_s(j['productionDate'])),
+        expiryDate: DateTime.tryParse(_s(j['expiryDate'])),
+        daysLeft: (j['daysLeft'] as num?)?.toInt(),
+        status: _s(j['status']),
+        availableQuantity: _d(j['availableQuantity']),
+        isActive: j['isActive'] != false,
+      );
+}
