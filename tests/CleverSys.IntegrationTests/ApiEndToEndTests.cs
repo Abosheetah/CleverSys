@@ -230,6 +230,24 @@ public sealed class ApiEndToEndTests(ApiE2EFixture fixture)
         var before = await client.GetAsync("/api/dashboard");
         Assert.Equal(HttpStatusCode.OK, before.StatusCode);
 
+        // مفيش أسرار في ردود القراءة: هاش كلمة السر ولا توكنات ولا مفاتيح API.
+        foreach (var path in new[] { "/api/sessions", "/api/dashboard", "/api/expenses/types" })
+        {
+            var probe = await client.GetAsync(path);
+            if (probe.StatusCode != HttpStatusCode.OK)
+            {
+                continue;
+            }
+
+            var body = (await probe.Content.ReadAsStringAsync()).ToLowerInvariant();
+            Assert.DoesNotContain("passwordhash", body);
+            Assert.DoesNotContain("password_hash", body);
+            Assert.DoesNotContain("apitoken", body);
+            Assert.DoesNotContain("apikey", body);
+            Assert.DoesNotContain("api_key", body);
+            Assert.DoesNotContain("bearer ", body);
+        }
+
         using (var scope = fixture.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -243,5 +261,14 @@ public sealed class ApiEndToEndTests(ApiE2EFixture fixture)
 
         var after = await client.GetAsync("/api/dashboard");
         Assert.Equal(HttpStatusCode.Unauthorized, after.StatusCode);
+
+        // ونقاط الكتابة كمان مرفوضة بعد إلغاء الجهاز — مش القراءة بس.
+        var write = await client.PostAsJsonAsync("/api/expenses", new
+        {
+            expenseTypeId = Guid.NewGuid(),
+            amount = 100m,
+            description = "محاولة بعد الإلغاء",
+        });
+        Assert.Equal(HttpStatusCode.Unauthorized, write.StatusCode);
     }
 }
