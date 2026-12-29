@@ -2,6 +2,7 @@ using CleverSys.Application.Abstractions;
 using CleverSys.Application.Features.Shifts;
 using CleverSys.Domain.Enums;
 using CleverSys.Infrastructure.Persistence;
+using CleverSys.Infrastructure.Services;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;

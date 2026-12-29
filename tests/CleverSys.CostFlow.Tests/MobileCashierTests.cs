@@ -261,5 +261,6 @@ public sealed class MobileCashierTests
         new Repository<JournalEntry>(context),
         new Repository<User>(context),
         new NoAccountDefaults(),
-        new UnitOfWork(context));
+        new UnitOfWork(context),
+        new FakeUser(UserRole.Admin));
 }
