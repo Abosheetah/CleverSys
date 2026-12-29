@@ -34,6 +34,14 @@ jobs:
       - name: Licensing tests (trial, clock tampering, other device)
         run: dotnet test tests/CleverSys.Licensing.Tests/CleverSys.Licensing.Tests.csproj
 
+      # معمارية الطبقات + قواعد الـAPI (العنوان اللي الموبايل بياخده، السيرفر المحلي).
+      # كانت موجودة في الريبو بس مش بتتشغّل في CI.
+      - name: Architecture tests (layering rules)
+        run: dotnet test tests/CleverSys.ArchitectureTests/CleverSys.ArchitectureTests.csproj
+
+      - name: API tests (address resolver, local server)
+        run: dotnet test tests/CleverSys.Api.Tests/CleverSys.Api.Tests.csproj
+
   sql-integration:
     name: SQL integration on disposable LocalDB (Windows)
     runs-on: windows-latest
@@ -135,3 +143,30 @@ jobs:
             Write-Host "::error::فشل من غير اختبار مسمّى — آخر 40 سطر:`n$tail"
           }
           exit $code
+
+  mobile-tests:
+    name: Mobile tests (Flutter)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile/cleversys_mobile
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+
+      - name: Install packages
+        run: flutter pub get
+
+      - name: Analyze
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+
+      # اختبارات الوحدة والويدجت للتطبيق — نفس اللي بتتشغّل جوه بناء الـAPK،
+      # بس هنا على كل تغيير عشان تبان قبل الدمج مش بعده.
+      - name: Flutter tests
+        run: flutter test
