@@ -1515,3 +1515,38 @@ class StaleShift {
         hoursOpen: (j['hoursOpen'] as num?)?.toDouble() ?? 0,
       );
 }
+
+/// نوع مصروف في شاشة الاختيار.
+class ExpenseTypeOption {
+  ExpenseTypeOption({required this.id, required this.name});
+
+  final String id;
+  final String name;
+
+  factory ExpenseTypeOption.fromJson(Map<String, dynamic> j) => ExpenseTypeOption(
+        id: _s(j['id']),
+        name: _s(j['name']),
+      );
+}
+
+/// مصروف اتسجل من الموبايل.
+class CreatedExpense {
+  CreatedExpense({
+    required this.id,
+    required this.expenseTypeName,
+    required this.amount,
+    required this.hasReceipt,
+  });
+
+  final String id;
+  final String expenseTypeName;
+  final double amount;
+  final bool hasReceipt;
+
+  factory CreatedExpense.fromJson(Map<String, dynamic> j) => CreatedExpense(
+        id: _s(j['id']),
+        expenseTypeName: _s(j['expenseTypeName']),
+        amount: _d(j['amount']),
+        hasReceipt: j['hasReceipt'] == true,
+      );
+}

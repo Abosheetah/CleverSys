@@ -6,6 +6,7 @@ class Permissions {
   static const int items = 1 << 5;
   static const int customerLedger = 1 << 9;
   static const int suppliers = 1 << 13;
+  static const int expenses = 1 << 15;
   static const int shifts = 1 << 19;
   static const int reports = 1 << 20;
 

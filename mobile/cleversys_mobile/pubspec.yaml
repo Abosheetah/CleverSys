@@ -20,6 +20,9 @@ dependencies:
   mobile_scanner: ^7.0.1
   # مشاركة الإيصال من شاشة الفاتورة
   share_plus: ^11.0.0
+  # صورة إيصال المصروف من كاميرا/معرض الموبايل
+  image_picker: ^1.1.2
+  http_parser: ^4.0.2
 
 dev_dependencies:
   flutter_test:
