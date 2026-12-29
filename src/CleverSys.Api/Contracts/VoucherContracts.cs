@@ -47,3 +47,13 @@ public sealed record PartyPickerItem(
     string CompanyName,
     string? Mobile,
     decimal Balance);
+
+/// <summary>
+/// تعديل الحدود المرجعية للسندات. مفيش حدود منع: السند بيتسجّل عادي،
+/// وتعدّي أي حد مرجعي بيبعت إشعار للمالك والمدير.
+/// </summary>
+public sealed record VoucherReferenceLimitsRequest(
+    bool AlertEnabled,
+    decimal PerVoucher,
+    decimal PerEmployeeDaily,
+    decimal PerBranchDaily);

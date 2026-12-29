@@ -1,6 +1,7 @@
 using CleverSys.Api.Contracts;
 using CleverSys.Api.Security;
 using CleverSys.Application.Abstractions;
+using CleverSys.Application.Features.Notifications;
 using CleverSys.Application.Common;
 using CleverSys.Application.Features.CustomerPayments;
 using CleverSys.Application.Features.Customers;
@@ -122,6 +123,9 @@ public static class VoucherEndpoints
             var record = new IdempotencyRecord("receipt", dto.Id, dto.Number, dto.Amount, DateTime.UtcNow, user.Username, device);
             idempotency.Save($"receipt:{key}", record);
 
+            // الحدود المرجعية: مفيش منع للسند — بس لو تعدّى حد مرجعي بيوصل تنبيه للمالك والمدير.
+            await NotifyReferenceLimitsAsync(mediator, body.Amount, "receipt", dto.Number, body.CustomerId, ct);
+
             return Results.Ok(ToResponse(record, "receipt", alreadyProcessed: false));
         }).AddEndpointFilter(new RequirePermissionFilter(SystemPermission.CustomerPayments));
 
@@ -184,10 +188,62 @@ public static class VoucherEndpoints
             var record = new IdempotencyRecord("payment", dto.Id, dto.Number, dto.Amount, DateTime.UtcNow, user.Username, device);
             idempotency.Save($"payment:{key}", record);
 
+            // الحدود المرجعية: نفس القاعدة — تنبيه بس، مفيش رفض.
+            await NotifyReferenceLimitsAsync(mediator, body.Amount, "payment", record.Number, null, ct);
+
             return Results.Ok(ToResponse(record, "payment", alreadyProcessed: false));
         }).AddEndpointFilter(new RequirePermissionFilter(SystemPermission.SupplierPayments));
 
+        // الحدود المرجعية للسندات — قراءة وتعديل. مش حدود منع: تعدّيها بيبعت تنبيه بس.
+        vouchers.MapGet("/reference-limits", async (IMediator mediator, CancellationToken ct) =>
+        {
+            var result = await mediator.Send(new GetVoucherReferenceLimitsQuery(), ct);
+            return result.IsSuccess && result.Value is not null
+                ? Results.Ok(result.Value)
+                : ApiResponses.Failure(result.Error);
+        });
+
+        vouchers.MapPut("/reference-limits", async (
+            VoucherReferenceLimitsRequest body,
+            IMediator mediator,
+            CancellationToken ct) =>
+        {
+            var result = await mediator.Send(
+                new UpdateVoucherReferenceLimitsCommand(
+                    body.AlertEnabled, body.PerVoucher, body.PerEmployeeDaily, body.PerBranchDaily),
+                ct);
+
+            return result.IsSuccess && result.Value is not null
+                ? Results.Ok(result.Value)
+                : ApiResponses.Failure(result.Error);
+        });
+
         return app;
+    }
+
+    /// <summary>
+    /// تنبيه الحدود المرجعية — أي فشل هنا ميعطّلش السند: السند نفسه اترحّل خلاص،
+    /// والتنبيه مجرد إشارة للمالك والمدير.
+    /// </summary>
+    private static async Task NotifyReferenceLimitsAsync(
+        IMediator mediator,
+        decimal amount,
+        string kind,
+        string? voucherNumber,
+        Guid? customerId,
+        CancellationToken ct)
+    {
+        try
+        {
+            await mediator.Send(
+                new CheckVoucherReferenceLimitsCommand(
+                    decimal.Round(amount, 2), kind, voucherNumber ?? string.Empty, customerId),
+                ct);
+        }
+        catch
+        {
+            // مفيش تعطيل للسند لو التنبيه فشل.
+        }
     }
 
     private static int ClampLimit(int? limit) => limit is null or <= 0 ? 50 : Math.Min(limit.Value, 200);

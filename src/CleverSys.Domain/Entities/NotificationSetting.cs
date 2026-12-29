@@ -17,6 +17,23 @@ public class NotificationSetting : AuditableEntity
 
     public int InstallmentLeadDays { get; private set; } = DefaultLeadDays;
 
+    // حدود مرجعية للسندات — مش بتمنع أي سند، بس بتنبّه المالك والمدير لما يتعدّاها.
+    public const decimal DefaultVoucherPerVoucherReference = 2000m;
+    public const decimal DefaultVoucherPerEmployeeDailyReference = 1000m;
+    public const decimal DefaultVoucherPerBranchDailyReference = 10000m;
+
+    /// <summary>حد السند الواحد المرجعي — تعدّيه مش خطأ، بس بيتبعت تنبيه.</summary>
+    public decimal VoucherPerVoucherReference { get; private set; } = DefaultVoucherPerVoucherReference;
+
+    /// <summary>حد الموظف اليومي المرجعي (سندات قبض وصرف مع بعض).</summary>
+    public decimal VoucherPerEmployeeDailyReference { get; private set; } = DefaultVoucherPerEmployeeDailyReference;
+
+    /// <summary>حد الفرع اليومي المرجعي لكل السندات.</summary>
+    public decimal VoucherPerBranchDailyReference { get; private set; } = DefaultVoucherPerBranchDailyReference;
+
+    /// <summary>تفعيل تنبيه تعدّي الحدود المرجعية (مفيش منع خالص).</summary>
+    public bool VoucherAlertEnabled { get; private set; } = true;
+
     public bool WhatsAppEnabled { get; private set; }
 
     public string? AdminWhatsAppNumber { get; private set; }
@@ -137,4 +154,21 @@ public class NotificationSetting : AuditableEntity
 
     private static string NormalizeTemplate(string? value) =>
         string.IsNullOrWhiteSpace(value) ? DefaultWhatsAppMessageTemplate : value.Trim();
+
+    /// <summary>
+    /// تعديل الحدود المرجعية للسندات. صفر أو أقل معناه «الحد ده متفعّلش».
+    /// مفيش رفض للسند في أي حالة — التنبيه بس.
+    /// </summary>
+    public void SetVoucherReferenceLimits(
+        bool alertEnabled,
+        decimal perVoucher,
+        decimal perEmployeeDaily,
+        decimal perBranchDaily)
+    {
+        VoucherAlertEnabled = alertEnabled;
+        VoucherPerVoucherReference = perVoucher < 0m ? 0m : perVoucher;
+        VoucherPerEmployeeDailyReference = perEmployeeDaily < 0m ? 0m : perEmployeeDaily;
+        VoucherPerBranchDailyReference = perBranchDaily < 0m ? 0m : perBranchDaily;
+        Touch();
+    }
 }
