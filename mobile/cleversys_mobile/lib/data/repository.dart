@@ -98,7 +98,7 @@ class Repository {
   /// الموردون وأرصدتهم — «أنا دافع للمورد ده كام».
   Future<LoadResult<List<SupplierBalance>>> suppliers({String search = '', int limit = 100}) => _load(
         'suppliers',
-        '/api/suppliers',
+        '/api/suppliers/balances',
         (j) => (((j as Map<String, dynamic>)['items'] as List?) ?? const [])
             .map((e) => SupplierBalance.fromJson(e as Map<String, dynamic>))
             .toList(),
