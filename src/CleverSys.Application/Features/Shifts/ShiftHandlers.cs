@@ -79,6 +79,34 @@ public sealed record ShiftCloseSummaryDto(
 public sealed record GetShiftCloseSummaryQuery(Guid ShiftId)
     : IRequest<Result<ShiftCloseSummaryDto>>;
 
+/// <summary>
+/// مستند تسليم الوردية: الأرقام اللي الموظف بيسلّم على أساسها الدرج —
+/// فواتير ومرتجعات ومصاريف وتحصيلات، والرصيد المتوقع، والمعدود والفرق وسببه.
+/// بيشتغل للوردية المفتوحة (تسليم جاري) وللمقفولة (نسخة التسليم النهائية).
+/// </summary>
+public sealed record ShiftHandoverDto(
+    Guid ShiftId,
+    Guid UserId,
+    string CashierName,
+    DateTime OpenedAt,
+    DateTime? ClosedAt,
+    ShiftStatus Status,
+    decimal OpeningBalance,
+    int SalesCount,
+    decimal SalesTotal,
+    decimal ReturnsTotal,
+    decimal ExpensesTotal,
+    decimal CustomerPaymentsTotal,
+    decimal ExpectedCash,
+    decimal? CountedCash,
+    decimal? Difference,
+    string? DifferenceReason,
+    string? ForceClosedBy,
+    string? Notes,
+    IReadOnlyList<TreasuryMovementRowDto> Rows);
+
+public sealed record GetShiftHandoverQuery(Guid ShiftId) : IRequest<Result<ShiftHandoverDto>>;
+
 internal static class ShiftMapper
 {
     public static ShiftDto ToDto(CashierShift shift, string cashierName) => new(
@@ -113,7 +141,8 @@ public sealed class ShiftHandlers(
       IRequestHandler<GetOpenShiftQuery, Result<ShiftDto?>>,
       IRequestHandler<ListShiftsQuery, Result<PagedResult<ShiftDto>>>,
       IRequestHandler<ListOpenShiftsQuery, Result<IReadOnlyList<ShiftDto>>>,
-      IRequestHandler<GetShiftCloseSummaryQuery, Result<ShiftCloseSummaryDto>>
+      IRequestHandler<GetShiftCloseSummaryQuery, Result<ShiftCloseSummaryDto>>,
+      IRequestHandler<GetShiftHandoverQuery, Result<ShiftHandoverDto>>
 {
     public async Task<Result<ShiftDto>> Handle(OpenShiftCommand request, CancellationToken ct)
     {
@@ -272,6 +301,65 @@ public sealed class ShiftHandlers(
             rows.Sum(r => r.InAmount),
             rows.Sum(r => r.OutAmount),
             rows));
+    }
+
+    public async Task<Result<ShiftHandoverDto>> Handle(GetShiftHandoverQuery request, CancellationToken ct)
+    {
+        var shift = await shifts.Query()
+            .AsNoTracking()
+            .Include(s => s.Cashier)
+            .FirstOrDefaultAsync(s => s.Id == request.ShiftId && !s.IsDeleted, ct);
+
+        if (shift is null)
+        {
+            return Result<ShiftHandoverDto>.Failure("الوردية غير موجودة.");
+        }
+
+        var invoices = await salesInvoices.Query()
+            .AsNoTracking()
+            .Where(i => i.CashierShiftId == shift.Id && !i.IsDeleted)
+            .Select(i => new { i.Total })
+            .ToListAsync(ct);
+
+        // المرتجعات مش مربوطة برقم الوردية، فبنحسبها في نافذة وقت الوردية.
+        var windowEnd = shift.ClosedAt ?? DateTime.Now;
+        var returnsTotal = await salesReturns.Query()
+            .AsNoTracking()
+            .Where(r => !r.IsDeleted && r.ReturnDate >= shift.OpenedAt && r.ReturnDate <= windowEnd)
+            .SumAsync(r => (decimal?)r.Total, ct) ?? 0m;
+
+        var expensesTotal = await expenses.Query()
+            .AsNoTracking()
+            .Where(e => e.CashierShiftId == shift.Id && !e.IsDeleted)
+            .SumAsync(e => (decimal?)e.Amount, ct) ?? 0m;
+
+        var paymentsTotal = await customerPayments.Query()
+            .AsNoTracking()
+            .Where(p => p.CashierShiftId == shift.Id && !p.IsDeleted)
+            .SumAsync(p => (decimal?)p.Amount, ct) ?? 0m;
+
+        var expected = await CalculateExpectedCashAsync(shift, ct);
+
+        return Result<ShiftHandoverDto>.Success(new ShiftHandoverDto(
+            shift.Id,
+            shift.UserId,
+            shift.Cashier?.DisplayName ?? string.Empty,
+            shift.OpenedAt,
+            shift.ClosedAt,
+            shift.Status,
+            shift.OpeningBalance,
+            invoices.Count,
+            invoices.Sum(i => i.Total),
+            returnsTotal,
+            expensesTotal,
+            paymentsTotal,
+            expected,
+            shift.CountedCash,
+            shift.Difference,
+            shift.DifferenceReason,
+            shift.ForceClosedBy,
+            shift.Notes,
+            []));
     }
 
     private async Task<decimal> CalculateExpectedCashAsync(CashierShift shift, CancellationToken ct)
