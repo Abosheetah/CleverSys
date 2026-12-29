@@ -196,18 +196,19 @@ public static class SaleEndpoints
 
             // قاعدة صاحب المحل: الوردية المفتوحة على النظام لازم تكون وردية اللي داخل.
             // لو فيه وردية مفتوحة على اسم حد تاني (حتى مدير النظام) البيع بيترفض —
-            // الفحص هنا على السيرفر كمان، مش في التطبيق بس.
-            if (!CanApproveDiscount(user.Role))
+            // الفحص هنا على السيرفر كمان، مش في التطبيق بس. القاعدة نفسها في
+            // ShiftOwnershipPolicy ومغطاة باختبارات وحدة.
+            if (!ShiftOwnershipPolicy.CanUseAnyShift(user.Role))
             {
                 var openResult = await mediator.Send(new ListOpenShiftsQuery(), ct);
-                if (openResult.IsSuccess && openResult.Value is { } openShiftsList)
+                var blockReason = ShiftOwnershipPolicy.ForeignShiftBlockReason(
+                    user.Role,
+                    userId,
+                    openResult.IsSuccess ? openResult.Value : null);
+
+                if (blockReason is not null)
                 {
-                    var foreign = openShiftsList.FirstOrDefault(s => s.UserId != userId);
-                    if (foreign is not null)
-                    {
-                        return ApiResponses.Forbidden(
-                            $"الوردية المفتوحة على اسم {foreign.CashierName} — لازم تسجّل الدخول من حساب صاحب الوردية.");
-                    }
+                    return ApiResponses.Forbidden(blockReason);
                 }
             }
 
