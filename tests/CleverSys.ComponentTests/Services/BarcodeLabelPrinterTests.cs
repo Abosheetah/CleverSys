@@ -173,7 +173,7 @@ public class BarcodeLabelPrinterTests
     }
 
     private BarcodeLabelPrinter Printer() =>
-        new(_zplBuilder, _tsplBuilder, _imageRenderer, _transport, _printers);
+        new(_zplBuilder, _tsplBuilder, _imageRenderer, _transport, _printers, new FakeLabelDisplayOptions());
 
     private static PrintJobDto Job(int copies = 1) => new(
         Guid.NewGuid(),
@@ -246,5 +246,11 @@ public class BarcodeLabelPrinterTests
             LastDisplay = display;
             return Result;
         }
+    }
+
+    /// <summary>خيارات عرض ثابتة — من غير قراءة إعدادات الجهاز (اللي بتلمس GDI/COM).</summary>
+    private sealed class FakeLabelDisplayOptions : ILabelDisplayOptionsProvider
+    {
+        public LabelDisplayOptions Get() => new();
     }
 }

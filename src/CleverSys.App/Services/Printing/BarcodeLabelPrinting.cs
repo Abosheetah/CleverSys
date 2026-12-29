@@ -207,15 +207,32 @@ public interface IBarcodeLabelPrinter
 /// لو فيه عربي: النص بيترسم صورة وتتبعت BITMAP (TSPL) أو ^GFA (ZPL)، والباركود بيفضل أمر الطابعة الأصلي.
 /// الإرسال هو آخر خطوة — أي استثناء بيطلع للعامل اللي بيسجّل المهمة فاشلة مع LastError.
 /// </summary>
+/// <summary>
+/// خيارات عرض الملصق (محاذاة/ألوان) — واجهة صغيرة عشان الاختبارات ما تحتاجش
+/// تقرا إعدادات الطابعة الحقيقية أو تلمس GDI/COM وقت الرسم.
+/// </summary>
+public interface ILabelDisplayOptionsProvider
+{
+    LabelDisplayOptions Get();
+}
+
+/// <summary>التنفيذ الحقيقي: بيقرأ إعدادات طباعة الريسيت من الجهاز.</summary>
+public sealed class ReceiptPrinterLabelDisplayOptions : ILabelDisplayOptionsProvider
+{
+    public LabelDisplayOptions Get() => new ReceiptPrinterSetting().GetLabelDisplay();
+}
+
 public sealed class BarcodeLabelPrinter(
     ILabelZplBuilder zplBuilder,
     ILabelTsplBuilder tsplBuilder,
     ILabelImageRenderer imageRenderer,
     IRawPrinterTransport transport,
-    IInstalledPrinterProvider printers) : IBarcodeLabelPrinter
+    IInstalledPrinterProvider printers,
+    ILabelDisplayOptionsProvider? displayOptions = null) : IBarcodeLabelPrinter
 {
     /// <summary>شكل الملصق المحلي (محاذاة/ألوان) من print-settings.json — نفس اللي المعاينة بتستخدمه.</summary>
-    private static LabelDisplayOptions DisplayOptions => new ReceiptPrinterSetting().GetLabelDisplay();
+    private LabelDisplayOptions DisplayOptions =>
+        (displayOptions ?? new ReceiptPrinterLabelDisplayOptions()).Get();
 
     public LabelPrintOutcome Print(PrintJobDto job, LabelTemplateDto template, PrinterConfigurationDto printer, LabelContent content)
     {
