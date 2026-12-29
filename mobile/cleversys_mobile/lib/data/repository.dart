@@ -384,6 +384,56 @@ class Repository {
     return null;
   }
 
+  /// خطط التقسيط غير المكتملة (أو الكل مع includeCompleted).
+  Future<List<InstallmentPlanSummary>> installmentPlans({
+    bool includeCompleted = false,
+    String? search,
+  }) async {
+    final json = await api.getJson('/api/installments/plans', query: {
+      'includeCompleted': '$includeCompleted',
+      if (search != null && search.trim().isNotEmpty) 'q': search.trim(),
+    });
+    final items = (json['items'] as List?) ?? const [];
+    return items
+        .map((e) => InstallmentPlanSummary.fromJson((e as Map).cast<String, dynamic>()))
+        .toList();
+  }
+
+  /// خطة تقسيط بكل أقساطها.
+  Future<InstallmentPlanDetail> installmentPlan(String planId) async {
+    final json = await api.getJson('/api/installments/plans/$planId');
+    return InstallmentPlanDetail.fromJson(json);
+  }
+
+  /// تسجيل دفعة قسط.
+  Future<InstallmentPlanDetail> recordInstallmentPayment({
+    required String planId,
+    required int sequence,
+    required double amount,
+    String? notes,
+  }) async {
+    final json = await api.postJson('/api/installments/plans/$planId/payments', {
+      'sequence': sequence,
+      'amount': amount,
+      'notes': notes,
+    });
+    return InstallmentPlanDetail.fromJson((json as Map).cast<String, dynamic>());
+  }
+
+  /// الأقساط المستحقة في مدى تاريخي.
+  Future<List<DueInstallment>> dueInstallments({DateTime? from, DateTime? to}) async {
+    final start = from ?? DateTime.now();
+    final end = to ?? start.add(const Duration(days: 30));
+    final json = await api.getJson('/api/installments/due', query: {
+      'from': start.toIso8601String().split('T').first,
+      'to': end.toIso8601String().split('T').first,
+    });
+    final items = (json['items'] as List?) ?? const [];
+    return items
+        .map((e) => DueInstallment.fromJson((e as Map).cast<String, dynamic>()))
+        .toList();
+  }
+
   /// أنواع المصروفات لشاشة المصروف.
   Future<List<ExpenseTypeOption>> expenseTypes() async {
     final json = await api.getRaw('/api/expenses/types');

@@ -1550,3 +1550,135 @@ class CreatedExpense {
         hasReceipt: j['hasReceipt'] == true,
       );
 }
+
+/// خطة تقسيط في القايمة.
+class InstallmentPlanSummary {
+  InstallmentPlanSummary({
+    required this.id,
+    required this.invoiceNumber,
+    required this.customerName,
+    required this.financedAmount,
+    required this.totalPaid,
+    required this.paidCount,
+    required this.overdueCount,
+    required this.pendingCount,
+    required this.isCompleted,
+  });
+
+  final String id;
+  final String invoiceNumber;
+  final String customerName;
+  final double financedAmount;
+  final double totalPaid;
+  final int paidCount;
+  final int overdueCount;
+  final int pendingCount;
+  final bool isCompleted;
+
+  double get remaining => financedAmount - totalPaid;
+
+  factory InstallmentPlanSummary.fromJson(Map<String, dynamic> j) => InstallmentPlanSummary(
+        id: _s(j['id']),
+        invoiceNumber: _s(j['invoiceNumber']),
+        customerName: _s(j['customerName']),
+        financedAmount: _d(j['financedAmount']),
+        totalPaid: _d(j['totalPaid']),
+        paidCount: (j['paidCount'] as num?)?.toInt() ?? 0,
+        overdueCount: (j['overdueCount'] as num?)?.toInt() ?? 0,
+        pendingCount: (j['pendingCount'] as num?)?.toInt() ?? 0,
+        isCompleted: j['isCompleted'] == true,
+      );
+}
+
+/// قسط واحد في الخطة.
+class InstallmentRow {
+  InstallmentRow({
+    required this.sequence,
+    required this.dueDate,
+    required this.amount,
+    required this.paidAmount,
+    required this.isPaid,
+  });
+
+  final int sequence;
+  final DateTime? dueDate;
+  final double amount;
+  final double paidAmount;
+  final bool isPaid;
+
+  double get remaining => amount - paidAmount;
+
+  factory InstallmentRow.fromJson(Map<String, dynamic> j) => InstallmentRow(
+        sequence: (j['sequence'] as num?)?.toInt() ?? 0,
+        dueDate: _dt(j['dueDate']),
+        amount: _d(j['amount']),
+        paidAmount: _d(j['paidAmount']),
+        isPaid: j['isPaid'] == true,
+      );
+}
+
+/// خطة تقسيط بكل أقساطها.
+class InstallmentPlanDetail {
+  InstallmentPlanDetail({
+    required this.id,
+    required this.invoiceNumber,
+    required this.customerName,
+    required this.financedAmount,
+    required this.totalPaid,
+    required this.isCompleted,
+    required this.installments,
+  });
+
+  final String id;
+  final String invoiceNumber;
+  final String customerName;
+  final double financedAmount;
+  final double totalPaid;
+  final bool isCompleted;
+  final List<InstallmentRow> installments;
+
+  double get remaining => financedAmount - totalPaid;
+
+  factory InstallmentPlanDetail.fromJson(Map<String, dynamic> j) => InstallmentPlanDetail(
+        id: _s(j['id']),
+        invoiceNumber: _s(j['invoiceNumber']),
+        customerName: _s(j['customerName']),
+        financedAmount: _d(j['financedAmount']),
+        totalPaid: _d(j['totalPaid']),
+        isCompleted: j['isCompleted'] == true,
+        installments: ((j['installments'] as List?) ?? const [])
+            .map((e) => InstallmentRow.fromJson((e as Map).cast<String, dynamic>()))
+            .toList(),
+      );
+}
+
+/// قسط مستحق في مدى تاريخي.
+class DueInstallment {
+  DueInstallment({
+    required this.planId,
+    required this.invoiceNumber,
+    required this.customerName,
+    required this.sequence,
+    required this.dueDate,
+    required this.remaining,
+    required this.status,
+  });
+
+  final String planId;
+  final String invoiceNumber;
+  final String customerName;
+  final int sequence;
+  final DateTime? dueDate;
+  final double remaining;
+  final String status;
+
+  factory DueInstallment.fromJson(Map<String, dynamic> j) => DueInstallment(
+        planId: _s(j['planId']),
+        invoiceNumber: _s(j['invoiceNumber']),
+        customerName: _s(j['customerName']),
+        sequence: (j['sequence'] as num?)?.toInt() ?? 0,
+        dueDate: _dt(j['dueDate']),
+        remaining: _d(j['remaining']),
+        status: _s(j['status']),
+      );
+}

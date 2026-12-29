@@ -11,6 +11,7 @@ import 'shift_report_screen.dart';
 import 'today_screen.dart';
 import 'vouchers_screen.dart';
 import 'expense_screen.dart';
+import 'installments_screen.dart';
 
 /// الشاشة الرئيسية: التابات بتتحدد بصلاحيات اللي داخل.
 /// الكاشير بيشوف البيع وورديته، وصاحب المحل بيشوف النهاردة كمان.
@@ -81,6 +82,15 @@ class _HomeScreenState extends State<HomeScreen> {
             icon: Icons.account_balance_wallet_outlined,
             selectedIcon: Icons.account_balance_wallet,
             builder: _debtsTab,
+          ),
+        // التقسيط: خطط الأقساط وتسجيل دفعة قسط من الموبايل.
+        if (state.canUseInstallments)
+          const _HomeTab(
+            key: 'installments',
+            title: 'التقسيط',
+            icon: Icons.event_repeat_outlined,
+            selectedIcon: Icons.event_repeat,
+            builder: _installmentsTab,
           ),
         // مصروف: الكاشير بحد ٥٠٠ جنيه، وصاحب المحل والمدير من غير حد.
         if (state.canUseExpenses)
@@ -275,6 +285,8 @@ class _HomeScreenState extends State<HomeScreen> {
   static Widget _vouchersTab(AppState state) => VouchersScreen(state: state);
 
   static Widget _expenseTab(AppState state) => ExpenseScreen(state: state);
+
+  static Widget _installmentsTab(AppState state) => InstallmentsScreen(state: state);
 }
 
 class _HomeTab {
