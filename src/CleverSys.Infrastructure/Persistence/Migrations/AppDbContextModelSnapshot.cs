@@ -1487,6 +1487,59 @@ namespace CleverSys.Infrastructure.Persistence.Migrations
                     b.ToTable("ItemBarcodes", (string)null);
                 });
 
+            modelBuilder.Entity("CleverSys.Domain.Entities.ItemPriceChangeLog", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("ChangedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("ChangedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ChangedByUsername")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedBy")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<Guid>("ItemId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("ModifiedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ModifiedBy")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<decimal>("NewPrice")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("decimal(19,4)");
+
+                    b.Property<decimal>("OldPrice")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("decimal(19,4)");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ItemId", "ChangedAt");
+
+                    b.ToTable("ItemPriceChangeLogs", (string)null);
+                });
+
             modelBuilder.Entity("CleverSys.Domain.Entities.ItemUnit", b =>
                 {
                     b.Property<Guid>("Id")
@@ -4309,6 +4362,17 @@ namespace CleverSys.Infrastructure.Persistence.Migrations
                     b.Navigation("Item");
 
                     b.Navigation("ItemUnit");
+                });
+
+            modelBuilder.Entity("CleverSys.Domain.Entities.ItemPriceChangeLog", b =>
+                {
+                    b.HasOne("CleverSys.Domain.Entities.Item", "Item")
+                        .WithMany()
+                        .HasForeignKey("ItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Item");
                 });
 
             modelBuilder.Entity("CleverSys.Domain.Entities.ItemUnit", b =>
