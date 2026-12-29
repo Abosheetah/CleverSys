@@ -115,4 +115,23 @@ jobs:
         run: dotnet workload install maui-windows
 
       - name: Component tests
-        run: dotnet test tests/CleverSys.ComponentTests/CleverSys.ComponentTests.csproj
+        shell: pwsh
+        run: |
+          dotnet test tests/CleverSys.ComponentTests/CleverSys.ComponentTests.csproj --logger "console;verbosity=normal" 2>&1 | Tee-Object -FilePath components.log
+          $code = $LASTEXITCODE
+          $lines = Get-Content components.log
+          $found = $false
+          for ($i = 0; $i -lt $lines.Count; $i++) {
+            if ($lines[$i] -match '^\s*Failed\s+CleverSys\.') {
+              $found = $true
+              $end = [Math]::Min($i + 10, $lines.Count - 1)
+              $detail = ($lines[$i..$end] | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' }) -join ' | '
+              Write-Host "::error::$detail"
+            }
+          }
+          if (-not $found) {
+            # مفيش اسم اختبار فاشل لكن العملية رجعت بخطأ: بنطبع آخر 40 سطر عشان السبب يبان.
+            $tail = ($lines | Select-Object -Last 40) -join "`n"
+            Write-Host "::error::فشل من غير اختبار مسمّى — آخر 40 سطر:`n$tail"
+          }
+          exit $code
