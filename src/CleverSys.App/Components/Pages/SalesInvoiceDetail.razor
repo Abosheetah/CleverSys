@@ -509,6 +509,12 @@
             return;
         }
 
+        if (string.IsNullOrWhiteSpace(returnNote))
+        {
+            saveError = "سبب المرتجع إلزامي — اكتب سبب واضح.";
+            return;
+        }
+
         busy = true;
         try
         {
@@ -516,7 +522,8 @@
                 invoice.Id,
                 invoice.WarehouseId,
                 string.IsNullOrWhiteSpace(returnNote) ? null : returnNote.Trim(),
-                items));
+                items,
+                Reason: returnNote.Trim()));
 
             if (result.IsSuccess)
             {
