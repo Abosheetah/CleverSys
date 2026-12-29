@@ -204,7 +204,7 @@ public sealed class ApiEndToEndTests(ApiE2EFixture fixture)
     {
         using var client = await fixture.LoginAsync(fixture.AdminUsername, fixture.AdminPassword, "e2e-device-read");
 
-        var items = await client.GetAsync("/api/items?q=&limit=5");
+        var items = await client.GetAsync("/api/sale/items?q=&limit=5");
         Assert.Equal(HttpStatusCode.OK, items.StatusCode);
 
         var dashboard = await client.GetAsync("/api/dashboard");
@@ -212,10 +212,11 @@ public sealed class ApiEndToEndTests(ApiE2EFixture fixture)
     }
 
     [Fact]
-    public async Task Cashier_WithoutSupplierPermission_Gets403()
+    public async Task Cashier_OnManagerOnlyEndpoint_Gets403()
     {
         using var client = await fixture.LoginAsync(fixture.CashierUsername, fixture.CashierPin, "e2e-device-cashier");
 
+        // قوائم اختيار السندات لصاحب المحل/المدير بس — الكاشير بياخد 403 برسالة عربية.
         var response = await client.GetAsync("/api/suppliers");
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);

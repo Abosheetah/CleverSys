@@ -20,7 +20,8 @@ public static class SupplierEndpoints
         var api = app.MapGroup("/api").AddEndpointFilter<ApiAuthFilter>();
 
         // ١) الموردون وأرصدتهم — «أنا دافع للمورد ده كام»
-        api.MapGet("/suppliers", async (string? q, int? page, int? pageSize, IMediator mediator, CancellationToken ct) =>
+        // (المسار /api/suppliers محجوز لقوائم اختيار السندات، فالقايمة الكاملة هنا باسم واضح.)
+        api.MapGet("/suppliers/balances", async (string? q, int? page, int? pageSize, IMediator mediator, CancellationToken ct) =>
                 await ApiResponses.SendAsync(
                     mediator,
                     new ListSuppliersQuery(q, Math.Max(1, page ?? 1), ClampPageSize(pageSize)),
