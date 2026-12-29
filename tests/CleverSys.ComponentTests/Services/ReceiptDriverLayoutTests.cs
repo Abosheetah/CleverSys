@@ -126,7 +126,10 @@ public class ReceiptDriverLayoutTests
         // (الدرايفر بياخد رقم الفرع لو رقم الشركة فاضي — وده سلوك مقصود).
         var emptyBranch = TestData.Branch(taxReg: null, withContact: false, header: "فرع صغير");
 
-        var text = string.Join("\n", Layout(profile: minimal, branch: emptyBranch).Select(l => l.Text));
+        // مستند فاضي كذلك: العميل والإجماليات مش موجودة، فما لازمش يطلع لهم سطر بعنوان فاضي.
+        var emptyDocument = new ReceiptDocumentData(new List<KeyValuePair<string, decimal>>(), DocumentDate);
+
+        var text = string.Join("\n", Layout(profile: minimal, document: emptyDocument, branch: emptyBranch).Select(l => l.Text));
 
         Assert.Contains("محل صغير", text);
         Assert.DoesNotContain("الرقم الضريبي", text);

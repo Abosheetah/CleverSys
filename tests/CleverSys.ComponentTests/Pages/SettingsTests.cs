@@ -20,6 +20,20 @@ public class SettingsTests
     private static IElement Card(IRenderedComponent<CleverSys.App.Components.Pages.Settings> cut, string title) =>
         cut.FindAll(".form-row-card").First(card => card.QuerySelector(".row-title")?.TextContent.Trim() == title);
 
+    /// <summary>
+    /// كل إدخال بيتاخد من الشجرة الحالية قبل ما يتحفّز مباشرة: بعد أول @bind الصفحة بتعيد الرسم،
+    /// والعنصر القديم بيبقى بدون معالج أحداث (UnknownEventHandlerIdException).
+    /// </summary>
+    private static Task TypeInto(IRenderedComponent<CleverSys.App.Components.Pages.Settings> cut, string card, int inputIndex, string value) =>
+        cut.InvokeAsync(() => Card(cut, card).QuerySelectorAll("input")[inputIndex]
+            .TriggerEvent("oninput", new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = value }));
+
+    private static Task ChooseParent(IRenderedComponent<CleverSys.App.Components.Pages.Settings> cut, string card, string value) =>
+        cut.InvokeAsync(() => Card(cut, card).QuerySelector("select")!.Change(value));
+
+    private static Task ClickPrimary(IRenderedComponent<CleverSys.App.Components.Pages.Settings> cut, string card) =>
+        cut.InvokeAsync(() => Card(cut, card).QuerySelector(".form-actions .btn-primary")!.Click());
+
     [Fact]
     public async Task Settings_Loading_ShowsWaitingCard()
     {
@@ -81,7 +95,7 @@ public class SettingsTests
     }
 
     [Fact]
-    public void Settings_AddCategoryWithParent_SendsCommandShowsSuccessAndReloads()
+    public async Task Settings_AddCategoryWithParent_SendsCommandShowsSuccessAndReloads()
     {
         var root = TestData.Category(name: "أصناف عامة", code: "GEN");
         var baseData = TestData.BaseData(categories: new() { root });
@@ -92,11 +106,10 @@ public class SettingsTests
 
         cut.WaitForAssertion(() => Assert.Equal(10, cut.FindAll(".form-row-card").Count));
 
-        var card = Card(cut, "التصنيفات");
-        card.QuerySelectorAll("input")[0].TriggerEvent("oninput", new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = "C101" });
-        card.QuerySelectorAll("input")[1].TriggerEvent("oninput", new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = "منظفات" });
-        card.QuerySelector("select")!.Change(root.Id.ToString());
-        card.QuerySelector(".form-actions .btn-primary")!.Click();
+        await TypeInto(cut, "التصنيفات", 0, "C101");
+        await TypeInto(cut, "التصنيفات", 1, "منظفات");
+        await ChooseParent(cut, "التصنيفات", root.Id.ToString());
+        await ClickPrimary(cut, "التصنيفات");
 
         cut.WaitForAssertion(() => Assert.Contains("تمت إضافة التصنيف بنجاح.",
             Card(cut, "التصنيفات").QuerySelector(".form-msg.text-ok")!.TextContent));
@@ -107,7 +120,7 @@ public class SettingsTests
     }
 
     [Fact]
-    public void Settings_AddWarehouseFailure_ShowsServerError()
+    public async Task Settings_AddWarehouseFailure_ShowsServerError()
     {
         var (ctx, sender, _) = ComponentTestFactory.Create(
             sender: s => s.Returns<ListBaseDataQuery, ListBaseDataListDto>(TestData.BaseData())
@@ -116,10 +129,9 @@ public class SettingsTests
 
         cut.WaitForAssertion(() => Assert.Equal(10, cut.FindAll(".form-row-card").Count));
 
-        var card = Card(cut, "المخازن");
-        card.QuerySelectorAll("input")[0].TriggerEvent("oninput", new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = "" });
-        card.QuerySelectorAll("input")[1].TriggerEvent("oninput", new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = "مخزن تجريبي" });
-        card.QuerySelector(".form-actions .btn-primary")!.Click();
+        await TypeInto(cut, "المخازن", 0, string.Empty);
+        await TypeInto(cut, "المخازن", 1, "مخزن تجريبي");
+        await ClickPrimary(cut, "المخازن");
 
         cut.WaitForAssertion(() => Assert.Contains("كود المخزن مطلوب.",
             Card(cut, "المخازن").QuerySelector(".form-msg.text-danger")!.TextContent));
