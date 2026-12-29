@@ -883,7 +883,10 @@ public sealed class NewFeaturesTests(TestFixture fixture)
             .ToListAsync();
         foreach (var shift in openShifts)
         {
-            var closed = await sender.Send(new CloseShiftCommand(shift.Id, CountedCash: 0m));
+            var closed = await sender.Send(new CloseShiftCommand(
+                shift.Id,
+                CountedCash: 0m,
+                DifferenceReason: "إقفال الوردية في الاختبار — كل النقدية اتقفلت على الصفر"));
             Assert.True(closed.IsSuccess, closed.Error);
         }
 

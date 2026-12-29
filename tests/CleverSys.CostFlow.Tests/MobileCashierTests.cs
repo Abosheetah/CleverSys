@@ -150,7 +150,7 @@ public sealed class MobileCashierTests
         // مفيش قيود مرحّلة ولا حساب خزنة مضبوط: المتوقع = رصيد البداية (100)،
         // والكاشير عدّ 95 يبقى الفرق -5 (عجز).
         var closed = await handler.Handle(
-            new CloseShiftCommand(opened.Value!.Id, 95m, "نقص 5 جنيه"),
+            new CloseShiftCommand(opened.Value!.Id, 95m, "نقص 5 جنيه", DifferenceReason: "عجز ٥ جنيه في الدرج"),
             CancellationToken.None);
 
         Assert.True(closed.IsSuccess);
@@ -261,5 +261,6 @@ public sealed class MobileCashierTests
         new Repository<JournalEntry>(context),
         new Repository<User>(context),
         new NoAccountDefaults(),
-        new UnitOfWork(context));
+        new UnitOfWork(context),
+        new FakeUser(UserRole.Admin));
 }

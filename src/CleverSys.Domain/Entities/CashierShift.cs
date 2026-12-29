@@ -23,6 +23,14 @@ public class CashierShift : AuditableEntity
     public ShiftStatus Status { get; private set; } = ShiftStatus.Open;
     public string? Notes { get; private set; }
 
+    /// <summary>سبب الفرق عند الإقفال — إلزامي لو النقدية المعدودة مش مطابقة للمتوقع.</summary>
+    public string? DifferenceReason { get; private set; }
+
+    /// <summary>مين اللي قفل الوردية بالإجبار (صاحب المحل/المدير) لو مش صاحبها.</summary>
+    public string? ForceClosedBy { get; private set; }
+
+    public const int DifferenceReasonMaxLength = 300;
+
     public decimal? Difference => CountedCash is null ? null : CountedCash.Value - ExpectedCash;
 
     protected CashierShift()
@@ -46,7 +54,12 @@ public class CashierShift : AuditableEntity
         return new CashierShift(userId, openedAt ?? DateTime.Now, openingBalance);
     }
 
-    public void Close(decimal expectedCash, decimal countedCash, string? notes = null)
+    public void Close(
+        decimal expectedCash,
+        decimal countedCash,
+        string? notes = null,
+        string? differenceReason = null,
+        string? forceClosedBy = null)
     {
         if (Status == ShiftStatus.Closed)
         {
@@ -58,9 +71,18 @@ public class CashierShift : AuditableEntity
             throw new ArgumentOutOfRangeException(nameof(countedCash), "النقود المعدودة لا يمكن أن تكون سالبة.");
         }
 
+        var difference = countedCash - expectedCash;
+        if (difference != 0 && string.IsNullOrWhiteSpace(differenceReason))
+        {
+            // الفرق بدون سبب = الدرج مش مطابق ومحدش مسؤول: ممنوع الإقفال.
+            throw new InvalidOperationException("لازم تكتب سبب الفرق بين المتوقع والمعدود قبل إقفال الوردية.");
+        }
+
         ExpectedCash = expectedCash;
         CountedCash = countedCash;
         Notes = notes;
+        DifferenceReason = string.IsNullOrWhiteSpace(differenceReason) ? null : differenceReason.Trim();
+        ForceClosedBy = string.IsNullOrWhiteSpace(forceClosedBy) ? null : forceClosedBy.Trim();
         ClosedAt = DateTime.Now;
         Status = ShiftStatus.Closed;
         Touch();
