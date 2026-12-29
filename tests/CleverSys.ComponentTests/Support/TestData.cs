@@ -815,9 +815,13 @@ public static class TestData
         BarcodeSymbology barcodeType = BarcodeSymbology.Code128,
         bool includePrice = true,
         Guid? printerConfigurationId = null,
-        int barcodeHeight = 50) =>
+        int barcodeHeight = 50,
+        bool includeExpiryDate = false,
+        bool includeWarehouse = false,
+        bool includeLocation = false) =>
         new(id ?? Guid.NewGuid(), name, description, LabelTemplateType.ZPL,
-            ReceiptDocumentType.None, printerConfigurationId, 1, includePrice, false, false, false,
+            ReceiptDocumentType.None, printerConfigurationId, 1, includePrice, includeExpiryDate,
+            includeWarehouse, includeLocation,
             "barcode,name,price,expiry,warehouse,location", "Arial", 10, false, barcodeHeight, 2,
             barcodeType, 1, true);
 }
