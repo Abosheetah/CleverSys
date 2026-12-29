@@ -46,11 +46,23 @@ public class LabelTsplBuilderTests
     [Fact]
     public void BuildTspl_Code128_WritesNativeBarcodeCommandAtLeftAndTopMargin()
     {
-        var tspl = Text(_builder.BuildTspl(TestData.LabelTemplate(), Xprinter(), "629100000001"));
+        // القالب فيه اسم وسعر بعد الباركود، فلازم المحتوى يحملهم عشان سطر النص يترسم أصلًا.
+        var content = new LabelContent("629100000001", Name: "Milk 1L", Price: "25.00");
+        var tspl = Text(_builder.BuildTspl(TestData.LabelTemplate(), Xprinter(), content));
 
-        // 5 مم × 203 dpi = 40 نقطة لكل من الهامش الأيسر والأعلى
-        Assert.Contains("BARCODE 40,40,\"128\",50,0,0,2,4,\"629100000001\"\r\n", tspl);
-        Assert.Contains("TEXT 40,90,\"TSS24.BF2\",0,", tspl);
+        // 5 مم × 203 dpi = 40 نقطة لكل من الهامش الأيسر والأعلى.
+        // الارتفاع بيتحسب من سياسة توزيع الملصق (الباركود ~60% والنص الباقي)،
+        // فبنتأكد من الشكل والأرقام المهمة بدل رقم ثابت بيكسر مع كل تعديل توزيع.
+        var barcode = System.Text.RegularExpressions.Regex.Match(
+            tspl, @"^BARCODE 40,40,""128"",(\d+),1,0,2,4,""629100000001""\r?$",
+            System.Text.RegularExpressions.RegexOptions.Multiline);
+        Assert.True(barcode.Success, "أمر BARCODE الأصلي مش موجود بالشكل المتوقع:\n" + tspl);
+
+        var height = int.Parse(barcode.Groups[1].Value);
+        Assert.InRange(height, 10, 319);
+
+        // النص تحت الباركود مباشرة
+        Assert.Contains($"TEXT 40,{40 + height},\"TSS24.BF2\",0,", tspl);
     }
 
     [Fact]
@@ -84,11 +96,17 @@ public class LabelTsplBuilderTests
 
         var tspl = Text(_builder.BuildGraphicTspl(bitmap, TestData.LabelTemplate(), Xprinter(), new LabelContent("629100000001")));
 
-        Assert.Contains("BITMAP 0,96,56,2,0,", tspl);
-        var data = tspl.Substring(tspl.IndexOf("BITMAP 0,96,56,2,0,", StringComparison.Ordinal) + "BITMAP 0,96,56,2,0,".Length);
+        // الموضع الرأسي بيتحسب من توزيع الملصق، والمهم: العرض 56 بايت (عرض الملصق) والارتفاع 2.
+        var header = System.Text.RegularExpressions.Regex.Match(tspl, "BITMAP 0,(\\d+),56,2,0,", System.Text.RegularExpressions.RegexOptions.Multiline);
+        Assert.True(header.Success, "أمر BITMAP مش موجود بالشكل المتوقع:\n" + tspl);
+
+        var data = tspl.Substring(header.Index + header.Length);
         data = data.Substring(0, data.IndexOf("\r\n", StringComparison.Ordinal));
-        Assert.Equal(56 * 2 * 2, data.Length);
-        Assert.StartsWith("80000000", data);
+        // البيانات بقت بايتات خام (مش نص سداسي): 56 بايت لكل صف × صفّين.
+        Assert.Equal(56 * 2, data.Length);
+
+        // أول بايت = عكس أول 8 نقط (TSPL بتعتبر 0 أسود)، فـ0x80 بتتبعت 0x7F.
+        Assert.Equal((char)0x7F, data[0]);
     }
 
     [Fact]

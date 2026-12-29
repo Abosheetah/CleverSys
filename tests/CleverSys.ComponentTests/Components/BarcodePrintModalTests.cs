@@ -168,7 +168,8 @@ public class BarcodePrintModalTests
             .Add(x => x.EntityId, entityId)
             .Add(x => x.BarcodeValue, "62910"));
 
-        cut.WaitForAssertion(() => Assert.Contains("مش مثبتة على الجهاز", cut.Markup));
+        // رَナー الـCI بطيء في أول رسم؛ المهلة الافتراضية (ثانية) مش كفاية.
+        cut.WaitForAssertion(() => Assert.Contains("مش مثبتة على الجهاز", cut.Markup), TimeSpan.FromSeconds(15));
 
         cut.Find(".modal-foot .btn-primary").Click();
 

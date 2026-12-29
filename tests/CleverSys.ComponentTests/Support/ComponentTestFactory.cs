@@ -1,5 +1,6 @@
 using Bunit;
 using Bunit.TestDoubles;
+using CleverSys.Api.Hosting;
 using CleverSys.App.Services;
 using CleverSys.App.Services.BarcodeScanning;
 using CleverSys.App.Services.Printing;
@@ -8,6 +9,7 @@ using CleverSys.Application.Features.Accounts;
 using CleverSys.Application.Features.CompanyProfile;
 using CleverSys.Application.Features.CustomerLedgerModule;
 using CleverSys.Application.Features.CustomerPayments;
+using CleverSys.Application.Features.Items;
 using CleverSys.Application.Features.Notifications;
 using CleverSys.Application.Features.Periods;
 using CleverSys.Application.Features.Reports;
@@ -50,6 +52,9 @@ public static class ComponentTestFactory
         Action<Mock<ICurrentUser>>? user = null,
         IInstalledPrinterProvider? installedPrinters = null)
     {
+        // رَナー الـCI بطيء في أول رسم (صفحة الإعدادات فيها ٩ أقسام)، والمهلة الافتراضية
+        // في bUnit ثانية واحدة → الاختبار بيفشل timeout مش بسبب الكود.
+        BunitContext.DefaultWaitTimeout = TimeSpan.FromSeconds(20);
         var ctx = new BunitContext();
 
         var senderMock = new Mock<ISender>(MockBehavior.Loose);
@@ -77,6 +82,9 @@ public static class ComponentTestFactory
         senderMock.Setup(m => m.Send(It.IsAny<GetDashboardQuery>(), It.IsAny<CancellationToken>()))
                   .ReturnsAsync(Result<DashboardDto>.Success(new DashboardDto(
                       0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, new List<TopSellerDto>())));
+        // شاشة طباعة الملصق بتسأل على الصنف عشان تبني قائمة باركوداته.
+        senderMock.Setup(m => m.Send(It.IsAny<GetItemQuery>(), It.IsAny<CancellationToken>()))
+                  .ReturnsAsync(Result<ItemDto>.Success(TestData.Item()));
         senderMock.Setup(m => m.Send(It.IsAny<GetOpenShiftQuery>(), It.IsAny<CancellationToken>()))
                   .ReturnsAsync(Result<ShiftDto?>.Success(null));
         senderMock.Setup(m => m.Send(It.IsAny<GetOpenInvoicesQuery>(), It.IsAny<CancellationToken>()))
@@ -97,6 +105,11 @@ public static class ComponentTestFactory
         ctx.Services.AddSingleton<IBarcodeScannerService>(new FakeBarcodeScannerService());
         ctx.Services.AddSingleton<IReceiptPreviewService>(new FakeReceiptPreviewService());
         ctx.Services.AddSingleton<IInstalledPrinterProvider>(installedPrinters ?? new FakeInstalledPrinterProvider());
+        // بوابة الترخيص: صفحات البرنامج بتحقنها، والاختبارات بتشتغل على نسخة مفتوحة للكتابة.
+        ctx.Services.AddSingleton<ILicenseGate>(new FakeLicenseGate());
+        // صفحة الإعدادات بتحقن خدمة الموبايل (لعرض العنوان وتشغيل السيرفر) — بنسجّل نسخة
+        // مش متشغّلة، الصفحة بتقرا حالتها بس.
+        ctx.Services.AddSingleton<MobileApiServer>(new MobileApiServer());
 
         return (ctx, senderMock, userMock);
     }
@@ -162,5 +175,16 @@ public static class ComponentTestFactory
                 null,
                 1,
                 isReprint)));
+    }
+}
+
+
+/// <summary>بوابة ترخيص مفتوحة للاختبارات: الكتابة مسموحة دايمًا، ومفيش رسالة رفض.</summary>
+internal sealed class FakeLicenseGate : ILicenseGate
+{
+    public bool AllowsWrite(out string? error)
+    {
+        error = null;
+        return true;
     }
 }

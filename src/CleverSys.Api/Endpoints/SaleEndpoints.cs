@@ -6,6 +6,7 @@ using CleverSys.Application.Features.Items;
 using CleverSys.Application.Features.Lookups;
 using CleverSys.Application.Features.Printing;
 using CleverSys.Application.Features.Sales;
+using CleverSys.Application.Features.Shifts;
 using CleverSys.Domain.Entities;
 using CleverSys.Domain.Enums;
 using MediatR;
@@ -191,6 +192,24 @@ public static class SaleEndpoints
                 }
 
                 cashierShiftId = requestedShift.Id;
+            }
+
+            // قاعدة صاحب المحل: الوردية المفتوحة على النظام لازم تكون وردية اللي داخل.
+            // لو فيه وردية مفتوحة على اسم حد تاني (حتى مدير النظام) البيع بيترفض —
+            // الفحص هنا على السيرفر كمان، مش في التطبيق بس. القاعدة نفسها في
+            // ShiftOwnershipPolicy ومغطاة باختبارات وحدة.
+            if (!ShiftOwnershipPolicy.CanUseAnyShift(user.Role))
+            {
+                var openResult = await mediator.Send(new ListOpenShiftsQuery(), ct);
+                var blockReason = ShiftOwnershipPolicy.ForeignShiftBlockReason(
+                    user.Role,
+                    userId,
+                    openResult.IsSuccess ? openResult.Value : null);
+
+                if (blockReason is not null)
+                {
+                    return ApiResponses.Forbidden(blockReason);
+                }
             }
 
             // منع تكرار الفاتورة: نفس clientRequestId = نفس الفاتورة، مش فاتورة تانية.
@@ -454,4 +473,5 @@ public static class SaleEndpoints
                     i.LineTotal))
                 .ToList());
 }
+
 

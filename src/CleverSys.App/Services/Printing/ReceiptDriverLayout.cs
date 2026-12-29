@@ -234,13 +234,23 @@ public static class ReceiptDriverLayout
 
     private static string? ResolvePhones(CompanyProfileDto profile, BranchDto? branch)
     {
-        var contact = branch?.Contact ?? profile.Contact;
+        // أرقام الفرع الأول، وبعدها أرقام المحل — من غير تكرار، عشان رقم المحل ما يضيعش
+        // لما الفرع يكون له بيانات اتصال ناقصة.
         var numbers = new List<string>();
-        foreach (var number in new[] { contact?.Phone, contact?.Mobile })
+        foreach (var contact in new[] { branch?.Contact, profile.Contact })
         {
-            if (!string.IsNullOrWhiteSpace(number) && !numbers.Contains(number.Trim()))
+            foreach (var number in new[] { contact?.Phone, contact?.Mobile })
             {
-                numbers.Add(number.Trim());
+                if (string.IsNullOrWhiteSpace(number))
+                {
+                    continue;
+                }
+
+                var trimmed = number.Trim();
+                if (!numbers.Any(n => string.Equals(n, trimmed, StringComparison.OrdinalIgnoreCase)))
+                {
+                    numbers.Add(trimmed);
+                }
             }
         }
 

@@ -95,7 +95,10 @@ public class LabelZplBuilderTests
     {
         var content = new LabelContent("629100000001", Name: "Milk 1L", Price: "12.50", Expiry: "2027-03-01", Warehouse: "Main");
 
-        var zpl = AsString(_builder.BuildZpl(TestData.LabelTemplate(), TestData.PrinterConfiguration(), content));
+        // الطباعة بقت تحترم علامات الحقول في القالب، فلازم القالب يفعّل الصلاحية والمخزن
+        // قبل ما نتوقع ظهورهم — الاختبار القديم كان بيفترض إنهم بيتطبعوا دايمًا.
+        var template = TestData.LabelTemplate(includeExpiryDate: true, includeWarehouse: true);
+        var zpl = AsString(_builder.BuildZpl(template, TestData.PrinterConfiguration(), content));
 
         Assert.Contains("^FDMilk 1L^FS", zpl);
         Assert.Contains("^FD12.50^FS", zpl);

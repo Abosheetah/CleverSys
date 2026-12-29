@@ -173,7 +173,7 @@ public class BarcodeLabelPrinterTests
     }
 
     private BarcodeLabelPrinter Printer() =>
-        new(_zplBuilder, _tsplBuilder, _imageRenderer, _transport, _printers);
+        new(_zplBuilder, _tsplBuilder, _imageRenderer, _transport, _printers, new FakeLabelDisplayOptions());
 
     private static PrintJobDto Job(int copies = 1) => new(
         Guid.NewGuid(),
@@ -220,7 +220,7 @@ public class BarcodeLabelPrinterTests
 
     private sealed class FakePrinterProvider : IInstalledPrinterProvider
     {
-        public List<string> Installed { get; } = new() { "Zebra ZD230", "HP LaserJet M404" };
+        public List<string> Installed { get; } = new() { "Zebra ZD230", "HP LaserJet M404", "Xprinter XP-235B" };
 
         public IReadOnlyList<string> GetInstalledPrinters() => Installed;
 
@@ -246,5 +246,11 @@ public class BarcodeLabelPrinterTests
             LastDisplay = display;
             return Result;
         }
+    }
+
+    /// <summary>خيارات عرض ثابتة — من غير قراءة إعدادات الجهاز (اللي بتلمس GDI/COM).</summary>
+    private sealed class FakeLabelDisplayOptions : ILabelDisplayOptionsProvider
+    {
+        public LabelDisplayOptions Get() => new();
     }
 }

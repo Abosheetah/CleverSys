@@ -95,7 +95,12 @@ public class LabelBarcodeComposerTests
 
         var bitmap = LabelBarcodeComposer.Compose(content, template, Printer(), textBitmap: null);
 
-        var runs = RunLengths(bitmap, row: 4);
+        // الصف الثابت 4 بقى جوه الهامش العلوي (2 مم ≈ 16 نقطة) بعد ما الرسم بقى يحترم الهوامش،
+        // فبنقرأ أول صف فيه باركود فعلاً — وده كمان بيتأكد إن الملصق مش فاضي.
+        var row = FirstDarkRow(bitmap);
+        Assert.True(row >= 0, "الملصق فاضي — مفيش أي باركود مرسوم");
+
+        var runs = RunLengths(bitmap, row);
         Assert.True(runs.Count >= 10, $"عدد الأعمدة قليل جدًا: {runs.Count}");
         Assert.True(runs.Distinct().Count() >= 3, $"كل الأعمدة بنفس العرض: {string.Join(',', runs.Distinct())}");
     }
@@ -108,11 +113,14 @@ public class LabelBarcodeComposerTests
 
         var bitmap = LabelBarcodeComposer.Compose(content, template, Printer(), textBitmap: null);
 
-        // آخر عمود مطبوع لازم يكون جوه عرض الملصق.
-        var lastDark = LastDarkColumn(bitmap);
+        // آخر عمود مطبوع لازم يكون جوه عرض الملصق — بنقيسه على صف فيه باركود فعلاً.
+        var row = FirstDarkRow(bitmap);
+        Assert.True(row >= 0, "الملصق فاضي — مفيش أي باركود مرسوم");
+
+        var lastDark = LastDarkColumn(bitmap, row);
         Assert.InRange(lastDark, 1, bitmap.WidthDots - 1);
 
-        var runs = RunLengths(bitmap, row: 4);
+        var runs = RunLengths(bitmap, row);
         Assert.True(runs.Min() >= LabelBarcodeComposer.MinModuleDots - 1, $"وحدة أرفع من اللازم: {runs.Min()}");
     }
 
@@ -147,11 +155,28 @@ public class LabelBarcodeComposerTests
         return runs;
     }
 
-    private static int LastDarkColumn(LabelBitmap bitmap)
+    /// <summary>أول صف فيه بكسل أسود — الباركود مش بالضرورة بيبدأ من أول الملصق (هامش علوي).</summary>
+    private static int FirstDarkRow(LabelBitmap bitmap)
+    {
+        for (var y = 0; y < bitmap.HeightDots; y++)
+        {
+            for (var x = 0; x < bitmap.WidthDots; x++)
+            {
+                if ((bitmap.Bits[(y * bitmap.BytesPerRow) + (x >> 3)] & (0x80 >> (x & 7))) != 0)
+                {
+                    return y;
+                }
+            }
+        }
+
+        return -1;
+    }
+
+    private static int LastDarkColumn(LabelBitmap bitmap, int row)
     {
         for (var x = bitmap.WidthDots - 1; x >= 0; x--)
         {
-            var isDark = (bitmap.Bits[(4 * bitmap.BytesPerRow) + (x >> 3)] & (0x80 >> (x & 7))) != 0;
+            var isDark = (bitmap.Bits[(row * bitmap.BytesPerRow) + (x >> 3)] & (0x80 >> (x & 7))) != 0;
             if (isDark)
             {
                 return x;

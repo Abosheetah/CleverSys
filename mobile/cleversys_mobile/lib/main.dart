@@ -7,9 +7,11 @@ import 'data/app_state.dart';
 import 'data/device_info.dart';
 import 'data/local_store.dart';
 import 'data/repository.dart';
+import 'data/models.dart';
 import 'screens/home_screen.dart';
 import 'screens/login_screen.dart';
 import 'theme/clever_theme.dart';
+import 'widgets/shift_notice.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -90,7 +92,138 @@ class RootGate extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    return state.isLoggedIn ? HomeScreen(state: state) : LoginScreen(state: state);
+    return state.isLoggedIn ? ShiftGate(state: state) : LoginScreen(state: state);
   }
 }
 
+/// بوابة الوردية: التطبيق ما بيفتحش لغير صاحب المحل والمدير غير لما تكون الوردية
+/// المفتوحة فعلاً ورديته هو. الفحص بيحصل عند فتح التطبيق وبعد كل دخول — مش جوه
+/// الشاشات بس. ولو الوردية المفتوحة على اسم حد تاني، التطبيق بيقفل تمامًا.
+/// فتح الوردية وقفلها من البرنامج على الكمبيوتر بس — مفيش أي إجراء من التطبيق.
+class ShiftGate extends StatefulWidget {
+  const ShiftGate({super.key, required this.state});
+
+  final AppState state;
+
+  @override
+  State<ShiftGate> createState() => _ShiftGateState();
+}
+
+class _ShiftGateState extends State<ShiftGate> with WidgetsBindingObserver {
+  bool _checking = true;
+  String? _error;
+  ShiftInfo? _shift;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _check());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// رجوع التطبيق من الخلفية = فحص جديد — الوردية ممكن تكون اتقفلت أو اتفتحت
+  /// على اسم حد تاني في البرنامج على الكمبيوتر.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _check();
+    }
+  }
+
+  Future<void> _check() async {
+    if (!mounted) return;
+    final state = widget.state;
+    if (!state.isLoggedIn) return;
+
+    // صاحب المحل والمدير مالهمش قيد وردية.
+    if (state.isManagerOrAdmin) {
+      setState(() {
+        _checking = false;
+        _error = null;
+      });
+      return;
+    }
+
+    setState(() {
+      _checking = true;
+      _error = null;
+    });
+
+    try {
+      final shift = await state.repository.activeShiftSafe();
+      if (!mounted) return;
+      setState(() {
+        _shift = shift;
+        _checking = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e is ApiException ? e.message : '$e';
+        _checking = false;
+      });
+    }
+  }
+
+  Future<void> _logout() async {
+    await widget.state.logout();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = widget.state;
+    if (state.isManagerOrAdmin) {
+      return HomeScreen(state: state);
+    }
+
+    if (_checking) {
+      return const Scaffold(
+        body: Center(child: CircularProgressIndicator(color: CleverColors.brandGreen)),
+      );
+    }
+
+    if (_error != null) {
+      return ShiftNotice(
+        icon: Icons.cloud_off,
+        title: 'مش قادر أتأكد من الوردية',
+        message: 'الخدمة على الكمبيوتر مش بترد.\n$_error',
+        onRefresh: _check,
+        onLogout: _logout,
+      );
+    }
+
+    final shift = _shift;
+    final openShift = shift != null && shift.isOpen ? shift : null;
+
+    if (openShift != null && !state.ownsShift(openShift)) {
+      return ShiftNotice(
+        title: 'الوردية المفتوحة على اسم ${openShift.cashierName}',
+        message: 'مش من حقك تدخل: الوردية المفتوحة على النظام مش بتاعتك.\n'
+            'لازم تسجّل الدخول من حساب صاحب الوردية، أو تتقفل الوردية دي من '
+            'برنامج كليفر على الكمبيوتر.',
+        onRefresh: _check,
+        onLogout: _logout,
+      );
+    }
+
+    if (openShift == null) {
+      // فتح الوردية وقفلها من البرنامج على الكمبيوتر بس — مفيش أي إجراء من الموبايل.
+      return ShiftNotice(
+        icon: Icons.point_of_sale_outlined,
+        title: 'مفيش وردية مفتوحة باسمك',
+        message: 'فتح الوردية وقفلها بيحصل من برنامج كليفر على الكمبيوتر بس.\n'
+            'اطلب من صاحب المحل يفتح ورديتك من هناك، وبعدها اضغط «تحديث».',
+        onRefresh: _check,
+        onLogout: _logout,
+      );
+    }
+
+    return HomeScreen(state: state);
+  }
+}
