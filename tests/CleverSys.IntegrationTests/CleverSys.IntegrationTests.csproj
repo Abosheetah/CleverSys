@@ -23,6 +23,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\CleverSys.Application\CleverSys.Application.csproj" />
     <ProjectReference Include="..\..\src\CleverSys.Infrastructure\CleverSys.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\CleverSys.Api\CleverSys.Api.csproj" />
   </ItemGroup>
 
 </Project>
