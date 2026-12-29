@@ -2050,6 +2050,18 @@ namespace CleverSys.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.Property<bool>("VoucherAlertEnabled")
+                        .HasColumnType("bit");
+
+                    b.Property<decimal>("VoucherPerBranchDailyReference")
+                        .HasColumnType("decimal(19,4)");
+
+                    b.Property<decimal>("VoucherPerEmployeeDailyReference")
+                        .HasColumnType("decimal(19,4)");
+
+                    b.Property<decimal>("VoucherPerVoucherReference")
+                        .HasColumnType("decimal(19,4)");
+
                     b.ToTable("NotificationSettings", (string)null);
                 });
 

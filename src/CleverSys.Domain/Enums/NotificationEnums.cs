@@ -6,6 +6,9 @@ namespace CleverSys.Domain.Enums;
 public enum NotificationKind
 {
     InstallmentDue = 1,
+
+    /// <summary>سند تعدّى الحد المرجعي — تنبيه للمالك والمدير، مش منع للسند.</summary>
+    VoucherOverReference = 2,
 }
 
 /// <summary>
