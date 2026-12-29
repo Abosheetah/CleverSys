@@ -1,5 +1,6 @@
 using Bunit;
 using Bunit.TestDoubles;
+using CleverSys.Api.Hosting;
 using CleverSys.App.Services;
 using CleverSys.App.Services.BarcodeScanning;
 using CleverSys.App.Services.Printing;
@@ -99,6 +100,9 @@ public static class ComponentTestFactory
         ctx.Services.AddSingleton<IInstalledPrinterProvider>(installedPrinters ?? new FakeInstalledPrinterProvider());
         // بوابة الترخيص: صفحات البرنامج بتحقنها، والاختبارات بتشتغل على نسخة مفتوحة للكتابة.
         ctx.Services.AddSingleton<ILicenseGate>(new FakeLicenseGate());
+        // صفحة الإعدادات بتحقن خدمة الموبايل (لعرض العنوان وتشغيل السيرفر) — بنسجّل نسخة
+        // مش متشغّلة، الصفحة بتقرا حالتها بس.
+        ctx.Services.AddSingleton<MobileApiServer>(new MobileApiServer());
 
         return (ctx, senderMock, userMock);
     }

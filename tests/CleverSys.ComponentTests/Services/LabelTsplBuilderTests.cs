@@ -52,7 +52,7 @@ public class LabelTsplBuilderTests
         // الارتفاع بيتحسب من سياسة توزيع الملصق (الباركود ~60% والنص الباقي)،
         // فبنتأكد من الشكل والأرقام المهمة بدل رقم ثابت بيكسر مع كل تعديل توزيع.
         var barcode = System.Text.RegularExpressions.Regex.Match(
-            tspl, @"^BARCODE 40,40,""128"",(\d+),1,0,2,4,""629100000001""$",
+            tspl, @"^BARCODE 40,40,""128"",(\d+),1,0,2,4,""629100000001""\r?$",
             System.Text.RegularExpressions.RegexOptions.Multiline);
         Assert.True(barcode.Success, "أمر BARCODE الأصلي مش موجود بالشكل المتوقع:\n" + tspl);
 
@@ -100,8 +100,11 @@ public class LabelTsplBuilderTests
 
         var data = tspl.Substring(header.Index + header.Length);
         data = data.Substring(0, data.IndexOf("\r\n", StringComparison.Ordinal));
-        Assert.Equal(56 * 2 * 2, data.Length);
-        Assert.StartsWith("80000000", data);
+        // البيانات بقت بايتات خام (مش نص سداسي): 56 بايت لكل صف × صفّين.
+        Assert.Equal(56 * 2, data.Length);
+
+        // أول بايت = عكس أول 8 نقط (TSPL بتعتبر 0 أسود)، فـ0x80 بتتبعت 0x7F.
+        Assert.Equal((char)0x7F, data[0]);
     }
 
     [Fact]
