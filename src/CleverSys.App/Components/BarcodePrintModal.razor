@@ -57,6 +57,17 @@
                             </select>
                         </label>
                     }
+                    @if (lots.Count > 0)
+                    {
+                        <label class="field">الدفعة
+                            <select class="form-control" @bind="selectedLot">
+                                @foreach (var lot in lots)
+                                {
+                                    <option value="@lot.LotNumber">@LotLabel(lot)</option>
+                                }
+                            </select>
+                        </label>
+                    }
                 </div>
             }
         </div>
@@ -116,6 +127,8 @@
     private string lastBarcodeValue = string.Empty;
     private List<string> barcodeOptions = new();
     private string? selectedBarcode;
+    private List<LabelLotDto> lots = new();
+    private string? selectedLot;
 
     protected override async Task OnParametersSetAsync()
     {
@@ -147,6 +160,8 @@
         preview = null;
         barcodeOptions = new List<string>();
         selectedBarcode = null;
+        lots = new List<LabelLotDto>();
+        selectedLot = null;
         templates = new List<LabelTemplateDto>();
         selectedTemplateId = null;
         try
@@ -173,6 +188,7 @@
             {
                 selectedTemplateId = templates[0].Id;
                 await LoadBarcodeOptionsAsync();
+                await LoadLotsAsync();
                 await LoadPreviewAsync(selectedTemplateId.Value);
                 await CheckPrinterAsync(selectedTemplateId.Value);
             }
@@ -338,6 +354,37 @@
         fixText = href is null ? null : text;
     }
 
+    /// <summary>
+    /// الدفعات المتاحة للصنف عشان المستخدم يختار الدفعة اللي هتطبع صلاحيتها.
+    /// فشل تحميل الدفعات مايمنعش عرض الملصق: بنرجع لقائمة فاضية والملصق يطبع بصلاحية الصنف.
+    /// </summary>
+    private async Task LoadLotsAsync()
+    {
+        try
+        {
+            var content = await Sender.Send(new GetLabelContentQuery(EntityId, EntityType));
+            if (!content.IsSuccess || content.Value is null)
+            {
+                lots = new List<LabelLotDto>();
+                selectedLot = null;
+                return;
+            }
+
+            lots = content.Value.AvailableLots.ToList();
+            selectedLot = content.Value.LotNumber;
+        }
+        catch (Exception)
+        {
+            lots = new List<LabelLotDto>();
+            selectedLot = null;
+        }
+    }
+
+    private static string LotLabel(LabelLotDto lot)
+        => lot.ExpiryDate is { } expiry
+            ? $"{lot.LotNumber} — تنتهي {expiry:yyyy-MM-dd}"
+            : lot.LotNumber;
+
     private async Task OnTemplateChanged(ChangeEventArgs e)
     {
         if (Guid.TryParse(e.Value?.ToString(), out var templateId))
@@ -396,7 +443,8 @@
                 barcodeValue,
                 selectedTemplateId.Value,
                 PrinterConfigurationId: null,
-                Copies: Math.Max(1, quantity));
+                Copies: Math.Max(1, quantity),
+                PreferredLotNumber: selectedLot);
 
             // الطلب مالوش سقف انتظار في السيرفر، ولو قاعدة البيانات أو بوابة الطلبات اتعلّقت
             // الزر كان بيفضل «جارٍ الإرسال…» مقفول للأبد. بعد المهلة بنفكّ الزر ونقول السبب.

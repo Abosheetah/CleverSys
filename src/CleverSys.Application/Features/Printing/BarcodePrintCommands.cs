@@ -20,7 +20,8 @@ public sealed record EnqueueBarcodePrintCommand(
     Guid? PrinterConfigurationId = null,
     int Copies = 1,
     bool IsReprint = false,
-    Guid? ReprintOfJobId = null)
+    Guid? ReprintOfJobId = null,
+    string? PreferredLotNumber = null)
     : IRequest<Result<PrintJobDto>>;
 
 public sealed class EnqueueBarcodePrintCommandValidator : AbstractValidator<EnqueueBarcodePrintCommand>
@@ -75,7 +76,8 @@ public sealed class EnqueueBarcodePrintCommandHandler(
             printJobType: PrintJobType.BarcodeLabel,
             barcodeValue: barcodeValue,
             labelTemplateId: template.Id,
-            printerConfigurationId: request.PrinterConfigurationId);
+            printerConfigurationId: request.PrinterConfigurationId,
+            preferredLotNumber: request.PreferredLotNumber);
 
         jobRepository.Add(job);
         await unitOfWork.SaveChangesAsync(ct);

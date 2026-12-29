@@ -311,16 +311,38 @@ public sealed class ReceiptPrintWorker : IReceiptPrintWorker
 
         var item = itemResult.Value;
         var price = item.FinalSellingPrice ?? item.DefaultSellingPrice;
+
+        // تاريخ الانتهاء المطبوع يتبع الدفعة اللي المستخدم اختارها (أو أقرب صلاحية افتراضيًا).
+        // لو بيانات الدفعات مش متاحة، بنرجع لتاريخ صلاحية الصنف بدل ما نفشل الملصق.
+        var lotExpiry = await ResolveLotExpiryAsync(sender, job, ct);
         var stock = item.Stocks.FirstOrDefault(s => s.Quantity > 0) ?? item.Stocks.FirstOrDefault();
 
         return new LabelContent(
             barcode,
             Name: item.Name,
             Price: price > 0 ? price.ToString("N2", CultureInfo.CurrentCulture) : null,
-            Expiry: item.ExpiryDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            Expiry: (lotExpiry ?? item.ExpiryDate)?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             Warehouse: stock?.WarehouseName,
             // مفيش حقل «موقع» في بيانات الصنف أو المخزن لحد دلوقتي — بنسيبه فاضي بدل ما نطبع قيمة غلط.
             Location: null);
+    }
+
+    /// <summary>صلاحية الدفعة المختارة (أو أقرب صلاحية) من طبقات التكلفة.</summary>
+    private static async Task<DateOnly?> ResolveLotExpiryAsync(ISender sender, PrintJobDto job, CancellationToken ct)
+    {
+        try
+        {
+            var content = await sender.Send(
+                new GetLabelContentQuery(job.DocumentId, "Item", job.PreferredLotNumber),
+                ct);
+
+            return content.IsSuccess ? content.Value?.ExpiryDate : null;
+        }
+        catch (Exception)
+        {
+            // الدفعات مش أساس لطباعة الملصق — بنكمل بتاريخ صلاحية الصنف.
+            return null;
+        }
     }
 
     /// <summary>هل القالب فيه أي حقل نصي (غير الباركود) في ترتيب حقوله؟</summary>
