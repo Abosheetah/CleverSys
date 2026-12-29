@@ -2,9 +2,22 @@ name: android-apk
 
 on:
   workflow_dispatch:
+    inputs:
+      version_name:
+        description: 'اسم الإصدار (مثال 0.2.0) — لو فاضي بياخده من pubspec.yaml'
+        required: false
+        default: ''
+      build_number:
+        description: 'رقم البناء — لو فاضي بياخده من pubspec.yaml، ولو مش موجود هناك بياخد رقم التشغيل'
+        required: false
+        default: ''
 
 permissions:
   contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build-apk:
@@ -38,6 +51,30 @@ jobs:
       - name: Flutter version
         run: flutter --version
 
+      # رقم الإصدار الظاهر ورقم البناء بيقروا من pubspec.yaml،
+      # وأي مدخل يدوي في التشغيل بيكسب. الاسم الظاهر على الموبايل = version_name،
+      # والملفات والتاج بيحملوا الاتنين مع بعض (مثال: 0.2.0+5).
+      - name: Resolve version
+        id: version
+        run: |
+          set -euo pipefail
+          pub_version="$(grep -E '^version:' mobile/cleversys_mobile/pubspec.yaml | head -1 | awk '{print $2}' | tr -d '\r')"
+          name="${pub_version%%+*}"
+          build="${pub_version##*+}"
+          if [ "$build" = "$name" ]; then
+            build="${{ github.run_number }}"
+          fi
+          if [ -n "${{ inputs.version_name }}" ]; then
+            name="${{ inputs.version_name }}"
+          fi
+          if [ -n "${{ inputs.build_number }}" ]; then
+            build="${{ inputs.build_number }}"
+          fi
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+          echo "label=$name+$build" >> "$GITHUB_OUTPUT"
+          echo "الإصدار: $name+$build"
+
       - name: Install dependencies
         working-directory: mobile/cleversys_mobile
         run: flutter pub get
@@ -50,28 +87,59 @@ jobs:
         working-directory: mobile/cleversys_mobile
         run: flutter test
 
-      - name: Build release APK (universal)
+      - name: Build release APK (split per ABI)
         working-directory: mobile/cleversys_mobile
-        run: flutter build apk --release --split-per-abi
+        run: >-
+          flutter build apk --release --split-per-abi
+          --build-name=${{ steps.version.outputs.name }}
+          --build-number=${{ steps.version.outputs.build }}
 
-      - name: Show APK sizes
+      - name: Name APKs with the build version
         working-directory: mobile/cleversys_mobile/build/app/outputs/flutter-apk
-        run: ls -l *.apk
+        run: |
+          set -euo pipefail
+          for f in *.apk; do
+            abi="${f#app-}"
+            abi="${abi%.apk}"
+            mv "$f" "cleversys-mobile-${{ steps.version.outputs.label }}-${abi}.apk"
+          done
+          ls -l *.apk
+
+      - name: Build info
+        working-directory: mobile/cleversys_mobile/build/app/outputs/flutter-apk
+        run: |
+          set -euo pipefail
+          {
+            echo "version=${{ steps.version.outputs.label }}"
+            echo "commit=${{ github.sha }}"
+            echo "ref=${{ github.ref_name }}"
+            echo "built_at_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "run_id=${{ github.run_id }}"
+          } > build-info.txt
+          cat build-info.txt
 
       - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: cleversys-mobile-apk-split
-          path: mobile/cleversys_mobile/build/app/outputs/flutter-apk/*.apk
+          name: cleversys-mobile-apk-${{ steps.version.outputs.label }}
+          path: |
+            mobile/cleversys_mobile/build/app/outputs/flutter-apk/*.apk
+            mobile/cleversys_mobile/build/app/outputs/flutter-apk/build-info.txt
           retention-days: 30
 
+      # تاج لكل بناء عشان النسخ القديمة تفضل متاحة للمقارنة،
+      # بدل تاج ثابت بيتكتب فوقه كل مرة.
       - name: Attach APKs to a prerelease
         continue-on-error: true
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: mobile-apk-build
-          name: CleverSys mobile APK
+          tag_name: apk-v${{ steps.version.outputs.label }}
+          name: CleverSys mobile ${{ steps.version.outputs.label }}
           prerelease: true
-          body: CleverSys mobile (Flutter) release APKs built for testing (split per ABI).
-          files: mobile/cleversys_mobile/build/app/outputs/flutter-apk/*.apk
-
+          body: |
+            CleverSys mobile (Flutter) — إصدار ${{ steps.version.outputs.label }}
+            الكوميت: ${{ github.sha }}
+            الفرع: ${{ github.ref_name }}
+          files: |
+            mobile/cleversys_mobile/build/app/outputs/flutter-apk/*.apk
+            mobile/cleversys_mobile/build/app/outputs/flutter-apk/build-info.txt
