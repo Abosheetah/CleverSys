@@ -52,7 +52,7 @@ public class LabelTsplBuilderTests
         // الارتفاع بيتحسب من سياسة توزيع الملصق (الباركود ~60% والنص الباقي)،
         // فبنتأكد من الشكل والأرقام المهمة بدل رقم ثابت بيكسر مع كل تعديل توزيع.
         var barcode = System.Text.RegularExpressions.Regex.Match(
-            tspl, "^BARCODE 40,40,\"128\",(\d+),1,0,2,4,\"629100000001\"$",
+            tspl, @"^BARCODE 40,40,""128"",(\d+),1,0,2,4,""629100000001""$",
             System.Text.RegularExpressions.RegexOptions.Multiline);
         Assert.True(barcode.Success, "أمر BARCODE الأصلي مش موجود بالشكل المتوقع:\n" + tspl);
 
