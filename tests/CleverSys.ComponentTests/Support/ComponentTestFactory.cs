@@ -51,7 +51,9 @@ public static class ComponentTestFactory
         Action<Mock<ICurrentUser>>? user = null,
         IInstalledPrinterProvider? installedPrinters = null)
     {
-        var ctx = new BunitContext();
+        // رَナー الـCI بطيء في أول رسم (صفحة الإعدادات فيها ٩ أقسام)، والمهلة الافتراضية
+        // في bUnit ثانية واحدة → الاختبار بيفشل timeout مش بسبب الكود.
+        var ctx = new BunitContext { DefaultWaitTimeout = TimeSpan.FromSeconds(20) };
 
         var senderMock = new Mock<ISender>(MockBehavior.Loose);
         var userMock = new Mock<ICurrentUser>(MockBehavior.Loose);
