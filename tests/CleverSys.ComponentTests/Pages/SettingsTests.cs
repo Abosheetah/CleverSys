@@ -1,3 +1,4 @@
+using AngleSharp.Dom;
 using Bunit;
 using CleverSys.Application.Features.Auth;
 using CleverSys.Application.Features.BaseData;
@@ -12,6 +13,13 @@ namespace CleverSys.ComponentTests.Pages;
 
 public class SettingsTests
 {
+    /// <summary>
+    /// كارت الإعدادات بالعنوان مش بالترتيب: صفحة الإعدادات بتزيد كروت مع كل ميزة جديدة،
+    /// والاعتماد على رقم الكارت كان بيخلّي الاختبار يضغط على زرار كارت تاني.
+    /// </summary>
+    private static IElement Card(IRenderedComponent<CleverSys.App.Components.Pages.Settings> cut, string title) =>
+        cut.FindAll(".form-row-card").First(card => card.QuerySelector(".row-title")?.TextContent.Trim() == title);
+
     [Fact]
     public async Task Settings_Loading_ShowsWaitingCard()
     {
@@ -49,18 +57,27 @@ public class SettingsTests
 
         cut.WaitForAssertion(() => Assert.Equal(10, cut.FindAll(".form-row-card").Count));
 
-        var bodies = cut.FindAll(".form-row-card");
-        Assert.Contains("1 تصنيف", bodies[0].TextContent);
-        Assert.Contains("مواد غذائية", bodies[0].TextContent);
-        Assert.Contains("1 علامة", bodies[1].TextContent);
-        Assert.Contains("نستله", bodies[1].TextContent);
-        Assert.Contains("1 وحدة", bodies[2].TextContent);
-        Assert.Contains("1 مخزن", bodies[3].TextContent);
-        Assert.Contains("المخزن الرئيسي", bodies[3].TextContent);
-        Assert.Contains("1 نوع", bodies[4].TextContent);
-        Assert.Contains("إيجار", bodies[4].TextContent);
-        Assert.Contains("1 منطقة", bodies[8].TextContent);
-        Assert.Contains("الجيزة", bodies[8].TextContent);
+        var categories = Card(cut, "التصنيفات").TextContent;
+        Assert.Contains("1 تصنيف", categories);
+        Assert.Contains("مواد غذائية", categories);
+
+        var brands = Card(cut, "العلامات التجارية").TextContent;
+        Assert.Contains("1 علامة", brands);
+        Assert.Contains("نستله", brands);
+
+        Assert.Contains("1 وحدة", Card(cut, "وحدات القياس").TextContent);
+
+        var warehouses = Card(cut, "المخازن").TextContent;
+        Assert.Contains("1 مخزن", warehouses);
+        Assert.Contains("المخزن الرئيسي", warehouses);
+
+        var expenseTypes = Card(cut, "أنواع المصروفات").TextContent;
+        Assert.Contains("1 نوع", expenseTypes);
+        Assert.Contains("إيجار", expenseTypes);
+
+        var areas = Card(cut, "المناطق").TextContent;
+        Assert.Contains("1 منطقة", areas);
+        Assert.Contains("الجيزة", areas);
     }
 
     [Fact]
@@ -75,13 +92,14 @@ public class SettingsTests
 
         cut.WaitForAssertion(() => Assert.Equal(10, cut.FindAll(".form-row-card").Count));
 
-        cut.FindAll(".form-row-card input")[0].TriggerEvent("oninput", new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = "C101" });
-        cut.FindAll(".form-row-card input")[1].TriggerEvent("oninput", new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = "منظفات" });
-        cut.FindAll(".form-row-card select")[0].Change(root.Id.ToString());
-        cut.FindAll(".form-actions .btn-primary")[0].Click();
+        var card = Card(cut, "التصنيفات");
+        card.QuerySelectorAll("input")[0].TriggerEvent("oninput", new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = "C101" });
+        card.QuerySelectorAll("input")[1].TriggerEvent("oninput", new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = "منظفات" });
+        card.QuerySelector("select")!.Change(root.Id.ToString());
+        card.QuerySelector(".form-actions .btn-primary")!.Click();
 
         cut.WaitForAssertion(() => Assert.Contains("تمت إضافة التصنيف بنجاح.",
-            cut.FindAll(".form-row-card")[0].QuerySelector(".form-msg.text-ok")!.TextContent));
+            Card(cut, "التصنيفات").QuerySelector(".form-msg.text-ok")!.TextContent));
 
         sender.Verify(m => m.Send(It.Is<CreateCategoryCommand>(c =>
             c.Code == "C101" && c.Name == "منظفات" && c.ParentId == root.Id), It.IsAny<CancellationToken>()), Times.Once);
@@ -98,12 +116,13 @@ public class SettingsTests
 
         cut.WaitForAssertion(() => Assert.Equal(10, cut.FindAll(".form-row-card").Count));
 
-        cut.FindAll(".form-row-card input")[7].TriggerEvent("oninput", new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = "" });
-        cut.FindAll(".form-row-card input")[8].TriggerEvent("oninput", new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = "مخزن تجريبي" });
-        cut.FindAll(".form-actions .btn-primary")[3].Click();
+        var card = Card(cut, "المخازن");
+        card.QuerySelectorAll("input")[0].TriggerEvent("oninput", new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = "" });
+        card.QuerySelectorAll("input")[1].TriggerEvent("oninput", new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = "مخزن تجريبي" });
+        card.QuerySelector(".form-actions .btn-primary")!.Click();
 
         cut.WaitForAssertion(() => Assert.Contains("كود المخزن مطلوب.",
-            cut.FindAll(".form-row-card")[3].QuerySelector(".form-msg.text-danger")!.TextContent));
+            Card(cut, "المخازن").QuerySelector(".form-msg.text-danger")!.TextContent));
     }
 
     [Fact]
@@ -121,13 +140,13 @@ public class SettingsTests
         using var cut = ctx.Render<CleverSys.App.Components.Pages.Settings>();
 
         cut.WaitForAssertion(() => Assert.Equal(10, cut.FindAll(".form-row-card").Count));
-        var bodies = cut.FindAll(".form-row-card");
-        Assert.Contains("0 تصنيف", bodies[0].TextContent);
-        Assert.Contains("0 علامة", bodies[1].TextContent);
-        Assert.Contains("0 وحدة", bodies[2].TextContent);
-        Assert.Contains("0 مخزن", bodies[3].TextContent);
-        Assert.Contains("0 نوع", bodies[4].TextContent);
-        Assert.Contains("0 منطقة", bodies[8].TextContent);
+
+        Assert.Contains("0 تصنيف", Card(cut, "التصنيفات").TextContent);
+        Assert.Contains("0 علامة", Card(cut, "العلامات التجارية").TextContent);
+        Assert.Contains("0 وحدة", Card(cut, "وحدات القياس").TextContent);
+        Assert.Contains("0 مخزن", Card(cut, "المخازن").TextContent);
+        Assert.Contains("0 نوع", Card(cut, "أنواع المصروفات").TextContent);
+        Assert.Contains("0 منطقة", Card(cut, "المناطق").TextContent);
     }
 
     [Fact]
@@ -140,7 +159,8 @@ public class SettingsTests
             user: u => u.AuthenticateAs(role: UserRole.Admin));
         using var cut = ctx.Render<CleverSys.App.Components.Pages.Settings>();
 
-        cut.WaitForAssertion(() => Assert.Equal(10, cut.FindAll(".form-row-card").Count));
+        // الأدمن بيشوف كارت كلمة المرور زيادة على العشرة العاديين.
+        cut.WaitForAssertion(() => Assert.Equal(11, cut.FindAll(".form-row-card").Count));
         cut.FindAll(".admin-password-card input[type=password]")[0].Input("123");
         cut.FindAll(".admin-password-card input[type=password]")[1].Input("new-password");
         cut.FindAll(".admin-password-card input[type=password]")[2].Input("new-password");

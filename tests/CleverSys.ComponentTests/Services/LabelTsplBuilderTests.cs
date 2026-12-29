@@ -46,7 +46,9 @@ public class LabelTsplBuilderTests
     [Fact]
     public void BuildTspl_Code128_WritesNativeBarcodeCommandAtLeftAndTopMargin()
     {
-        var tspl = Text(_builder.BuildTspl(TestData.LabelTemplate(), Xprinter(), "629100000001"));
+        // القالب فيه اسم وسعر بعد الباركود، فلازم المحتوى يحملهم عشان سطر النص يترسم أصلًا.
+        var content = new LabelContent("629100000001", Name: "Milk 1L", Price: "25.00");
+        var tspl = Text(_builder.BuildTspl(TestData.LabelTemplate(), Xprinter(), content));
 
         // 5 مم × 203 dpi = 40 نقطة لكل من الهامش الأيسر والأعلى.
         // الارتفاع بيتحسب من سياسة توزيع الملصق (الباركود ~60% والنص الباقي)،
