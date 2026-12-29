@@ -1,0 +1,53 @@
+name: printing-real
+
+# تغطية الطباعة الحقيقية على ويندوز — **مش مطلوب للدمج**.
+# اختبارات المكوّنات بتغطي منطق الطباعة (الريسيت، الملصق، الأوامر، الصور) على رَナー عادي.
+# الـjob ده بيشغّل نفس الاختبارات في بيئة فيها جلسة سطح مكتب/طابعة، عشان أي عيب
+# في مسار الرسم الحقيقي (GDI) يبان بدل ما يختفي ورا البدائل اللي في الاختبارات.
+#
+# تشغيله يدوي فقط: Actions ← printing-real ← Run workflow.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  component-tests-desktop:
+    name: Component tests on a desktop session (Windows)
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Install MAUI Windows workload
+        run: dotnet workload install maui-windows
+
+      - name: Report session and printers
+        shell: pwsh
+        run: |
+          Write-Host "== الجلسة =="
+          (Get-Process -Id $PID).SessionId
+          Write-Host "== الطابعات المثبتة =="
+          Get-Printer | Select-Object -ExpandProperty Name
+          Write-Host "== الخطوط العربية =="
+          (Get-ChildItem C:\Windows\Fonts -Filter 'tahoma*' | Select-Object -First 3 -ExpandProperty Name) -join ', '
+
+      - name: Component tests
+        shell: pwsh
+        run: |
+          dotnet test tests/CleverSys.ComponentTests/CleverSys.ComponentTests.csproj --logger "console;verbosity=normal" 2>&1 | Tee-Object -FilePath components-real.log
+          $code = $LASTEXITCODE
+          $lines = Get-Content components-real.log
+          for ($i = 0; $i -lt $lines.Count; $i++) {
+            if ($lines[$i] -match '^\s*Failed\s+CleverSys\.') {
+              $end = [Math]::Min($i + 8, $lines.Count - 1)
+              $detail = ($lines[$i..$end] | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' }) -join ' | '
+              Write-Host "::error::$detail"
+            }
+          }
+          exit $code
