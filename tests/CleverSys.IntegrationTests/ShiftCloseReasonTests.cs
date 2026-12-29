@@ -75,8 +75,9 @@ public sealed class ShiftCloseReasonTests(TestFixture fixture)
             DifferenceReason: "عجز ١٠ جنيه في الدرج"));
 
         Assert.True(closed.IsSuccess, closed.Error);
-        Assert.Equal(-10m, closed.Value!.Difference);
-        Assert.Equal("عجز ١٠ جنيه في الدرج", closed.Value.DifferenceReason);
+        Assert.Equal("عجز ١٠ جنيه في الدرج", closed.Value!.DifferenceReason);
+        // الفرق = المعدود − المتوقع، والمتوقع بيشمل حركة الخزنة العامة فمش رقم ثابت.
+        Assert.Equal(closed.Value.CountedCash - closed.Value.ExpectedCash, closed.Value.Difference);
     }
 
     [Fact]
