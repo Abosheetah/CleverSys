@@ -14,6 +14,7 @@ import 'expense_screen.dart';
 import 'installments_screen.dart';
 import 'live_sales_screen.dart';
 import 'stock_movements_screen.dart';
+import 'damage_screen.dart';
 
 /// الشاشة الرئيسية: التابات بتتحدد بصلاحيات اللي داخل.
 /// الكاشير بيشوف البيع وورديته، وصاحب المحل بيشوف النهاردة كمان.
@@ -77,6 +78,15 @@ class _HomeScreenState extends State<HomeScreen> {
             icon: Icons.bolt_outlined,
             selectedIcon: Icons.bolt,
             builder: _liveTab,
+          ),
+        // تالف: تسجيل البضاعة التالفة بسببها من الموبايل.
+        if (state.canSeeItems)
+          const _HomeTab(
+            key: 'damage',
+            title: 'تالف',
+            icon: Icons.delete_outline,
+            selectedIcon: Icons.delete,
+            builder: _damageTab,
           ),
         // حركة المخزون: قراءة بس — إيه اللي دخل وطلع.
         if (state.canSeeItems)
@@ -302,6 +312,7 @@ class _HomeScreenState extends State<HomeScreen> {
   static Widget _todayTab(AppState state) => TodayScreen(state: state);
   static Widget _liveTab(AppState state) => LiveSalesScreen(state: state);
   static Widget _stockTab(AppState state) => StockMovementsScreen(state: state);
+  static Widget _damageTab(AppState state) => DamageScreen(state: state);
   static Widget _lowStockTab(AppState state) => LowStockScreen(state: state);
   static Widget _debtsTab(AppState state) => DebtsScreen(state: state);
   static Widget _vouchersTab(AppState state) => VouchersScreen(state: state);
