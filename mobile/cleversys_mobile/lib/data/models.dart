@@ -1975,3 +1975,78 @@ class LiveSaleInvoice {
         returnedAmount: _d(j['returnedAmount']),
       );
 }
+
+// ── حركة المخزون (قراءة) ─────────────────────────────────────────────────
+
+/// حركة المخزون: إجمالي الداخل والخارج والصافي + السطور.
+class StockMovements {
+  StockMovements({
+    required this.inTotal,
+    required this.outTotal,
+    required this.netDelta,
+    required this.rows,
+  });
+
+  final double inTotal;
+  final double outTotal;
+  final double netDelta;
+  final List<StockMovementRow> rows;
+
+  factory StockMovements.fromJson(Map<String, dynamic> j) => StockMovements(
+        inTotal: _d(j['inTotal']),
+        outTotal: _d(j['outTotal']),
+        netDelta: _d(j['netDelta']),
+        rows: ((j['rows'] as List?) ?? const [])
+            .map((e) => StockMovementRow.fromJson((e as Map).cast<String, dynamic>()))
+            .toList(),
+      );
+}
+
+/// سطر حركة مخزون: صنف ومخزن ونوع الحركة والكمية.
+class StockMovementRow {
+  StockMovementRow({
+    required this.id,
+    required this.occurredAt,
+    required this.itemId,
+    required this.itemCode,
+    required this.itemName,
+    required this.warehouseName,
+    required this.movementType,
+    required this.typeName,
+    required this.quantityDelta,
+    required this.reference,
+    required this.createdBy,
+  });
+
+  final String id;
+  final DateTime occurredAt;
+  final String itemId;
+  final String itemCode;
+  final String itemName;
+  final String warehouseName;
+  final String movementType;
+  final String typeName;
+  final double quantityDelta;
+  final String? reference;
+  final String? createdBy;
+
+  /// دخل للمخزن ولا طلع منه.
+  bool get isIn => quantityDelta > 0;
+
+  /// اسم نوع الحركة بالعربي لو السيرفر بعته، وإلا الكود.
+  String get typeLabel => typeName.isNotEmpty ? typeName : movementType;
+
+  factory StockMovementRow.fromJson(Map<String, dynamic> j) => StockMovementRow(
+        id: _s(j['id']),
+        occurredAt: DateTime.tryParse(_s(j['occurredAt']))?.toLocal() ?? DateTime.now(),
+        itemId: _s(j['itemId']),
+        itemCode: _s(j['itemCode']),
+        itemName: _s(j['itemName']),
+        warehouseName: _s(j['warehouseName']),
+        movementType: _s(j['movementType']),
+        typeName: _s(j['typeName']),
+        quantityDelta: _d(j['quantityDelta']),
+        reference: j['reference'] == null ? null : _s(j['reference']),
+        createdBy: j['createdBy'] == null ? null : _s(j['createdBy']),
+      );
+}
