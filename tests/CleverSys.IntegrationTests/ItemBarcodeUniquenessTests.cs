@@ -182,11 +182,16 @@ public sealed class ItemBarcodeUniquenessTests(TestFixture fixture)
     }
 
     /// <summary>
-    /// نفس بيانات قاعدة العميل: صنفين بنفس الكود. الصنف الأول بيحجز الكود كباركود
-    /// أساسي، فلما التاني يتعدّل كان بيرمي duplicate key من غير ما يقول السبب.
+    /// بيانات قديمة: صنف بكود X وبدون صفوف باركود، وصنف تاني بيحجز X كباركود.
+    /// لما الأول يتعدّل، الكود بيرجع باركود أساسي افتراضي، فبيصطدم بالباركود المحجوز،
+    /// وكان بيرمي duplicate key من غير ما يقول السبب.
+    ///
+    /// ملاحظة: سيناريو «صنفين بنفس الكود» مستحيل في القاعدة — فيه فهرس فريد
+    /// IX_Items_Code من أول هجرة، فأي محاولة إدخال مكرر بترمي DbUpdateException.
+    /// الاختبار ده بيغطي الحالة اللي بتوصل فعلاً للفحص.
     /// </summary>
     [Fact]
-    public async Task UpdateItem_DuplicateItemCode_ReturnsMessageNamingTheOtherItem()
+    public async Task UpdateItem_CodeUsedAsAnotherItemsBarcode_ReturnsMessageNamingTheOtherItem()
     {
         using var scope = fixture.CreateScope();
         var sender = scope.ServiceProvider.GetRequiredService<ISender>();
@@ -195,16 +200,17 @@ public sealed class ItemBarcodeUniquenessTests(TestFixture fixture)
         var piece = await PieceIdAsync(scope);
 
         var code = NewCode("DUP-");
-        var first = await CreateAsync(sender, code, piece);
+        var first = await CreateAsync(sender, NewCode("OWN-"), piece, code);
         Assert.True(first.IsSuccess, first.Error);
 
-        // صنف تاني بنفس الكود، متسجل مباشرة في القاعدة (زي بيانات قديمة سبقت فحص الكود).
-        var duplicate = Item.Create(code, "صنف بنفس الكود", 10m, 100m);
-        duplicate.AddUnit(piece, 1, 10m, 100m);
-        items.Add(duplicate);
+        // صنف قديم بكود يساوي الباركود المحجوز، ومتسجل مباشرة في القاعدة بدون صفوف باركود
+        // (زي بيانات سبقت قاعدة «الكود بيرجع باركود أساسي»).
+        var legacy = Item.Create(code, "صنف قديم بنفس الكود", 10m, 100m);
+        legacy.AddUnit(piece, 1, 10m, 100m);
+        items.Add(legacy);
         await unitOfWork.SaveChangesAsync();
 
-        var dto = await sender.Send(new GetItemQuery(duplicate.Id));
+        var dto = await sender.Send(new GetItemQuery(legacy.Id));
         Assert.True(dto.IsSuccess, dto.Error);
 
         var result = await sender.Send(EditCommand(dto.Value!, piece, [], "اسم جديد"));
