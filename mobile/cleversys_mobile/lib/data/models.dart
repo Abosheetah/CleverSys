@@ -1890,3 +1890,88 @@ double roundSaleQuantity(double quantity, String kind) {
 /// خطوة زر +/- في السلة: نص كيلو للوزن، ووحدة كاملة غير كده.
 double saleMeasurementStep(String? unitName, {bool isWeighed = false}) =>
     saleMeasurementKind(unitName, isWeighed: isWeighed) == saleMeasurementWeight ? 0.5 : 1.0;
+
+// ── المبيعات المباشرة (شاشة صاحب المحل) ──────────────────────────────────
+
+/// ملخص مبيعات النهاردة لحظة بلحظة + آخر الفواتير.
+class LiveSales {
+  LiveSales({
+    required this.generatedAt,
+    required this.invoiceCount,
+    required this.totalSales,
+    required this.cashSales,
+    required this.creditSales,
+    required this.returnedAmount,
+    required this.averageInvoice,
+    required this.recent,
+  });
+
+  final DateTime generatedAt;
+  final int invoiceCount;
+  final double totalSales;
+  final double cashSales;
+  final double creditSales;
+  final double returnedAmount;
+  final double averageInvoice;
+  final List<LiveSaleInvoice> recent;
+
+  factory LiveSales.fromJson(Map<String, dynamic> j) => LiveSales(
+        generatedAt: DateTime.tryParse(_s(j['generatedAt']))?.toLocal() ?? DateTime.now(),
+        invoiceCount: (j['invoiceCount'] as num?)?.toInt() ?? 0,
+        totalSales: _d(j['totalSales']),
+        cashSales: _d(j['cashSales']),
+        creditSales: _d(j['creditSales']),
+        returnedAmount: _d(j['returnedAmount']),
+        averageInvoice: _d(j['averageInvoice']),
+        recent: ((j['recent'] as List?) ?? const [])
+            .map((e) => LiveSaleInvoice.fromJson((e as Map).cast<String, dynamic>()))
+            .toList(),
+      );
+}
+
+/// فاتورة في قايمة المبيعات المباشرة.
+class LiveSaleInvoice {
+  LiveSaleInvoice({
+    required this.id,
+    required this.number,
+    required this.invoiceDate,
+    required this.customerName,
+    required this.cashierName,
+    required this.warehouseName,
+    required this.paymentType,
+    required this.total,
+    required this.returnedAmount,
+  });
+
+  final String id;
+  final String number;
+  final DateTime invoiceDate;
+  final String? customerName;
+  final String cashierName;
+  final String warehouseName;
+  final String paymentType;
+  final double total;
+  final double returnedAmount;
+
+  bool get isCash => paymentType.toLowerCase() == 'cash';
+
+  /// نص طريقة الدفع زي ما الكاشير بيشوفها.
+  String get paymentLabel => switch (paymentType.toLowerCase()) {
+        'cash' => 'كاش',
+        'credit' => 'آجل',
+        'installment' => 'تقسيط',
+        _ => paymentType,
+      };
+
+  factory LiveSaleInvoice.fromJson(Map<String, dynamic> j) => LiveSaleInvoice(
+        id: _s(j['id']),
+        number: _s(j['number']),
+        invoiceDate: DateTime.tryParse(_s(j['invoiceDate']))?.toLocal() ?? DateTime.now(),
+        customerName: j['customerName'] == null ? null : _s(j['customerName']),
+        cashierName: _s(j['cashierName']),
+        warehouseName: _s(j['warehouseName']),
+        paymentType: _s(j['paymentType']),
+        total: _d(j['total']),
+        returnedAmount: _d(j['returnedAmount']),
+      );
+}

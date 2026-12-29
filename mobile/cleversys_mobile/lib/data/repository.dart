@@ -61,6 +61,13 @@ class Repository {
     }
   }
 
+  /// المبيعات المباشرة لصاحب المحل — قراءة بس، الشاشة بتناديها كل شوية.
+  Future<LoadResult<LiveSales>> liveSales({int limit = 20}) => _load(
+        'live-sales',
+        '/api/sale/live?limit=$limit',
+        (j) => LiveSales.fromJson(j as Map<String, dynamic>),
+      );
+
   Future<LoadResult<Dashboard>> dashboard() =>
       _load('dashboard', '/api/dashboard', (j) => Dashboard.fromJson(j as Map<String, dynamic>));
 

@@ -165,6 +165,7 @@ public static class ApiHost
         app.MapSupplierEndpoints();
         app.MapSessionEndpoints();
         app.MapSaleEndpoints();
+        app.MapSaleLiveEndpoints();
         app.MapExpenseEndpoints();
         app.MapInstallmentEndpoints();
         app.MapItemEditingEndpoints();
