@@ -5,6 +5,7 @@ import '../data/models.dart';
 import '../data/repository.dart';
 import '../theme/clever_theme.dart';
 import '../widgets/ui.dart';
+import 'sale_return_screen.dart';
 import 'voucher_form_screen.dart';
 
 class CustomerScreen extends StatefulWidget {
@@ -165,7 +166,15 @@ class _CustomerScreenState extends State<CustomerScreen> {
                       children: [
                         for (var i = 0; i < c.recentInvoices.length; i++) ...[
                           if (i > 0) const Divider(height: 1),
-                          _InvoiceTile(invoice: c.recentInvoices[i]),
+                          _InvoiceTile(
+                            invoice: c.recentInvoices[i],
+                            onReturn: () => Navigator.of(context).push(MaterialPageRoute(
+                              builder: (_) => SaleReturnScreen(
+                                state: widget.state,
+                                invoiceId: c.recentInvoices[i].invoiceId,
+                              ),
+                            )),
+                          ),
                         ],
                       ],
                     ),
@@ -243,9 +252,10 @@ class _CustomerScreenState extends State<CustomerScreen> {
 }
 
 class _InvoiceTile extends StatelessWidget {
-  const _InvoiceTile({required this.invoice});
+  const _InvoiceTile({required this.invoice, this.onReturn});
 
   final CustomerInvoiceRow invoice;
+  final VoidCallback? onReturn;
 
   @override
   Widget build(BuildContext context) {
@@ -261,15 +271,27 @@ class _InvoiceTile extends StatelessWidget {
         '${formatDate(invoice.invoiceDate)} · ${formatMoney(invoice.total)}',
         style: const TextStyle(fontSize: 11, color: CleverColors.textMuted),
       ),
-      trailing: remaining > 0
-          ? Text(
-              'متبقي ${formatMoney(remaining)}',
-              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: CleverColors.brandOrangeHover),
-            )
-          : const Text(
-              'مسددة',
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: CleverColors.brandGreen),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          remaining > 0
+              ? Text(
+                  'متبقي ${formatMoney(remaining)}',
+                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: CleverColors.brandOrangeHover),
+                )
+              : const Text(
+                  'مسددة',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: CleverColors.brandGreen),
+                ),
+          if (onReturn != null)
+            IconButton(
+              onPressed: onReturn,
+              icon: const Icon(Icons.assignment_return_outlined, size: 18),
+              tooltip: 'مرتجع',
+              color: CleverColors.brandGreen,
             ),
+        ],
+      ),
     );
   }
 }
