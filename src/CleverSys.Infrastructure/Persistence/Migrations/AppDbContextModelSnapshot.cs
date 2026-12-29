@@ -3339,6 +3339,10 @@ namespace CleverSys.Infrastructure.Persistence.Migrations
                         .HasPrecision(19, 4)
                         .HasColumnType("decimal(19,4)");
 
+                    b.Property<decimal>("ReceivedQuantity")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("decimal(19,4)");
+
                     b.Property<Guid>("StockTransferId")
                         .HasColumnType("uniqueidentifier");
 
@@ -3352,6 +3356,8 @@ namespace CleverSys.Infrastructure.Persistence.Migrations
                     b.ToTable("StockTransferLines", null, t =>
                         {
                             t.HasCheckConstraint("CK_StockTransferLines_Quantity", "[Quantity] > 0");
+
+                            t.HasCheckConstraint("CK_StockTransferLines_Received", "[ReceivedQuantity] >= 0 AND [ReceivedQuantity] <= [Quantity]");
                         });
                 });
 

@@ -15,6 +15,15 @@ public class StockTransferLine : Entity
 
     public decimal Quantity { get; private set; }
 
+    /// <summary>الكمية اللي اتاستلمت فعلاً من البند — الاستلام ممكن يكون جزئي.</summary>
+    public decimal ReceivedQuantity { get; private set; }
+
+    /// <summary>اللي لسه ماوصلش من البند.</summary>
+    public decimal RemainingQuantity => Quantity - ReceivedQuantity;
+
+    /// <summary>البند اتاستلم بالكامل.</summary>
+    public bool IsFullyReceived => ReceivedQuantity >= Quantity;
+
     protected StockTransferLine()
     {
     }
@@ -44,5 +53,24 @@ public class StockTransferLine : Entity
         }
 
         return new StockTransferLine(stockTransferId, itemId, quantity);
+    }
+
+    /// <summary>
+    /// استلام كمية من البند — الاستلام الجزئي مسموح، وأكتر من المتبقي مرفوض
+    /// عشان المخزن مايتضخمش بأرقام مش موجودة على الأرض.
+    /// </summary>
+    public void Receive(decimal quantity)
+    {
+        if (quantity <= 0 || decimal.Round(quantity, 4) != quantity)
+        {
+            throw new ArgumentOutOfRangeException(nameof(quantity), "كمية الاستلام يجب أن تكون أكبر من صفر وبأربعة منازل عشرية كحد أقصى.");
+        }
+
+        if (quantity > RemainingQuantity)
+        {
+            throw new InvalidOperationException($"كمية الاستلام أكبر من المتبقي في البند ({RemainingQuantity}).");
+        }
+
+        ReceivedQuantity += quantity;
     }
 }
