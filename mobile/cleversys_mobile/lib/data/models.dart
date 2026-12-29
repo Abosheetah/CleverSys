@@ -1395,3 +1395,34 @@ class TreasuryReport {
             .toList(),
       );
 }
+
+/// جهاز داخل على النظام — صاحب المحل بيشوف الأجهزة ويقفل اللي مش عايزه.
+class DeviceSession {
+  DeviceSession({
+    required this.id,
+    required this.userName,
+    required this.deviceName,
+    required this.platform,
+    required this.createdAt,
+    required this.lastSeenAt,
+    required this.isCurrent,
+  });
+
+  final String id;
+  final String userName;
+  final String deviceName;
+  final String platform;
+  final DateTime? createdAt;
+  final DateTime? lastSeenAt;
+  final bool isCurrent;
+
+  factory DeviceSession.fromJson(Map<String, dynamic> j) => DeviceSession(
+        id: (j['id'] ?? '').toString(),
+        userName: (j['userName'] ?? '').toString(),
+        deviceName: (j['deviceName'] ?? '').toString(),
+        platform: (j['platform'] ?? '').toString(),
+        createdAt: DateTime.tryParse((j['createdAtUtc'] ?? '').toString()),
+        lastSeenAt: DateTime.tryParse((j['lastSeenAtUtc'] ?? '').toString()),
+        isCurrent: j['isCurrent'] == true,
+      );
+}

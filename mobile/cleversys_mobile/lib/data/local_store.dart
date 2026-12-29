@@ -127,6 +127,11 @@ class LocalStore {
     );
   }
 
+  /// مسح كاش مفتاح معيّن — بعد أي تغيير على السيرفر لازم القراءة الجاية تجيب الجديد.
+  Future<void> clearCache(String key) async {
+    await _db.delete('cache', where: 'key = ?', whereArgs: [key]);
+  }
+
   Future<String?> getCache(String key) async {
     final rows = await _db.query('cache', where: 'key = ?', whereArgs: [key], limit: 1);
     if (rows.isEmpty) return null;

@@ -1,8 +1,8 @@
 name: tests
 
 on:
+  # أي فرع: عشان الفرع يبان أخضر/أحمر قبل الدمج مش بعده.
   push:
-    branches: [ main ]
   pull_request:
     branches: [ main ]
   workflow_dispatch:
