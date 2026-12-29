@@ -2080,6 +2080,10 @@ namespace CleverSys.Infrastructure.Persistence.Migrations
                     b.Property<DateTime?>("PrintedAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<string>("PreferredLotNumber")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
                     b.Property<Guid?>("PrinterConfigurationId")
                         .HasColumnType("uniqueidentifier");
 
