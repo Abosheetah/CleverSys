@@ -45,6 +45,7 @@ public sealed class PurgeDataService : IPurgeDataService
     /// CompanyProfiles, AccountingPeriodSettings, ReceiptTemplates,
     /// LabelTemplates, PrinterConfigurations, NotificationSettings,
     /// DigitalScaleSettings, Licenses.
+    /// أي جدول جديد بيشاور على جداول المسح لازم يتضاف هنا، وإلا الحذف هيكسر بخطأ FK.
     /// </summary>
     private static readonly string[] PurgeTablesInDeleteOrder =
     [
@@ -85,6 +86,13 @@ public sealed class PurgeDataService : IPurgeDataService
         "InventoryAdjustments",
         "StockTransfers",
         "Expenses",
+
+        // طبقات التكلفة (FIFO) واستهلاكها — الأبناء الأعمق، ولازم قبل الأصناف والمخازن.
+        // الجدولان دول كانوا برّه القايمة، فقيودهم فضلت شغالة وحذف الأصناف عمل CASCADE
+        // على الطبقات فلاقى الاستهلاك لسه مربوط بيها:
+        // FK_InventoryCostConsumptions_InventoryCostLayers_LayerId
+        "InventoryCostConsumptions",
+        "InventoryCostLayers",
 
         // بيانات الأصناف التابعة
         "ItemBarcodes",
