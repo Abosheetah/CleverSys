@@ -625,7 +625,7 @@ public sealed class NewFeaturesTests(TestFixture fixture)
         await unitOfWork.SaveChangesAsync();
 
         var result = await sender.Send(new CreateSalesReturnCommand(
-            invoice.Id, warehouse.Id, Notes: null, Items: [new SalesReturnLineRequest(Guid.Empty, 1m)]));
+            invoice.Id, warehouse.Id, Notes: null, Items: [new SalesReturnLineRequest(Guid.Empty, 1m)], Reason: "مرتجع اختبار"));
 
         Assert.False(result.IsSuccess);
         Assert.Contains("مرحّلة", result.Error);

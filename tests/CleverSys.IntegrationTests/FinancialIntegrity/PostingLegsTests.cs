@@ -219,7 +219,7 @@ public sealed class PostingLegsTests(TestFixture fixture)
             sale.Id,
             parties.WarehouseId,
             "مردود بيع",
-            [new SalesReturnLineRequest(sale.Items[0].Id, 1m)]));
+            [new SalesReturnLineRequest(sale.Items[0].Id, 1m)], Reason: "مرتجع اختبار"));
         Assert.True(returned.IsSuccess, returned.Error);
 
         var entry = await FinancialTestKit.EntryAsync(scope, PostingSourceType.SalesReturn, returned.Value!.Id);

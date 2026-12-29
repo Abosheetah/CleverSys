@@ -81,7 +81,7 @@ public sealed class CrossOperationFlowTests(TestFixture fixture)
             sale.Id,
             parties.WarehouseId,
             null,
-            [new SalesReturnLineRequest(sale.Items[0].Id, 3m)]));
+            [new SalesReturnLineRequest(sale.Items[0].Id, 3m)], Reason: "مرتجع اختبار"));
         Assert.True(returned.IsSuccess, returned.Error);
 
         var saleEntry = await FinancialTestKit.EntryAsync(scope, PostingSourceType.SalesInvoice, sale.Id);
@@ -220,7 +220,7 @@ public sealed class CrossOperationFlowTests(TestFixture fixture)
 
         var returned = await sender.Send(new CreateSalesReturnCommand(
             sale.Id, parties.WarehouseId, null,
-            [new SalesReturnLineRequest(sale.Items[0].Id, 1m)]));
+            [new SalesReturnLineRequest(sale.Items[0].Id, 1m)], Reason: "مرتجع اختبار"));
         Assert.True(returned.IsSuccess, returned.Error);
 
         var returnEntry = await FinancialTestKit.EntryAsync(scope, PostingSourceType.SalesReturn, returned.Value!.Id);
