@@ -61,6 +61,30 @@ class Repository {
     }
   }
 
+  /// مستندات التالف الأخيرة — التالف ليه قايمته لوحده.
+  Future<List<DamageDocument>> damageDocuments({int take = 50}) async {
+    final json = await api.getRaw('/api/stock/damage', query: {'take': '$take'});
+    return (json as List)
+        .map((e) => DamageDocument.fromJson((e as Map).cast<String, dynamic>()))
+        .toList();
+  }
+
+  /// تسجيل مستند تالف — السبب إلزامي على السيرفر كمان.
+  Future<DamageDocument> createDamage({
+    required String warehouseId,
+    required String reason,
+    required List<DamageLine> lines,
+    String? notes,
+  }) async {
+    final json = await api.postJson('/api/stock/damage', {
+      'warehouseId': warehouseId,
+      'reason': reason.trim(),
+      'notes': notes?.trim(),
+      'items': lines.map((l) => l.toJson()).toList(),
+    });
+    return DamageDocument.fromJson((json as Map).cast<String, dynamic>());
+  }
+
   /// حركة المخزون للقراءة — بفلتر نوع الحركة اختياريًا.
   Future<LoadResult<StockMovements>> stockMovements({String? type}) => _load(
         'stock-movements',

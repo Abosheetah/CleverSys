@@ -2050,3 +2050,52 @@ class StockMovementRow {
         createdBy: j['createdBy'] == null ? null : _s(j['createdBy']),
       );
 }
+
+// ── مستند تالف ────────────────────────────────────────────────────────────
+
+/// مستند تالف: البضاعة اللي اتلفت وسببها وقيمتها.
+class DamageDocument {
+  DamageDocument({
+    required this.id,
+    required this.number,
+    required this.adjustmentDate,
+    required this.warehouseName,
+    required this.totalValue,
+    required this.reason,
+    required this.lineCount,
+  });
+
+  final String id;
+  final String number;
+  final DateTime adjustmentDate;
+  final String warehouseName;
+  final double totalValue;
+  final String? reason;
+  final int lineCount;
+
+  factory DamageDocument.fromJson(Map<String, dynamic> j) => DamageDocument(
+        id: _s(j['id']),
+        number: _s(j['number']),
+        adjustmentDate: DateTime.tryParse(_s(j['adjustmentDate']))?.toLocal() ?? DateTime.now(),
+        warehouseName: _s(j['warehouseName']),
+        totalValue: _d(j['totalValue']),
+        reason: j['reason'] == null ? null : _s(j['reason']),
+        lineCount: (j['lineCount'] as num?)?.toInt() ?? 0,
+      );
+}
+
+/// بند تالف جاهز للإرسال.
+class DamageLine {
+  DamageLine({required this.itemId, required this.itemName, required this.quantity, this.unitCost = 0});
+
+  final String itemId;
+  final String itemName;
+  final double quantity;
+  final double unitCost;
+
+  Map<String, dynamic> toJson() => {
+        'itemId': itemId,
+        'quantity': quantity,
+        'unitCost': unitCost,
+      };
+}
