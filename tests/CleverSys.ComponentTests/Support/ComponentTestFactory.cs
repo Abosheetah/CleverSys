@@ -97,6 +97,8 @@ public static class ComponentTestFactory
         ctx.Services.AddSingleton<IBarcodeScannerService>(new FakeBarcodeScannerService());
         ctx.Services.AddSingleton<IReceiptPreviewService>(new FakeReceiptPreviewService());
         ctx.Services.AddSingleton<IInstalledPrinterProvider>(installedPrinters ?? new FakeInstalledPrinterProvider());
+        // بوابة الترخيص: صفحات البرنامج بتحقنها، والاختبارات بتشتغل على نسخة مفتوحة للكتابة.
+        ctx.Services.AddSingleton<ILicenseGate>(new FakeLicenseGate());
 
         return (ctx, senderMock, userMock);
     }
@@ -162,5 +164,16 @@ public static class ComponentTestFactory
                 null,
                 1,
                 isReprint)));
+    }
+}
+
+
+/// <summary>بوابة ترخيص مفتوحة للاختبارات: الكتابة مسموحة دايمًا، ومفيش رسالة رفض.</summary>
+internal sealed class FakeLicenseGate : ILicenseGate
+{
+    public bool AllowsWrite(out string? error)
+    {
+        error = null;
+        return true;
     }
 }
