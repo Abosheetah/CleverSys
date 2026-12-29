@@ -433,6 +433,9 @@ class _SaleScreenState extends State<SaleScreen> {
 
   // ── السلة ──────────────────────────────────────────────────────────────
 
+  /// خطوة زر +/- : نص كيلو للبند الموزون، ووحدة كاملة للباقي.
+  double _lineStep(SaleDraftLine line) => saleMeasurementStep(line.unitName);
+
   void _stepQuantity(SaleDraftLine line, double delta) {
     final next = line.quantity + delta;
     if (next <= 0) {
@@ -454,6 +457,13 @@ class _SaleScreenState extends State<SaleScreen> {
   Future<void> _editLine(SaleDraftLine line) async {
     final quantityController = TextEditingController(text: formatQty(line.quantity));
     final priceController = TextEditingController(text: line.unitPrice.toStringAsFixed(2));
+    // نوع القياس من اسم الوحدة: بند بالكيلو ياخد وزن، وبالمتر ياخد طول، وغيره عدد صحيح.
+    final kind = saleMeasurementKind(line.unitName);
+    final quickQuantities = kind == saleMeasurementWeight
+        ? const [0.25, 0.5, 1.0, 2.0]
+        : kind == saleMeasurementLength
+            ? const [0.5, 1.0, 2.5, 5.0]
+            : const [1.0, 2.0, 5.0, 10.0];
 
     final saved = await showDialog<bool>(
       context: context,
@@ -465,7 +475,23 @@ class _SaleScreenState extends State<SaleScreen> {
             TextField(
               controller: quantityController,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: InputDecoration(labelText: 'الكمية (${line.unitName})'),
+              decoration: InputDecoration(
+                labelText: '${saleMeasurementLabel(kind)} (${line.unitName})',
+                helperText: kind == saleMeasurementCount
+                    ? 'عدد صحيح'
+                    : '${saleMeasurementDecimals(kind)} خانات عشرية كحد أقصى',
+              ),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final quick in quickQuantities)
+                  ActionChip(
+                    label: Text(formatQty(quick)),
+                    onPressed: () => quantityController.text = formatQty(quick),
+                  ),
+              ],
             ),
             const SizedBox(height: 10),
             TextField(
@@ -501,6 +527,13 @@ class _SaleScreenState extends State<SaleScreen> {
       return;
     }
 
+    // نفس تقريب السيرفر: الوزن ٣ خانات، الطول خانتين، العدد بدون كسور.
+    final rounded = roundSaleQuantity(quantity, kind);
+    if (rounded <= 0) {
+      setState(() => _error = 'الكمية أقل من أقل وحدة قياس مسموحة (${saleMeasurementLabel(kind)}).');
+      return;
+    }
+
     if (price == null || price < 0) {
       setState(() => _error = 'السعر لازم يكون رقم صفر أو أكبر.');
       return;
@@ -508,7 +541,7 @@ class _SaleScreenState extends State<SaleScreen> {
 
     setState(() {
       _lines = _lines
-          .map((l) => identical(l, line) ? l.copyWith(quantity: quantity, unitPrice: price) : l)
+          .map((l) => identical(l, line) ? l.copyWith(quantity: rounded, unitPrice: price) : l)
           .toList();
       _error = null;
     });
@@ -1413,7 +1446,7 @@ class _SaleScreenState extends State<SaleScreen> {
               const SizedBox(height: 6),
               Row(
                 children: [
-                  _qtyButton(Icons.remove, () => _stepQuantity(line, -1)),
+                  _qtyButton(Icons.remove, () => _stepQuantity(line, -_lineStep(line))),
                   Container(
                     width: 52,
                     alignment: Alignment.center,
@@ -1422,7 +1455,7 @@ class _SaleScreenState extends State<SaleScreen> {
                       style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
                     ),
                   ),
-                  _qtyButton(Icons.add, () => _stepQuantity(line, 1)),
+                  _qtyButton(Icons.add, () => _stepQuantity(line, _lineStep(line))),
                   const Spacer(),
                   TextButton(
                     onPressed: () => _editLine(line),

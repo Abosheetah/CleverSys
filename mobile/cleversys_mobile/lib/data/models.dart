@@ -802,6 +802,7 @@ class SaleUnit {
     required this.conversionFactor,
     required this.sellingPrice,
     this.wholesalePrice,
+    this.measurementKind = 'count',
   });
 
   final String id;
@@ -811,6 +812,9 @@ class SaleUnit {
 
   /// سعر الجملة للوحدة — null معناه إن الجملة بتاخد سعر التجزئة.
   final double? wholesalePrice;
+
+  /// نوع القياس: وزن (كجم) / طول (متر) / عدد — بييجي من السيرفر.
+  final String measurementKind;
 
   /// السعر الفعلي حسب نوع العميل (نفس قاعدة السيرفر).
   double priceFor({required bool wholesale}) =>
@@ -822,6 +826,10 @@ class SaleUnit {
         conversionFactor: _d(j['conversionFactor']),
         sellingPrice: _d(j['sellingPrice']),
         wholesalePrice: j['wholesalePrice'] == null ? null : _d(j['wholesalePrice']),
+        measurementKind: saleMeasurementKind(
+          _s(j['name']),
+          isWeighed: j['measurementKind'] == 'weight',
+        ),
       );
 }
 
@@ -837,6 +845,8 @@ class SaleItemDetails {
     required this.availableQuantity,
     required this.units,
     required this.expiryDate,
+    this.isWeighed = false,
+    this.measurementKind = 'count',
   });
 
   final String id;
@@ -848,6 +858,12 @@ class SaleItemDetails {
   final double availableQuantity;
   final List<SaleUnit> units;
   final DateTime? expiryDate;
+
+  /// الصنف بيتوزن على الميزان (بيتباع بالكيلو).
+  final bool isWeighed;
+
+  /// نوع القياس الأساسي للصنف: وزن / طول / عدد.
+  final String measurementKind;
 
   /// الوحدة الأساسية (معامل تحويل 1) — اللي التطبيق بيضيف بيها افتراضيًا.
   SaleUnit? get baseUnit {
@@ -866,6 +882,11 @@ class SaleItemDetails {
         unitName: _s(j['unitName']),
         sellingPrice: _d(j['sellingPrice']),
         availableQuantity: _d(j['availableQuantity']),
+        isWeighed: j['isWeighed'] == true,
+        measurementKind: saleMeasurementKind(
+          _s(j['unitName']),
+          isWeighed: j['isWeighed'] == true || j['measurementKind'] == 'weight',
+        ),
         units: ((j['units'] as List?) ?? const [])
             .map((e) => SaleUnit.fromJson(e as Map<String, dynamic>))
             .toList(),
@@ -1805,3 +1826,52 @@ class CreatedReturn {
         total: _d(j['total']),
       );
 }
+
+// ── نوع القياس في شاشة البيع (وزن / طول / عدد) ────────────────────────────
+// نفس قواعد السيرفر (SaleMeasurement) عشان الشاشة والفاتورة يتفقوا:
+// وزن = ٣ خانات عشرية (جرام)، طول = خانتين (سنتيمتر)، عدد = بدون كسور.
+
+const saleMeasurementWeight = 'weight';
+const saleMeasurementLength = 'length';
+const saleMeasurementCount = 'count';
+
+const _weightUnitWords = ['كجم', 'كج', 'كيلو', 'جرام', 'جم', 'kg', 'gram'];
+const _lengthUnitWords = ['متر', 'سم', 'سنتيمتر', 'meter', 'cm'];
+
+/// نوع القياس من اسم الوحدة، وعلامة الوزن على الصنف تغلب أي اسم.
+String saleMeasurementKind(String? unitName, {bool isWeighed = false}) {
+  if (isWeighed) return saleMeasurementWeight;
+  final name = (unitName ?? '').trim().toLowerCase();
+  if (name.isEmpty) return saleMeasurementCount;
+  if (_weightUnitWords.any((w) => name.contains(w))) return saleMeasurementWeight;
+  if (_lengthUnitWords.any((w) => name.contains(w))) return saleMeasurementLength;
+  return saleMeasurementCount;
+}
+
+/// اسم الخانة اللي الكاشير بيكتب فيها: الوزن / الطول / الكمية.
+String saleMeasurementLabel(String kind) => switch (kind) {
+      saleMeasurementWeight => 'الوزن',
+      saleMeasurementLength => 'الطول',
+      _ => 'الكمية',
+    };
+
+/// عدد الخانات العشرية المسموحة للكمية.
+int saleMeasurementDecimals(String kind) => switch (kind) {
+      saleMeasurementWeight => 3,
+      saleMeasurementLength => 2,
+      _ => 0,
+    };
+
+/// تقريب الكمية لنوع القياس — نفس قاعدة السيرفر.
+double roundSaleQuantity(double quantity, String kind) {
+  final factor = switch (saleMeasurementDecimals(kind)) {
+    3 => 1000.0,
+    2 => 100.0,
+    _ => 1.0,
+  };
+  return (quantity * factor).round() / factor;
+}
+
+/// خطوة زر +/- في السلة: نص كيلو للوزن، ووحدة كاملة غير كده.
+double saleMeasurementStep(String? unitName, {bool isWeighed = false}) =>
+    saleMeasurementKind(unitName, isWeighed: isWeighed) == saleMeasurementWeight ? 0.5 : 1.0;

@@ -284,14 +284,24 @@ public static class SaleEndpoints
                     return ApiResponses.Failure($"الوحدة المحددة غير مسجلة للصنف {item.Name}.");
                 }
 
+                // الكمية بتتقرّب حسب نوع القياس: وزن ٣ خانات (جرام)، طول خانتين (سنتيمتر)، عدد بدون كسور.
+                // عشان الأصناف اللي بتتباع بالكيلو/المتر تتسجل بأرقام مضبوطة مش 0.30000000000000004.
+                var measurementKind = SaleMeasurement.Kind(unit.UnitName, item.IsWeighed);
+                var quantity = SaleMeasurement.RoundQuantity(line.Quantity, measurementKind);
+                if (quantity <= 0m)
+                {
+                    return ApiResponses.Failure(
+                        $"كمية الصنف «{item.Name}» أقل من أقل وحدة قياس مسموحة ({SaleMeasurement.Label(measurementKind)}).");
+                }
+
                 var cataloguePrice = unit.FinalSellingPrice ?? unit.DefaultSellingPrice;
-                catalogueTotal += cataloguePrice * line.Quantity;
-                chargedTotal += line.UnitPrice * line.Quantity;
+                catalogueTotal += cataloguePrice * quantity;
+                chargedTotal += line.UnitPrice * quantity;
 
                 lines.Add(new SalesLineRequest(
                     line.ItemId,
                     line.ItemUnitId,
-                    line.Quantity,
+                    quantity,
                     cataloguePrice,
                     line.UnitPrice,
                     0m,
@@ -506,12 +516,14 @@ public static class SaleEndpoints
     {
         var baseUnit = item.Units.FirstOrDefault(u => u.ConversionFactor == 1m) ?? item.Units.FirstOrDefault();
 
+        var baseUnitName = baseUnit?.UnitName ?? string.Empty;
+
         return new ApiSaleItemDetailsDto(
             item.Id,
             item.Code,
             item.Name,
             item.IsActive,
-            baseUnit?.UnitName ?? string.Empty,
+            baseUnitName,
             baseUnit is null
                 ? item.FinalSellingPrice ?? item.DefaultSellingPrice
                 : baseUnit.FinalSellingPrice ?? baseUnit.DefaultSellingPrice,
@@ -522,9 +534,12 @@ public static class SaleEndpoints
                     u.UnitName,
                     u.ConversionFactor,
                     u.FinalSellingPrice ?? u.DefaultSellingPrice,
-                    u.WholesalePrice))
+                    u.WholesalePrice,
+                    SaleMeasurement.Kind(u.UnitName, item.IsWeighed)))
                 .ToList(),
-            item.ExpiryDate);
+            item.ExpiryDate,
+            item.IsWeighed,
+            SaleMeasurement.Kind(baseUnitName, item.IsWeighed));
     }
 
     private static ApiSaleReceiptDto MapReceipt(
