@@ -2,6 +2,7 @@ using CleverSys.Application.Abstractions;
 using CleverSys.Domain.Entities;
 using CleverSys.Domain.Enums;
 using CleverSys.Shared;
+using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
@@ -119,7 +120,7 @@ public sealed record UpdateVoucherReferenceLimitsCommand(
     decimal PerBranchDaily) : IRequest<Result<VoucherReferenceLimitsDto>>;
 
 public sealed class UpdateVoucherReferenceLimitsCommandValidator
-    : FluentValidation.AbstractValidator<UpdateVoucherReferenceLimitsCommand>
+    : AbstractValidator<UpdateVoucherReferenceLimitsCommand>
 {
     public UpdateVoucherReferenceLimitsCommandValidator()
     {
