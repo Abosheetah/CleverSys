@@ -386,6 +386,12 @@ class SyncCustomer {
   final String mobile;
   final double creditLimit;
   final bool isActive;
+
+  /// نوع العميل زي ما السيرفر بيرجّعه: Retail / Wholesale / Distributor / Company / Other.
+  final String customerType;
+
+  /// عميل جملة: بياخد سعر الجملة لو الوحدة لها سعر جملة.
+  bool get isWholesale => customerType.isNotEmpty && customerType.toLowerCase() != 'retail';
   final bool isDeleted;
   final String updatedAt;
 
@@ -801,6 +807,7 @@ class SaleUnit {
     required this.name,
     required this.conversionFactor,
     required this.sellingPrice,
+    this.wholesalePrice,
   });
 
   final String id;
@@ -808,11 +815,19 @@ class SaleUnit {
   final double conversionFactor;
   final double sellingPrice;
 
+  /// سعر الجملة للوحدة — null معناه إن الجملة بتاخد سعر التجزئة.
+  final double? wholesalePrice;
+
+  /// السعر الفعلي حسب نوع العميل (نفس قاعدة السيرفر).
+  double priceFor({required bool wholesale}) =>
+      wholesale && wholesalePrice != null ? wholesalePrice! : sellingPrice;
+
   factory SaleUnit.fromJson(Map<String, dynamic> j) => SaleUnit(
         id: _s(j['id']),
         name: _s(j['name']),
         conversionFactor: _d(j['conversionFactor']),
         sellingPrice: _d(j['sellingPrice']),
+        wholesalePrice: j['wholesalePrice'] == null ? null : _d(j['wholesalePrice']),
       );
 }
 
@@ -901,6 +916,7 @@ class SaleCustomer {
     required this.balance,
     required this.creditLimit,
     required this.isActive,
+    this.customerType = '',
   });
 
   final String id;
@@ -926,6 +942,7 @@ class SaleCustomer {
         balance: _d(j['balance']),
         creditLimit: _d(j['creditLimit']),
         isActive: j['isActive'] != false,
+        customerType: _s(j['customerType']),
       );
 }
 

@@ -420,7 +420,8 @@ class _SaleScreenState extends State<SaleScreen> {
             itemName: item.name,
             unitName: unit.name,
             quantity: qty,
-            unitPrice: price ?? unit.sellingPrice,
+            // عميل الجملة بياخد سعر الجملة لو الوحدة لها سعر جملة (نفس قاعدة السيرفر).
+            unitPrice: price ?? unit.priceFor(wholesale: _customer?.isWholesale ?? false),
             cataloguePrice: unit.sellingPrice,
             scannedBarcode: barcode,
             variantDescription: variant,
