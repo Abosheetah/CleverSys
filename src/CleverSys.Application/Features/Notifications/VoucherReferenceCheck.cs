@@ -102,3 +102,76 @@ public sealed class CheckVoucherReferenceLimitsCommandHandler(
         return Result<IReadOnlyList<string>>.Success(exceeded);
     }
 }
+
+/// <summary>الحدود المرجعية للسندات — للقراءة والتعديل. مش حدود منع.</summary>
+public sealed record VoucherReferenceLimitsDto(
+    bool AlertEnabled,
+    decimal PerVoucher,
+    decimal PerEmployeeDaily,
+    decimal PerBranchDaily);
+
+public sealed record GetVoucherReferenceLimitsQuery : IRequest<Result<VoucherReferenceLimitsDto>>;
+
+public sealed record UpdateVoucherReferenceLimitsCommand(
+    bool AlertEnabled,
+    decimal PerVoucher,
+    decimal PerEmployeeDaily,
+    decimal PerBranchDaily) : IRequest<Result<VoucherReferenceLimitsDto>>;
+
+public sealed class UpdateVoucherReferenceLimitsCommandValidator
+    : FluentValidation.AbstractValidator<UpdateVoucherReferenceLimitsCommand>
+{
+    public UpdateVoucherReferenceLimitsCommandValidator()
+    {
+        RuleFor(x => x.PerVoucher).GreaterThanOrEqualTo(0m);
+        RuleFor(x => x.PerEmployeeDaily).GreaterThanOrEqualTo(0m);
+        RuleFor(x => x.PerBranchDaily).GreaterThanOrEqualTo(0m);
+    }
+}
+
+public sealed class GetVoucherReferenceLimitsQueryHandler(IRepository<NotificationSetting> settings)
+    : IRequestHandler<GetVoucherReferenceLimitsQuery, Result<VoucherReferenceLimitsDto>>
+{
+    public async Task<Result<VoucherReferenceLimitsDto>> Handle(
+        GetVoucherReferenceLimitsQuery request,
+        CancellationToken ct)
+    {
+        var setting = await settings.Query().AsNoTracking().FirstOrDefaultAsync(ct);
+        return Result<VoucherReferenceLimitsDto>.Success(new VoucherReferenceLimitsDto(
+            setting?.VoucherAlertEnabled ?? true,
+            setting?.VoucherPerVoucherReference ?? NotificationSetting.DefaultVoucherPerVoucherReference,
+            setting?.VoucherPerEmployeeDailyReference ?? NotificationSetting.DefaultVoucherPerEmployeeDailyReference,
+            setting?.VoucherPerBranchDailyReference ?? NotificationSetting.DefaultVoucherPerBranchDailyReference));
+    }
+}
+
+public sealed class UpdateVoucherReferenceLimitsCommandHandler(
+    IRepository<NotificationSetting> settings,
+    IUnitOfWork unitOfWork)
+    : IRequestHandler<UpdateVoucherReferenceLimitsCommand, Result<VoucherReferenceLimitsDto>>
+{
+    public async Task<Result<VoucherReferenceLimitsDto>> Handle(
+        UpdateVoucherReferenceLimitsCommand request,
+        CancellationToken ct)
+    {
+        var setting = await settings.Query().FirstOrDefaultAsync(ct);
+        if (setting is null)
+        {
+            setting = NotificationSetting.Create(NotificationSetting.DefaultLeadDays);
+            settings.Add(setting);
+        }
+
+        setting.SetVoucherReferenceLimits(
+            request.AlertEnabled,
+            request.PerVoucher,
+            request.PerEmployeeDaily,
+            request.PerBranchDaily);
+        await unitOfWork.SaveChangesAsync(ct);
+
+        return Result<VoucherReferenceLimitsDto>.Success(new VoucherReferenceLimitsDto(
+            setting.VoucherAlertEnabled,
+            setting.VoucherPerVoucherReference,
+            setting.VoucherPerEmployeeDailyReference,
+            setting.VoucherPerBranchDailyReference));
+    }
+}
