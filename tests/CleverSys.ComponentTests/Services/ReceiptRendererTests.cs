@@ -39,12 +39,13 @@ public class ReceiptRendererTests
         bool showCustomer = true,
         string printerName = "EPSON-TM88",
         CompanyProfileDto? profile = null,
-        ReceiptDocumentData? document = null) =>
+        ReceiptDocumentData? document = null,
+        BranchDto? branch = null) =>
         Encoding.UTF8.GetString(renderer.BuildThermalText(
             CreateJob(docType: docType, printerName: printerName),
             TestData.ReceiptTemplate(showCustomer: showCustomer),
             profile ?? TestData.CompanyProfile(taxReg: "123-456-789"),
-            TestData.Branch(),
+            branch ?? TestData.Branch(),
             document ?? Document(("شامبو", 40m), ("مياه", 15m))));
 
     private static PrintJobDto CreateJob(
@@ -94,7 +95,8 @@ public class ReceiptRendererTests
         var text = ThermalText(_renderer);
 
         Assert.Contains("شارع النصر", text);
-        Assert.Contains("ت: 0233333333 / 01000000000", text);
+        // أرقام الفرع الأول وبعدها أرقام المحل — مفيش رقم بيضيع (كان الفرع بيحل محل المحل).
+        Assert.Contains("ت: 02 / 01000000000 / 0233333333", text);
         Assert.Contains("الرقم الضريبي: 123-456-789", text);
         Assert.Contains("السجل التجاري: CR-001", text);
     }
@@ -175,7 +177,10 @@ public class ReceiptRendererTests
     [Fact]
     public void Thermal_Build_OmitsEmptyCompanyFields()
     {
-        var text = ThermalText(_renderer, profile: MinimalProfile(), document: Document());
+        // فرع بلا بيانات ضريبية ولا اتصال ولا هيدر: الاختبار عن حقول ملف الشركة الفاضية،
+        // وأي بيانات من الفرع كانت هتظهر في الريسيت وتخرب الفحص.
+        var bareBranch = TestData.Branch(name: "فرع ١", header: string.Empty, taxReg: null, withContact: false);
+        var text = ThermalText(_renderer, profile: MinimalProfile(), document: Document(), branch: bareBranch);
 
         Assert.Contains("محل صغير", text);
         Assert.DoesNotContain("الرقم الضريبي", text);

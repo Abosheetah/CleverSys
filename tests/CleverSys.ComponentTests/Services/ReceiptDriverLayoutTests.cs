@@ -37,12 +37,13 @@ public class ReceiptDriverLayoutTests
     private static IReadOnlyList<ReceiptDrawLine> Layout(
         CompanyProfileDto? profile = null,
         ReceiptDocumentData? document = null,
-        bool isReprint = false) =>
+        bool isReprint = false,
+        BranchDto? branch = null) =>
         ReceiptDriverLayout.Build(
             Job(isReprint),
             TestData.ReceiptTemplate(showCustomer: true),
             profile ?? TestData.CompanyProfile(),
-            TestData.Branch(),
+            branch ?? TestData.Branch(),
             document ?? Document());
 
     [Fact]
@@ -121,7 +122,14 @@ public class ReceiptDriverLayoutTests
             new PrintConfigurationDto(PrintTrigger.PromptBeforePrint, ReceiptTemplateType.Thermal58, 1),
             1);
 
-        var text = string.Join("\n", Layout(profile: minimal).Select(l => l.Text));
+        // الفرع كمان لازم يكون فاضي من الرقم الضريبي وجهة الاتصال، وإلا بيتطبعوا هم كمان
+        // (الدرايفر بياخد رقم الفرع لو رقم الشركة فاضي — وده سلوك مقصود).
+        var emptyBranch = TestData.Branch(taxReg: null, withContact: false, header: "فرع صغير");
+
+        // مستند فاضي كذلك: العميل والإجماليات مش موجودة، فما لازمش يطلع لهم سطر بعنوان فاضي.
+        var emptyDocument = new ReceiptDocumentData(new List<KeyValuePair<string, decimal>>(), DocumentDate);
+
+        var text = string.Join("\n", Layout(profile: minimal, document: emptyDocument, branch: emptyBranch).Select(l => l.Text));
 
         Assert.Contains("محل صغير", text);
         Assert.DoesNotContain("الرقم الضريبي", text);

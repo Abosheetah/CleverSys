@@ -2,10 +2,14 @@ name: build
 
 on:
   push:
-    branches: [ feature/item-deactivate ]
+    branches: [ main ]
   pull_request:
-    branches: [ main, feature/item-deactivate, feature/daily-backup ]
+    branches: [ main ]
   workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:

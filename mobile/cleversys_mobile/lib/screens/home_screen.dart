@@ -2,19 +2,21 @@ import 'package:flutter/material.dart';
 
 import '../data/app_state.dart';
 import '../theme/clever_theme.dart';
+import '../widgets/shift_notice.dart';
 import 'debts_screen.dart';
 import 'low_stock_screen.dart';
 import 'sale_screen.dart';
 import 'settings_screen.dart';
-import 'shift_screen.dart';
+import 'shift_report_screen.dart';
 import 'today_screen.dart';
 import 'vouchers_screen.dart';
 
 /// الشاشة الرئيسية: التابات بتتحدد بصلاحيات اللي داخل.
 /// الكاشير بيشوف البيع وورديته، وصاحب المحل بيشوف النهاردة كمان.
 ///
-/// لو الكاشير داخل وعنده وردية مفتوحة، التطبيق بيفتح على تاب الوردية
-/// وبيلاقي فيها بياناته — مش شاشة فاضية ومش على النهاردة.
+/// تاب الوردية بقى «تقرير الوردية» للقراءة بس، ولصاحب المحل والمدير فقط.
+/// الكاشير مالوش أي شاشة ولا بيانات عن الوردية — غير رسالة المنع لما الوردية
+/// المفتوحة مش بتاعته أو لما مفيش وردية مفتوحة باسمه.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, required this.state});
 
@@ -45,13 +47,15 @@ class _HomeScreenState extends State<HomeScreen> {
             selectedIcon: Icons.point_of_sale,
             builder: _saleTab,
           ),
-        if (state.canUseShifts)
+        // تقرير الوردية: عرض ورصيد للقراءة بس — لصاحب المحل والمدير.
+        // مفيش أي أمر فتح أو قفل وردية جوه التطبيق.
+        if (state.isManagerOrAdmin)
           const _HomeTab(
             key: 'shift',
             title: 'الوردية',
-            icon: Icons.lock_outline,
-            selectedIcon: Icons.lock_open,
-            builder: _shiftTab,
+            icon: Icons.receipt_long_outlined,
+            selectedIcon: Icons.receipt_long,
+            builder: _shiftReportTab,
           ),
         if (state.canSeeReports)
           const _HomeTab(
@@ -91,25 +95,35 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<bool> _hasOpenShift() async {
     if (!widget.state.canUseShifts) return false;
     try {
-      final shift = await widget.state.repository.currentShift();
-      return shift != null && shift.isOpen;
+      final shift = await widget.state.repository.activeShiftSafe();
+      // لازم الوردية تكون بتاعة اللي داخل — وردية حد تاني مش بتفتح له الشاشة.
+      return widget.state.ownsShift(shift);
     } catch (_) {
       return false;
     }
   }
 
-  /// أول شاشة بعد الدخول: لو فيه وردية مفتوحة نفتح عليها، وإلا أول تاب متاح.
+  /// أول شاشة بعد الدخول: أول تاب متاح. الوردية بتتفتح من البرنامج على
+  /// الكمبيوتر، فمفيش تاب وردية يتفتح عليه.
   Future<void> _resolveStartTab() async {
     final open = await _hasOpenShift();
-    final tabs = _tabsFor(widget.state);
-    final shiftIndex = tabs.indexWhere((t) => t.key == 'shift');
 
     if (!mounted) return;
 
     setState(() {
       _shiftOpen = open;
-      _index = (open && shiftIndex >= 0) ? shiftIndex : 0;
+      _index = 0;
       _resolved = true;
+    });
+  }
+
+  /// إعادة فحص الوردية بعد ما تتفتح أو تتقفل من البرنامج على الكمبيوتر.
+  Future<void> _recheckShift() async {
+    final open = await _hasOpenShift();
+    if (!mounted) return;
+    setState(() {
+      _shiftOpen = open;
+      _saleKey = UniqueKey();
     });
   }
 
@@ -136,17 +150,26 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final state = widget.state;
 
-    // غير الأدمن/المدير مالوش شغل غير في ورديته: لو مفيش وردية مفتوحة باسمه،
-    // التطبيق يفتح على شاشة الوردية بس لحد ما يفتحها. باقي التبويبات ترجع بعد كده.
-    final lockedToShift = !state.isManagerOrAdmin && !_shiftOpen;
-    final tabs = lockedToShift
-        ? _tabsFor(state).where((t) => t.key == 'shift').toList()
-        : _tabsFor(state);
+    final tabs = _tabsFor(state);
 
     if (!_resolved) {
       return Scaffold(
         appBar: AppBar(title: const Text('كليفر')),
         body: const Center(child: CircularProgressIndicator(color: CleverColors.brandGreen)),
+      );
+    }
+
+    // غير الأدمن/المدير مالوش شغل غير في ورديته: لو مفيش وردية مفتوحة باسمه،
+    // التطبيق يقفل برسالة إن الوردية بتتفتح من البرنامج على الكمبيوتر.
+    if (!state.isManagerOrAdmin && !_shiftOpen) {
+      return Scaffold(
+        body: ShiftNotice(
+          title: 'مفيش وردية مفتوحة باسمك',
+          message: 'فتح الوردية وقفلها بيحصل من برنامج كليفر على الكمبيوتر بس.\n'
+              'اطلب من صاحب المحل يفتح ورديتك من هناك، وبعدها اضغط «تحديث».',
+          onRefresh: _recheckShift,
+          onLogout: state.logout,
+        ),
       );
     }
 
@@ -235,7 +258,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   static Widget _saleTab(AppState state) => SaleScreen(state: state);
-  static Widget _shiftTab(AppState state) => ShiftScreen(state: state);
+  static Widget _shiftReportTab(AppState state) => ShiftReportScreen(state: state);
   static Widget _todayTab(AppState state) => TodayScreen(state: state);
   static Widget _lowStockTab(AppState state) => LowStockScreen(state: state);
   static Widget _debtsTab(AppState state) => DebtsScreen(state: state);
@@ -257,3 +280,5 @@ class _HomeTab {
   final IconData selectedIcon;
   final Widget Function(AppState state) builder;
 }
+
+

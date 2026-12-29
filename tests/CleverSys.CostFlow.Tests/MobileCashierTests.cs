@@ -198,6 +198,60 @@ public sealed class MobileCashierTests
         Assert.Contains("لا توجد وردية مفتوحة", result.Error);
     }
 
+    [Fact]
+    public void ShiftOwnership_AdminAndManagerSellOnAnyShift()
+    {
+        // صاحب المحل والمدير استثناء: بيبيعوا على وردية أي حد.
+        var otherCashierId = Guid.NewGuid();
+        var foreign = NewShift(otherCashierId, "كاشير ١");
+
+        Assert.True(ShiftOwnershipPolicy.CanUseAnyShift(UserRole.Admin));
+        Assert.True(ShiftOwnershipPolicy.CanUseAnyShift(UserRole.Manager));
+        Assert.False(ShiftOwnershipPolicy.CanUseAnyShift(UserRole.Cashier));
+
+        Assert.Null(ShiftOwnershipPolicy.ForeignShiftBlockReason(UserRole.Admin, Guid.NewGuid(), [foreign]));
+        Assert.Null(ShiftOwnershipPolicy.ForeignShiftBlockReason(UserRole.Manager, Guid.NewGuid(), [foreign]));
+    }
+
+    [Fact]
+    public void ShiftOwnership_CashierIsBlockedWhenAnotherUserHasAnOpenShift()
+    {
+        // قاعدة صاحب المحل: الوردية المفتوحة على النظام لازم تكون وردية اللي داخل،
+        // والرسالة بتقول اسم صاحب الوردية عشان الكاشير يعرف يعمل إيه.
+        var myId = Guid.NewGuid();
+        var foreign = NewShift(Guid.NewGuid(), "كاشير ٢");
+
+        var reason = ShiftOwnershipPolicy.ForeignShiftBlockReason(UserRole.Cashier, myId, [foreign]);
+
+        Assert.NotNull(reason);
+        Assert.Contains("كاشير ٢", reason);
+        Assert.Contains("صاحب الوردية", reason);
+    }
+
+    [Fact]
+    public void ShiftOwnership_CashierSellsOnHisOwnShiftOnly()
+    {
+        var myId = Guid.NewGuid();
+        var mine = NewShift(myId, "كاشير ١");
+
+        Assert.Null(ShiftOwnershipPolicy.ForeignShiftBlockReason(UserRole.Cashier, myId, [mine]));
+        Assert.Null(ShiftOwnershipPolicy.ForeignShiftBlockReason(UserRole.Cashier, myId, []));
+        Assert.Null(ShiftOwnershipPolicy.ForeignShiftBlockReason(UserRole.Cashier, myId, null));
+    }
+
+    private static ShiftDto NewShift(Guid userId, string cashierName) => new(
+        Guid.NewGuid(),
+        userId,
+        cashierName,
+        DateTime.Today.AddHours(9),
+        100m,
+        null,
+        0m,
+        null,
+        null,
+        ShiftStatus.Open,
+        null);
+
     private static ShiftHandlers NewShiftHandler(AppDbContext context) => new(
         new Repository<CashierShift>(context),
         new Repository<SalesInvoice>(context),

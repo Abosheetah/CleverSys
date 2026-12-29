@@ -73,14 +73,61 @@ class Repository {
         query: {'limit': '$limit'},
       );
 
-  Future<LoadResult<List<CustomerDebt>>> debts({int limit = 200}) => _load(
-        'debts',
-        '/api/customers/debts',
-        (j) => (j as List)
-            .map((e) => CustomerDebt.fromJson(e as Map<String, dynamic>))
-            .toList(),
-        query: {'limit': '$limit'},
-      );
+  /// مديونيات العملاء: الفلترة بتحصل في الداتابيز على الكمبيوتر (رصيد كل عميل
+  /// من دفتر الحسابات)، والتطبيق بيعرض اللي رصيده أكبر من صفر.
+  ///
+  /// ولو نقطة المديونيات مش موجودة على نسخة الكمبيوتر (404) أو رجّعت فاضية،
+  /// بنجيب نفس الأرصدة من نقطة عملاء البيع ونفلترها هنا — عشان الشاشة تفضل شغالة
+  /// حتى لو نسخة البرنامج على الكمبيوتر قديمة.
+  Future<LoadResult<List<CustomerDebt>>> debts({int limit = 200}) async {
+    final result = await _load(
+      'debts',
+      '/api/customers/debts',
+      (j) => (j as List)
+          .map((e) => CustomerDebt.fromJson((e as Map<String, dynamic>)))
+          .toList(),
+      query: {'limit': '$limit', 'minBalance': '0.01'},
+    );
+
+    if (result.hasData && result.data!.isNotEmpty) {
+      return result;
+    }
+
+    final fallback = await _debtsFromSaleCustomers();
+    if (fallback != null && fallback.isNotEmpty) {
+      return LoadResult<List<CustomerDebt>>(data: fallback, cachedAt: DateTime.now());
+    }
+
+    return result;
+  }
+
+  /// احتياطي المديونيات: عملاء البيع برصيدهم، واللي عليه فلوس بس، الأعلى أول.
+  Future<List<CustomerDebt>?> _debtsFromSaleCustomers({int limit = 100}) async {
+    try {
+      final json = await api.getRaw('/api/sale/customers', query: {'q': '', 'limit': '$limit'});
+      final rows = (json as List)
+          .map((e) => SaleCustomer.fromJson((e as Map).cast<String, dynamic>()))
+          .where((c) => c.balance >= 0.01)
+          .map((c) => CustomerDebt(
+                customerId: c.id,
+                code: c.code,
+                name: c.name,
+                mobile: c.mobile,
+                balance: c.balance,
+                creditLimit: c.creditLimit,
+                overCreditLimit: c.creditLimit > 0 && c.balance > c.creditLimit,
+                lastInvoiceDate: null,
+              ))
+          .toList();
+      rows.sort((a, b) => b.balance.compareTo(a.balance));
+      return rows;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// قائمة أصناف للتصفح اليدوي في شاشة البيع (من غير ما يكتب حاجة في البحث).
+  Future<List<SaleItemHit>> browseSaleItems({int limit = 60}) => searchSaleItems('', limit: limit);
 
   Future<LoadResult<CustomerSummary>> customer(String id) => _load(
         'customer_$id',
@@ -257,6 +304,38 @@ class Repository {
   // ── الوردية: قراءة حقيقية من السيرفر، بدون كاش — الكاشير لازم يشوف ورديته الحالية. ──
 
   /// الوردية المفتوحة للمستخدم الحالي، أو null لو مفيش.
+  /// زي currentShift، بس لو الخدمة على الكمبيوتر نسخة قديمة مفيهاش النقطة (404)
+  /// بنرجّع null بدل ما نرمي استثناء — البوابة بتعتبرها «مفيش وردية».
+  Future<ShiftInfo?> currentShiftSafe() async {
+    try {
+      return await currentShift();
+    } on ApiException catch (e) {
+      if (e.statusCode == 404) return null;
+      rethrow;
+    }
+  }
+
+  /// الوردية المفتوحة على النظام (أي مستخدم داخل يقدر يسأل عنها).
+  /// المرجع بتاع بوابة الدخول: لازم تكون وردية اللي داخل نفسه.
+  Future<ShiftInfo?> activeShift() async {
+    final json = await api.getRaw('/api/shifts/active');
+    if (json is Map) {
+      return ShiftInfo.fromJson(json.cast<String, dynamic>());
+    }
+    return null;
+  }
+
+  /// زي activeShift، بس لو الخدمة على الكمبيوتر نسخة قديمة مفيهاش النقطة (404)
+  /// بنرجع لوردية اللي داخل نفسه — أنسب من إن البوابة تقفل على الكل.
+  Future<ShiftInfo?> activeShiftSafe() async {
+    try {
+      return await activeShift();
+    } on ApiException catch (e) {
+      if (e.statusCode == 404) return currentShiftSafe();
+      rethrow;
+    }
+  }
+
   Future<ShiftInfo?> currentShift() async {
     final json = await api.getRaw('/api/shifts/current');
     if (json is Map) {
@@ -279,20 +358,8 @@ class Repository {
     return ShiftSummary.fromJson(json);
   }
 
-  /// فتح وردية برصيد البداية — نفس أمر البرنامج، فوردية واحدة بس لكل مستخدم.
-  Future<ShiftInfo> openShift(double openingBalance) async {
-    final json = await api.postJson('/api/shifts/open', {'openingBalance': openingBalance});
-    return ShiftInfo.fromJson((json as Map).cast<String, dynamic>());
-  }
-
-  /// إقفال الوردية المفتوحة بالنقدية المعدودة.
-  Future<ShiftInfo> closeShift(double countedCash, String? notes) async {
-    final json = await api.postJson('/api/shifts/close', {
-      'countedCash': countedCash,
-      'notes': (notes == null || notes.trim().isEmpty) ? null : notes.trim(),
-    });
-    return ShiftInfo.fromJson((json as Map).cast<String, dynamic>());
-  }
+  // ملاحظة: فتح الوردية وقفلها بيحصل من البرنامج على الكمبيوتر بس — التطبيق
+  // مبقالوش أي نداء لـ /api/shifts/open أو /api/shifts/close.
 
   /// تحديث كل الشاشات مرة واحدة — بيتنادى من زر «مزامنة الآن».
   /// بيرمي ApiException لو مفيش بيانات خالص (لا من السيرفر ولا من الكاش).
@@ -406,4 +473,6 @@ class VoucherSyncSummary {
 
   bool get isEmpty => sent == 0 && failed == 0;
 }
+
+
 

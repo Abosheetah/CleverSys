@@ -36,6 +36,7 @@ class LoginResult {
     required this.displayName,
     required this.role,
     this.permissions = 0,
+    this.userId,
   });
 
   final String token;
@@ -46,6 +47,9 @@ class LoginResult {
 
   /// الصلاحيات الفعلية جاية من نفس سياسة البرنامج (bitmask) — منها بنعرف شاشات الموبايل.
   final int permissions;
+
+  /// معرّف المستخدم من الخدمة — بنستخدمه نتأكد إن الوردية المفتوحة بتاعته.
+  final String? userId;
 }
 
 /// عميل خدمة CleverSys.Api — بيتكلم HTTP مع جهاز المحل على Tailscale.
@@ -135,6 +139,7 @@ class ApiClient {
       displayName: '${user['displayName'] ?? fallbackUsername}',
       role: '${user['role'] ?? ''}',
       permissions: (user['effectivePermissions'] as num?)?.toInt() ?? 0,
+      userId: user['id'] == null ? null : '${user['id']}',
     );
   }
 
@@ -325,4 +330,5 @@ class ApiClient {
     return jsonDecode(text);
   }
 }
+
 

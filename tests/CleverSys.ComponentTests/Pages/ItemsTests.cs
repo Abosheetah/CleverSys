@@ -167,7 +167,8 @@ public class ItemsTests
 
         cut.Find(".card-print").Click();
 
-        cut.WaitForAssertion(() => Assert.NotNull(cut.Find(".barcode-preview img")));
+        // رَナー الـCI بطيء في أول رسم؛ المهلة الافتراضية (ثانية) مش كفاية.
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find(".barcode-preview img")), TimeSpan.FromSeconds(15));
         var query = sender.Invocations
             .Select(i => i.Arguments[0])
             .OfType<GetBarcodePrintPreviewQuery>()

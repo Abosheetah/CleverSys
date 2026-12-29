@@ -456,6 +456,7 @@ class LoginUser {
 class ShiftInfo {
   ShiftInfo({
     required this.id,
+    this.userId,
     required this.cashierName,
     required this.openedAt,
     required this.openingBalance,
@@ -469,6 +470,10 @@ class ShiftInfo {
   });
 
   final String id;
+
+  /// صاحب الوردية (لو الخدمة على الكمبيوتر بعتته) — بنقارنه بمعرّف اللي داخل
+  /// عشان نتأكد إن الوردية المفتوحة دي بتاعته هو، مش بتاعة حد تاني.
+  final String? userId;
   final String cashierName;
   final DateTime? openedAt;
   final double openingBalance;
@@ -484,6 +489,7 @@ class ShiftInfo {
 
   factory ShiftInfo.fromJson(Map<String, dynamic> j) => ShiftInfo(
         id: _s(j['id']),
+        userId: j['userId'] == null ? null : _s(j['userId']),
         cashierName: _s(j['cashierName']),
         openedAt: _dt(j['openedAt']),
         openingBalance: _d(j['openingBalance']),
@@ -1249,4 +1255,5 @@ class PendingSale {
         lastError: row['last_error'] == null ? null : '${row['last_error']}',
       );
 }
+
 
