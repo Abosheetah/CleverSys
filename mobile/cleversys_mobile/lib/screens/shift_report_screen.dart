@@ -5,6 +5,7 @@ import '../data/app_state.dart';
 import '../data/models.dart';
 import '../theme/clever_theme.dart';
 import '../widgets/ui.dart';
+import 'shift_handover_screen.dart';
 
 /// تقرير الوردية: عرض بيانات الوردية المفتوحة ورصيدها — للقراءة فقط.
 ///
@@ -162,6 +163,28 @@ class _ShiftReportScreenState extends State<ShiftReportScreen> {
     final summary = _summary;
     final widgets = <Widget>[
       _shiftCard(shift),
+      const SizedBox(height: 10),
+      CleverCard(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+        child: ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.assignment_turned_in_outlined, color: CleverColors.brandGreen),
+          title: const Text(
+            'مستند تسليم الوردية',
+            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: CleverColors.ink),
+          ),
+          subtitle: const Text(
+            'أرقام الدرج كاملة اللي بتتسلّم عليها',
+            style: TextStyle(fontSize: 12, color: CleverColors.textMuted),
+          ),
+          trailing: const Icon(Icons.chevron_left, color: CleverColors.textMuted),
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => ShiftHandoverScreen(state: widget.state, shiftId: shift.id),
+            ),
+          ),
+        ),
+      ),
       const SizedBox(height: 12),
       Row(
         children: [

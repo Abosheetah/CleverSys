@@ -393,6 +393,12 @@ class Repository {
   }
 
   /// ملخص الإقفال: المتوقع في الخزنة، الوارد، والصادر.
+  /// مستند تسليم الوردية — أرقام الدرج اللي الموظف بيسلّم عليها.
+  Future<ShiftHandover> shiftHandover(String shiftId) async {
+    final json = await api.getJson('/api/shifts/$shiftId/handover');
+    return ShiftHandover.fromJson(json);
+  }
+
   Future<ShiftSummary> shiftSummary() async {
     final json = await api.getJson('/api/shifts/current/summary');
     return ShiftSummary.fromJson(json);
