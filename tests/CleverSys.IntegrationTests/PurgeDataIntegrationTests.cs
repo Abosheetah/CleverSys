@@ -322,6 +322,11 @@ public sealed class PurgeDataIntegrationTests(PurgeDbFixture fixture)
 
         await fixture.EnsureShiftOpenAsync(scope);
 
+        // المسح بيمسح الحسابات الافتراضية وشجرة الحسابات (FinanceDefaults/Accounts)،
+        // والتطبيق بيرجّعها عند الإقلاع. الاختبارات دي بتشتغل على نفس القاعدة وبيمسح
+        // بعضها ورا بعض، فبنعيد التهيئة هنا بدل ما نعتمد على ترتيب التنفيذ.
+        await services.GetRequiredService<IDatabaseInitializer>().InitializeAsync();
+
         var suffix = Guid.NewGuid().ToString("N")[..6];
         var warehouse = Warehouse.Create($"FIFO-WH-{suffix}", $"مخزن تكلفة {suffix}");
         var unit = UnitOfMeasure.Create($"قطعة-{suffix}");
