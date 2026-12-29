@@ -21,7 +21,9 @@ public sealed record ShiftDto(
     decimal? CountedCash,
     decimal? Difference,
     ShiftStatus Status,
-    string? Notes);
+    string? Notes,
+    string? DifferenceReason = null,
+    string? ForceClosedBy = null);
 
 public sealed record OpenShiftCommand(Guid UserId, decimal OpeningBalance, DateTime? OpenedAt = null)
     : IRequest<Result<ShiftDto>>;
@@ -35,7 +37,15 @@ public sealed class OpenShiftCommandValidator : AbstractValidator<OpenShiftComma
     }
 }
 
-public sealed record CloseShiftCommand(Guid ShiftId, decimal CountedCash, string? Notes = null)
+/// <summary>
+/// إقفال وردية. <paramref name="DifferenceReason"/> إلزامي لو النقدية المعدودة مش مطابقة للمتوقع،
+/// والإقفال لوردية موظف تاني مسموح لصاحب المحل/المدير بس وبيتسجل باسمه (إقفال إجباري).
+/// </summary>
+public sealed record CloseShiftCommand(
+    Guid ShiftId,
+    decimal CountedCash,
+    string? Notes = null,
+    string? DifferenceReason = null)
     : IRequest<Result<ShiftDto>>;
 
 public sealed class CloseShiftCommandValidator : AbstractValidator<CloseShiftCommand>
@@ -82,7 +92,9 @@ internal static class ShiftMapper
         shift.CountedCash,
         shift.Difference,
         shift.Status,
-        shift.Notes);
+        shift.Notes,
+        shift.DifferenceReason,
+        shift.ForceClosedBy);
 }
 
 public sealed class ShiftHandlers(
@@ -94,7 +106,8 @@ public sealed class ShiftHandlers(
     IRepository<JournalEntry> journalEntries,
     IRepository<User> users,
     IAccountDefaultsService accountDefaults,
-    IUnitOfWork unitOfWork)
+    IUnitOfWork unitOfWork,
+    ICurrentUser currentUser)
     : IRequestHandler<OpenShiftCommand, Result<ShiftDto>>,
       IRequestHandler<CloseShiftCommand, Result<ShiftDto>>,
       IRequestHandler<GetOpenShiftQuery, Result<ShiftDto?>>,
@@ -131,8 +144,29 @@ public sealed class ShiftHandlers(
             return Result<ShiftDto>.Failure("الوردية غير موجودة أو مغلقة بالفعل.");
         }
 
+        // الإقفال لوردية موظف تاني: صاحب المحل/المدير بس، وبيتسجل مين اللي قفلها.
+        var isOwner = shift.UserId == currentUser.UserId;
+        var canForceClose = currentUser.Role is UserRole.Admin or UserRole.Manager;
+        if (!isOwner && !canForceClose)
+        {
+            return Result<ShiftDto>.Failure("مش من حقك تقفل وردية موظف تاني — الإقفال ده لصاحب المحل أو المدير.");
+        }
+
         var expectedCash = await CalculateExpectedCashAsync(shift, ct);
-        shift.Close(expectedCash, request.CountedCash, request.Notes);
+        var difference = request.CountedCash - expectedCash;
+        if (difference != 0 && string.IsNullOrWhiteSpace(request.DifferenceReason))
+        {
+            return Result<ShiftDto>.Failure(
+                $"الفرق {(difference > 0 ? "زيادة" : "عجز")} {Math.Abs(difference):N2} — لازم تكتب سببه قبل الإقفال.");
+        }
+
+        shift.Close(
+            expectedCash,
+            request.CountedCash,
+            request.Notes,
+            request.DifferenceReason,
+            isOwner ? null : currentUser.Username);
+
         await unitOfWork.SaveChangesAsync(ct);
 
         return Result<ShiftDto>.Success(ShiftMapper.ToDto(shift, shift.Cashier?.DisplayName ?? string.Empty));

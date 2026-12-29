@@ -59,7 +59,7 @@ public sealed record HealthResponse(string Status, string Database, DateTime Ser
 public sealed record OpenShiftRequest(decimal OpeningBalance);
 
 /// <summary>إقفال الوردية بالنقدية المعدودة والملاحظات.</summary>
-public sealed record CloseShiftRequest(decimal CountedCash, string? Notes);
+public sealed record CloseShiftRequest(decimal CountedCash, string? Notes, string? DifferenceReason = null);
 
 /// <summary>شكل الوردية في ردود الخدمة — الحالة كنص عشان التطبيق يقراها من غير أرقام.</summary>
 public sealed record ApiShiftDto(

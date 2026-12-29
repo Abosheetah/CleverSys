@@ -46,6 +46,8 @@ public sealed class CashierShiftConfiguration : IEntityTypeConfiguration<Cashier
     {
         builder.ToTable("CashierShifts");
         builder.Property(x => x.Notes).HasMaxLength(500);
+        builder.Property(x => x.DifferenceReason).HasMaxLength(CashierShift.DifferenceReasonMaxLength);
+        builder.Property(x => x.ForceClosedBy).HasMaxLength(100);
 
         builder.HasOne(x => x.Cashier)
             .WithMany(u => u.Shifts)

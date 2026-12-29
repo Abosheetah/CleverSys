@@ -108,7 +108,31 @@ public static class ShiftEndpoints
                 return ApiResponses.Failure("لا توجد وردية مفتوحة.");
             }
 
-            var result = await mediator.Send(new CloseShiftCommand(open.Value.Id, body.CountedCash, body.Notes), ct);
+            var result = await mediator.Send(
+                new CloseShiftCommand(open.Value.Id, body.CountedCash, body.Notes, body.DifferenceReason),
+                ct);
+            return result.IsSuccess && result.Value is not null
+                ? Results.Ok(MapShift(result.Value))
+                : ApiResponses.Failure(result.Error);
+        });
+
+        // ٤ب) إقفال إجباري: صاحب المحل/المدير يقفل وردية أي موظف (سبب الفرق إلزامي لو فيه فرق)
+        shifts.MapPost("/{id:guid}/force-close", async (
+            Guid id,
+            CloseShiftRequest body,
+            IMediator mediator,
+            ICurrentUser user,
+            CancellationToken ct) =>
+        {
+            if (user.Role is not (UserRole.Admin or UserRole.Manager))
+            {
+                return ApiResponses.Forbidden("الإقفال الإجباري لصاحب المحل أو المدير بس.");
+            }
+
+            var result = await mediator.Send(
+                new CloseShiftCommand(id, body.CountedCash, body.Notes, body.DifferenceReason),
+                ct);
+
             return result.IsSuccess && result.Value is not null
                 ? Results.Ok(MapShift(result.Value))
                 : ApiResponses.Failure(result.Error);
