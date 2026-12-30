@@ -89,6 +89,8 @@ public class AppDbContext : DbContext
     public DbSet<StocktakeSession> StocktakeSessions => Set<StocktakeSession>();
     public DbSet<StocktakeLine> StocktakeLines => Set<StocktakeLine>();
 
+    public DbSet<DeviceToken> DeviceTokens => Set<DeviceToken>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);

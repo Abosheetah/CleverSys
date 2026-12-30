@@ -13,6 +13,8 @@ public sealed class RefreshNotificationsCommandHandler(
     IRepository<InstallmentPlan> plans,
     IRepository<Notification> notifications,
     IRepository<NotificationSetting> settings,
+    IRepository<DeviceToken> deviceTokens,
+    IPushSender pushSender,
     IUnitOfWork unitOfWork)
     : IRequestHandler<RefreshNotificationsCommand, Result<int>>
 {
@@ -92,6 +94,22 @@ public sealed class RefreshNotificationsCommandHandler(
         if (generated > 0)
         {
             await unitOfWork.SaveChangesAsync(ct);
+
+            // Push للأجهزة المسجلة — لو مفاتيح Firebase مش متظبطة، الإرسال بيتخطى بهدوء.
+            var tokens = await deviceTokens.Query()
+                .AsNoTracking()
+                .Where(t => !t.IsDeleted && t.IsActive)
+                .Select(t => t.Token)
+                .ToListAsync(ct);
+
+            if (tokens.Count > 0 && pushSender.IsConfigured)
+            {
+                await pushSender.SendAsync(
+                    tokens,
+                    "إشعارات جديدة",
+                    generated == 1 ? "فيه إشعار جديد في التطبيق." : $"فيه {generated} إشعارات جديدة في التطبيق.",
+                    ct);
+            }
         }
 
         return Result<int>.Success(generated);
