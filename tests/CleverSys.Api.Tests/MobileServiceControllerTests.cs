@@ -127,7 +127,7 @@ public sealed class MobileServiceControllerTests : IDisposable
     public async Task Start_prefers_an_existing_windows_task_over_a_second_copy()
     {
         var runtime = new FakeRuntime();
-        var commands = new FakeCommands { TaskState = WindowsTaskState.Ready, Health = true };
+        var commands = new FakeCommands { TaskState = WindowsTaskState.Ready };
         var controller = Create(runtime, commands);
 
         var result = await controller.StartAsync();
@@ -363,6 +363,8 @@ public sealed class MobileServiceControllerTests : IDisposable
         {
             Started = true;
             TaskState = WindowsTaskState.Running;
+            // المهمة لما تقوم الخدمة بترد على المنفذ — ده اللي بيتحقق منه المتحكم بعد التشغيل.
+            Health = true;
         }
 
         public void StopTask()
