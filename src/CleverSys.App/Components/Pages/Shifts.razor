@@ -324,11 +324,17 @@
     {
         closeBusy = true;
         closeMsg = null;
-        if (active is null) return;
+        closeErr = false;
+        if (active is null)
+        {
+            closeBusy = false;
+            return;
+        }
         if (countedCash is null)
         {
             closeMsg = "اكتب النقدية المعدودة الأول — الإقفال من غير رقم مش مسموح.";
-            closeMsgIsErr = true;
+            closeErr = true;
+            closeBusy = false;
             return;
         }
 
