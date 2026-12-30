@@ -61,6 +61,49 @@ class Repository {
     }
   }
 
+  /// جلسات الجرد الأخيرة.
+  Future<List<StocktakeSummary>> stocktakes({int take = 30}) async {
+    final json = await api.getRaw('/api/stock/stocktakes', query: {'take': '$take'});
+    return (json as List)
+        .map((e) => StocktakeSummary.fromJson((e as Map).cast<String, dynamic>()))
+        .toList();
+  }
+
+  /// بدء جلسة جرد على مخزن.
+  Future<StocktakeSummary> startStocktake({required String warehouseId}) async {
+    final json = await api.postJson('/api/stock/stocktakes', {'warehouseId': warehouseId});
+    return StocktakeSummary.fromJson((json as Map).cast<String, dynamic>());
+  }
+
+  /// عدّ صنف في الجلسة — بالمعرف أو بالباركود.
+  Future<StocktakeSummary> countStocktake({
+    required String stocktakeId,
+    String? itemId,
+    String? barcode,
+    required double countedQuantity,
+  }) async {
+    final json = await api.postJson(
+      '/api/stock/stocktakes/$stocktakeId/count${barcode == null ? '' : '?barcode=${Uri.encodeQueryComponent(barcode)}'}',
+      {
+        'itemId': itemId ?? '00000000-0000-0000-0000-000000000000',
+        'countedQuantity': countedQuantity,
+      },
+    );
+    return StocktakeSummary.fromJson((json as Map).cast<String, dynamic>());
+  }
+
+  /// تسليم الجلسة للمالك.
+  Future<StocktakeSummary> submitStocktake(String stocktakeId) async {
+    final json = await api.postJson('/api/stock/stocktakes/$stocktakeId/submit', const {});
+    return StocktakeSummary.fromJson((json as Map).cast<String, dynamic>());
+  }
+
+  /// اعتماد المالك — السبب إلزامي لو فيه فرق.
+  Future<StocktakeSummary> approveStocktake(String stocktakeId, {String? reason}) async {
+    final json = await api.postJson('/api/stock/stocktakes/$stocktakeId/approve', {'reason': reason});
+    return StocktakeSummary.fromJson((json as Map).cast<String, dynamic>());
+  }
+
   /// التحويلات المرسلة اللي مستنية استلام في المخزن.
   Future<List<StockTransferSummary>> stockTransfers({String? status}) async {
     final json = await api.getRaw('/api/stock/transfers', query: {

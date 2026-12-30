@@ -2228,3 +2228,90 @@ class StockTransferLineRow {
         remainingQuantity: _d(j['remainingQuantity']),
       );
 }
+
+// ── الجرد الأعمى ──────────────────────────────────────────────────────────
+
+/// جلسة جرد: الحالة والبنود. رصيد النظام والفرق بيوصلوا فاضيين طول ما العد شغال.
+class StocktakeSummary {
+  StocktakeSummary({
+    required this.id,
+    required this.number,
+    required this.warehouseId,
+    required this.warehouseName,
+    required this.status,
+    required this.statusName,
+    required this.startedAt,
+    required this.submittedAt,
+    required this.approvedAt,
+    required this.approvalReason,
+    required this.hasVariance,
+    required this.lines,
+  });
+
+  final String id;
+  final String number;
+  final String warehouseId;
+  final String warehouseName;
+  final String status;
+  final String statusName;
+  final DateTime startedAt;
+  final DateTime? submittedAt;
+  final DateTime? approvedAt;
+  final String? approvalReason;
+  final bool hasVariance;
+  final List<StocktakeCountLine> lines;
+
+  bool get isCounting => status.toLowerCase() == 'counting';
+  bool get isPendingApproval => status.toLowerCase() == 'pendingapproval';
+  bool get isApproved => status.toLowerCase() == 'approved';
+
+  factory StocktakeSummary.fromJson(Map<String, dynamic> j) => StocktakeSummary(
+        id: _s(j['id']),
+        number: _s(j['number']),
+        warehouseId: _s(j['warehouseId']),
+        warehouseName: _s(j['warehouseName']),
+        status: _s(j['status']),
+        statusName: _s(j['statusName']),
+        startedAt: DateTime.tryParse(_s(j['startedAt']))?.toLocal() ?? DateTime.now(),
+        submittedAt: j['submittedAt'] == null ? null : DateTime.tryParse(_s(j['submittedAt']))?.toLocal(),
+        approvedAt: j['approvedAt'] == null ? null : DateTime.tryParse(_s(j['approvedAt']))?.toLocal(),
+        approvalReason: j['approvalReason'] == null ? null : _s(j['approvalReason']),
+        hasVariance: j['hasVariance'] == true,
+        lines: ((j['lines'] as List?) ?? const [])
+            .map((e) => StocktakeCountLine.fromJson((e as Map).cast<String, dynamic>()))
+            .toList(),
+      );
+}
+
+/// بند جرد: الكمية المعدودة، ورصيد النظام/الفرق للمالك بعد التسليم بس.
+class StocktakeCountLine {
+  StocktakeCountLine({
+    required this.id,
+    required this.itemId,
+    required this.itemCode,
+    required this.itemName,
+    required this.countedQuantity,
+    required this.systemQuantity,
+    required this.variance,
+  });
+
+  final String id;
+  final String itemId;
+  final String itemCode;
+  final String itemName;
+  final double countedQuantity;
+  final double? systemQuantity;
+  final double? variance;
+
+  bool get hasVariance => variance != null && variance != 0;
+
+  factory StocktakeCountLine.fromJson(Map<String, dynamic> j) => StocktakeCountLine(
+        id: _s(j['id']),
+        itemId: _s(j['itemId']),
+        itemCode: _s(j['itemCode']),
+        itemName: _s(j['itemName']),
+        countedQuantity: _d(j['countedQuantity']),
+        systemQuantity: j['systemQuantity'] == null ? null : _d(j['systemQuantity']),
+        variance: j['variance'] == null ? null : _d(j['variance']),
+      );
+}

@@ -76,4 +76,54 @@ public sealed class StocktakeTests
         Assert.Throws<ArgumentOutOfRangeException>(
             () => session.RecordCount(Guid.NewGuid(), 5m, counted));
     }
+
+    [Fact]
+    public void Approving_without_a_reason_is_refused_when_there_is_a_variance()
+    {
+        var session = Session();
+        session.RecordCount(Guid.NewGuid(), 10m, 7m);
+        session.Submit();
+
+        var error = Assert.Throws<InvalidOperationException>(() => session.Approve(Guid.NewGuid(), "  "));
+        Assert.Contains("سبب الاعتماد إلزامي", error.Message);
+        Assert.Equal(StocktakeStatus.PendingApproval, session.Status);
+    }
+
+    [Fact]
+    public void Owner_can_approve_a_clean_count_without_a_reason()
+    {
+        var session = Session();
+        session.RecordCount(Guid.NewGuid(), 10m, 10m);
+        session.Submit();
+
+        var ownerId = Guid.NewGuid();
+        session.Approve(ownerId, null);
+
+        Assert.Equal(StocktakeStatus.Approved, session.Status);
+        Assert.Equal(ownerId, session.ApprovedByUserId);
+        Assert.NotNull(session.ApprovedAt);
+        Assert.Null(session.ApprovalReason);
+    }
+
+    [Fact]
+    public void Approval_keeps_the_written_reason_with_a_variance()
+    {
+        var session = Session();
+        session.RecordCount(Guid.NewGuid(), 10m, 8m);
+        session.Submit();
+
+        session.Approve(Guid.NewGuid(), "  كسر أثناء الترتيب  ");
+
+        Assert.Equal("كسر أثناء الترتيب", session.ApprovalReason);
+        Assert.Equal(StocktakeStatus.Approved, session.Status);
+    }
+
+    [Fact]
+    public void Cannot_approve_a_session_that_was_not_submitted()
+    {
+        var session = Session();
+        session.RecordCount(Guid.NewGuid(), 5m, 5m);
+
+        Assert.Throws<InvalidOperationException>(() => session.Approve(Guid.NewGuid(), null));
+    }
 }
