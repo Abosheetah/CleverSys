@@ -26,27 +26,28 @@
     else
     {
         <div class="app-card">
-            <div class="pos-bar" style="display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:14px">
-                <div class="toolbar-search" style="position:relative; flex:1; min-width:220px">
+            <div class="pos-bar">
+                <div class="toolbar-search toolbar-search-flex">
                     <span class="icon-embed">⌕</span>
                     <input class="toolbar-search-input" placeholder="ابحث برقم الفاتورة أو اسم العميل…" value="@search"
                            @oninput="(e) => _ = Filter(e.Value?.ToString())" />
                 </div>
-                <label class="check-inline" style="display:flex; gap:6px; align-items:center; font-size:13px">
-                    <input type="checkbox" checked="@includeCompleted" @onchange="OnIncludeCompletedChanged" style="accent-color:var(--brand-green)" />
+                <label class="check-inline">
+                    <input type="checkbox" checked="@includeCompleted" @onchange="OnIncludeCompletedChanged" />
                     إظهار المكتملة
                 </label>
             </div>
 
-            <table class="table table-hover">
+            <div class="table-scroll">
+            <table class="table table-hover table-compact">
                 <thead>
                     <tr>
                         <th>الفاتورة</th>
                         <th>العميل</th>
                         <th>البداية</th>
                         <th>الأقساط</th>
-                        <th>المقدَّم</th>
-                        <th>المموَّل</th>
+                        <th class="col-secondary">المقدَّم</th>
+                        <th class="col-secondary">المموَّل</th>
                         <th>المدفوع</th>
                         <th>المتبقي</th>
                         <th>مسدّد/متأخر</th>
@@ -57,7 +58,7 @@
                     @if (!items.Any())
                     {
                         <tr>
-                            <td colspan="10" class="text-center" style="padding:34px">
+                            <td colspan="10" class="empty-cell">
                                 لا توجد خطط تقسيط بعد — اختر «تقسيط» من نقطة البيع لإنشاء خطة.
                             </td>
                         </tr>
@@ -68,11 +69,11 @@
                         {
                             <tr>
                                 <td><strong>@p.InvoiceNumber</strong></td>
-                                <td>@(p.CustomerName ?? "—")</td>
+                                <td><span class="cell-name">@(p.CustomerName ?? "—")</span></td>
                                 <td>@p.StartDate.ToString("yyyy-MM-dd")</td>
                                 <td>@p.InstallmentCount</td>
-                                <td>@p.DownPayment.ToString("N2")</td>
-                                <td>@p.FinancedAmount.ToString("N2")</td>
+                                <td class="col-secondary">@p.DownPayment.ToString("N2")</td>
+                                <td class="col-secondary">@p.FinancedAmount.ToString("N2")</td>
                                 <td>@p.TotalPaid.ToString("N2")</td>
                                 <td>
                                     @if ((p.FinancedAmount - p.TotalPaid) > 0)
@@ -91,7 +92,7 @@
                                     }
                                     else if (p.OverdueCount > 0)
                                     {
-                                        <span class="badge-muted" style="color:#b00020">@p.OverdueCount متأخر</span>
+                                        <span class="badge-muted badge-overdue">@p.OverdueCount متأخر</span>
                                     }
                                     else
                                     {
@@ -99,13 +100,14 @@
                                     }
                                 </td>
                                 <td>
-                                    <a class="btn btn-outline" style="font-size:12px; padding:6px 12px" href="installments/@p.Id">فتح</a>
+                                    <a class="btn btn-outline btn-xs" href="installments/@p.Id">فتح</a>
                                 </td>
                             </tr>
                         }
                     }
                 </tbody>
             </table>
+            </div>
         </div>
     }
 </div>

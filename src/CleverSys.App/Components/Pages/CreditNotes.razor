@@ -17,7 +17,7 @@
             <h1 class="page-title">إشعارات الدائن</h1>
             <p class="page-desc">تخفيض مديونية عميل على فاتورة بيع مرحّلة أو مستقل، مع ترحيل القيد المحاسبي تلقائياً.</p>
         </div>
-        <a class="btn btn-outline" href="sales" style="font-size:13px; padding:9px 16px">عرض فواتير البيع ←</a>
+        <a class="btn btn-outline page-head-link" href="sales">عرض فواتير البيع ←</a>
     </div>
 
     @if (saveError != null)
@@ -113,8 +113,8 @@
             </div>
         }
 
-        <div class="form-grid form-grid-4" style="margin-top:14px">
-            <label class="field" style="grid-column: span 2">سبب الإصدار
+        <div class="form-grid form-grid-4 form-gap-top">
+            <label class="field field-span-2">سبب الإصدار
                 <input class="form-control" @bind="reason" placeholder="مثال: خصم تجاري — خصم على مشتريات..." />
             </label>
             <label class="field">العناصر (قبل الضريبة)
@@ -133,7 +133,7 @@
 
             @if (refundInCash)
             {
-                <label class="field" style="max-width:320px">حساب الخزينة/البنك
+                <label class="field field-narrow">حساب الخزينة/البنك
                     <select class="form-control" @bind="cashAccountId">
                         @foreach (var acc in assetAccounts)
                         {

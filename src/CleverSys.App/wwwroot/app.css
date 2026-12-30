@@ -1033,7 +1033,9 @@ a {
 .form-check { display: flex; align-items: center; gap: 8px; align-self: end; padding-bottom: 8px; cursor: pointer; }
 .form-check input { width: 18px; height: 18px; accent-color: var(--brand-green); }
 .form-grid-3 { grid-template-columns: repeat(3, 1fr); }
-@media (max-width: 760px) { .form-grid-3 { grid-template-columns: 1fr; } }
+.form-grid-4 { grid-template-columns: repeat(4, 1fr); }
+@media (max-width: 1100px) { .form-grid-4 { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 760px) { .form-grid-3, .form-grid-4 { grid-template-columns: 1fr; } }
 
 /* ===== موردون ===== */
 .badge-ok { background: var(--primary-soft); color: var(--primary-strong); border-radius: 999px; padding: 4px 12px; font-size: 12px; font-weight: 700; }
@@ -1197,6 +1199,26 @@ table.table-hover tbody tr:hover { background: var(--sand); }
 .empty-cell { text-align:center; color:var(--text-muted); padding:26px 0; }
 /* أدوات تخطيط مشتركة بدل الستايلات المضمّنة في الصفحات */
 .table-scroll { overflow-x: auto; }
+/* جداول كتير الأعمدة: التواريخ والأرقام مبتتكسرش، واسم العميل بيتقصّر بنقط،
+   والأعمدة الثانوية بتختفي على الشاشات الضيقة عشان عمود الحركة يفضل ظاهر. */
+.table-compact th, .table-compact td { white-space: nowrap; }
+.table-compact .cell-name { display: inline-block; max-width: 190px; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
+@media (max-width: 1150px) {
+    .table-compact .col-secondary { display: none; }
+    .table-compact thead th, .table-compact tbody td { padding-inline: 7px; font-size: 12.5px; }
+    .table-compact .cell-name { max-width: 130px; }
+    .table-compact .btn-xs { padding: 4px 8px; }
+}
+/* شبكة أمان: أي جدول عريض جوه كارت بيتحرك أفقيًا بدل ما يطلع بره الكارت */
+.app-card, .table-wrap { overflow-x: auto; }
+.btn-xs { font-size: 12px; padding: 6px 12px; }
+.form-gap-top { margin-top: 14px; }
+.field-span-2 { grid-column: span 2; }
+.field-narrow { max-width: 320px; }
+.check-inline { display: flex; gap: 6px; align-items: center; font-size: 13px; }
+.check-inline input[type="checkbox"] { accent-color: var(--brand-green); }
+.toolbar-search-flex { position: relative; flex: 1; min-width: 220px; }
+.badge-overdue { color: #b00020; }
 .card-gap { margin-bottom: 14px; }
 .form-row-end { align-items: end; }
 .form-msg-gap { margin-top: 10px; }
