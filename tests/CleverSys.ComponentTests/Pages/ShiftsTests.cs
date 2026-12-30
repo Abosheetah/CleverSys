@@ -71,7 +71,9 @@ public class ShiftsTests
         var kpis = cut.FindAll(".kpi-box");
         Assert.Contains("500.00", kpis[0].TextContent);
         Assert.Contains("760.00", kpis[1].TextContent);
-        Assert.Equal("500", cut.Find("input[type=number]").GetAttribute("value"));
+        // المعدود بقى يبدأ فاضي بدل ما يتلقّم بالافتتاحي — الموظف لازم يكتبه بنفسه
+        Assert.True(string.IsNullOrEmpty(cut.Find("input[type=number]").GetAttribute("value")),
+            "خانة النقدية المعدودة لازم تبدأ فاضية");
 
         var row = cut.Find("tbody tr");
         Assert.Contains(active.CashierName, row.TextContent);
@@ -142,6 +144,7 @@ public class ShiftsTests
             user: u => u.AuthenticateAs(userId: uid, username: active.CashierName));
         using var cut = ctx.Render<CleverSys.App.Components.Pages.Shifts>();
 
+        cut.Find("input[type=number]").TriggerEvent("oninput", new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = "500" });
         cut.Find(".btn-danger").Click();
 
         cut.WaitForAssertion(() => Assert.Contains("أُقفلت الوردية — المبلغ المسلّم للموظف التالي: 500.00 (الفرق 0).", cut.Find(".form-msg").TextContent));
@@ -190,8 +193,46 @@ public class ShiftsTests
             user: u => u.AuthenticateAs(userId: active.UserId, username: active.CashierName));
         using var cut = ctx.Render<CleverSys.App.Components.Pages.Shifts>();
 
+        cut.Find("input[type=number]").TriggerEvent("oninput", new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = "400" });
         cut.Find(".btn-danger").Click();
 
         cut.WaitForAssertion(() => Assert.Contains("المتوقع أكبر من الفعلي — تحقق من النقدية.", cut.Find(".form-msg").TextContent));
+    }
+
+    [Fact]
+    public void Shifts_CloseShiftWithoutCountedCash_IsRejectedBeforeSending()
+    {
+        var active = TestData.Shift(opening: 500m, expected: 500m);
+        var (ctx, sender, user) = ComponentTestFactory.Create(
+            sender: s => SetupShifts(s, active, active),
+            user: u => u.AuthenticateAs(userId: active.UserId, username: active.CashierName));
+        using var cut = ctx.Render<CleverSys.App.Components.Pages.Shifts>();
+
+        cut.Find(".btn-danger").Click();
+
+        cut.WaitForAssertion(() =>
+        {
+            var msg = cut.Find(".form-msg");
+            Assert.Contains("اكتب النقدية المعدودة الأول", msg.TextContent);
+            Assert.Contains("text-danger", msg.GetAttribute("class"));
+        });
+
+        // ولا أمر إقفال بيتبعت خالص من غير رقم
+        sender.Verify(m => m.Send(It.IsAny<CloseShiftCommand>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public void Shifts_HistoryRow_WithZeroCounted_ShowsNoCountBadge()
+    {
+        var active = TestData.Shift(opening: 500m, expected: 500m);
+        var closedWithoutCount = TestData.Shift(userId: active.UserId, status: ShiftStatus.Closed,
+            opening: 500m, expected: 500m, counted: 0m, difference: -500m);
+        var (ctx, sender, user) = ComponentTestFactory.Create(
+            sender: s => SetupShifts(s, active, closedWithoutCount),
+            user: u => u.AuthenticateAs(userId: active.UserId, username: active.CashierName));
+        using var cut = ctx.Render<CleverSys.App.Components.Pages.Shifts>();
+
+        var row = cut.Find("tbody tr");
+        Assert.Contains("بدون عدّ", row.TextContent);
     }
 }
