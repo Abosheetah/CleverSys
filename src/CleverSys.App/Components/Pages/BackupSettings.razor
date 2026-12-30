@@ -2,6 +2,7 @@
 @using CleverSys.Application.Abstractions
 @using CleverSys.Application.Features.Backup
 @using MediatR
+@using CleverSys.App.Services.Diagnostics
 @inject ISender Sender
 @inject ICurrentUser CurrentUser
 @inject CleverSys.App.Services.IFolderPickerService FolderPicker
@@ -166,6 +167,17 @@
             {
                 _files = files.Value!;
             }
+            else
+            {
+                errorText = files.Error;
+            }
+        }
+        catch (Exception ex)
+        {
+            // أي استثناء هنا كان بيطلع لصفحة الخطأ العامة ويسيب الشاشة فاضية.
+            // دلوقتي بيظهر في الصفحة نفسها ويتسجل في اللوج بنفس صيغته.
+            AppLog.Write("backup", ex);
+            errorText = $"تعذر تحميل إعدادات النسخ: {ex.Message}";
         }
         finally
         {
@@ -208,6 +220,11 @@
             successText = "تم حفظ الإعدادات.";
             await LoadAsync();
         }
+        catch (Exception ex)
+        {
+            AppLog.Write("backup", ex);
+            errorText = $"تعذر حفظ إعدادات النسخ: {ex.Message}";
+        }
         finally
         {
             busy = false;
@@ -231,6 +248,11 @@
 
             successText = $"تم إنشاء النسخة: {result.Value!.FileName}";
             await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            AppLog.Write("backup", ex);
+            errorText = $"تعذر إنشاء النسخة الاحتياطية: {ex.Message}";
         }
         finally
         {
