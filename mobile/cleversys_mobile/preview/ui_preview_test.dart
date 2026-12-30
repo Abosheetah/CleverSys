@@ -456,8 +456,9 @@ void main() {
       ShareCard(
         title: 'إيصال بيع',
         subtitle: 'فاتورة رقم: SAL-10244',
-        meta: const <String>[
-          'التاريخ: 2026-12-30 18:42',
+        // نفس اللي شاشة الإيصال بتعمله: التاريخ معزول عن اتجاه النص العربي
+        meta: <String>[
+          'التاريخ: ${ShareCard.isolate('2026-12-30 18:42')}',
           'العميل: سوبر ماركت الأمانة',
           'المخزن: المخزن الرئيسي',
         ],
@@ -486,8 +487,8 @@ void main() {
       ShareCard(
         title: 'تقرير وردية',
         subtitle: 'الكاشير: أحمد سعيد',
-        meta: const <String>[
-          'فتح الوردية: 2026-12-30 09:00',
+        meta: <String>[
+          'فتح الوردية: ${ShareCard.isolate('2026-12-30 09:00')}',
           'عدد الحركات: 42',
         ],
         totals: const <MapEntry<String, String>>[
