@@ -19,6 +19,7 @@ public sealed class SequentialNumberGenerator(INumberSequenceAllocator allocator
             NumberSeries.DebitNote => "DN",
             NumberSeries.CreditNote => "CN",
             NumberSeries.StockTransfer => "ST",
+            NumberSeries.Stocktake => "STK",
             _ => throw new NotSupportedException($"السلسلة {series} غير مدعومة."),
         };
 
