@@ -6,6 +6,7 @@ import '../data/models.dart';
 import '../theme/clever_theme.dart';
 import '../services/share_image_service.dart';
 import '../widgets/share_card.dart';
+import '../widgets/shift_dialogs.dart';
 import '../widgets/ui.dart';
 import 'shift_handover_screen.dart';
 
@@ -145,39 +146,9 @@ class _ShiftReportScreenState extends State<ShiftReportScreen> {
     );
   }
 
-  /// فتح وردية جديدة من الموبايل — النقدية الافتتاحية بتتكتب في نافذة صغيرة.
+  /// فتح وردية جديدة من الموبايل — النافذة بترجع الرصيد الافتتاحي.
   Future<void> _openShiftDialog() async {
-    final controller = TextEditingController();
-
-    final amount = await showDialog<double>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('فتح وردية'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: const InputDecoration(
-            labelText: 'النقدية الافتتاحية',
-            hintText: '0.00',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('إلغاء'),
-          ),
-          FilledButton(
-            onPressed: () {
-              final value = double.tryParse(controller.text.trim().replaceAll(',', ''));
-              Navigator.of(dialogContext).pop(value ?? 0);
-            },
-            child: const Text('فتح الوردية'),
-          ),
-        ],
-      ),
-    );
-
+    final amount = await showOpenShiftDialog(context);
     if (amount == null) return;
     await _runShiftCommand(
       () => widget.state.repository.openShift(amount),
@@ -187,71 +158,17 @@ class _ShiftReportScreenState extends State<ShiftReportScreen> {
 
   /// قفل الوردية بالنقدية المعدودة — الفرق وسببه بيتسجلوا في البرنامج.
   Future<void> _closeShiftDialog() async {
-    final cashController = TextEditingController(
-      text: (_summary?.expectedCash ?? 0).toStringAsFixed(2),
+    final result = await showCloseShiftDialog(
+      context,
+      expectedCash: _summary?.expectedCash ?? 0,
     );
-    final notesController = TextEditingController();
-    final reasonController = TextEditingController();
-
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('قفل الوردية'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: cashController,
-                autofocus: true,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(
-                  labelText: 'النقدية المعدودة في الدرج',
-                ),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: notesController,
-                decoration: const InputDecoration(labelText: 'ملاحظات (اختياري)'),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: reasonController,
-                decoration: const InputDecoration(labelText: 'سبب الفرق (لو فيه عجز أو زيادة)'),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('إلغاء'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('قفل الوردية'),
-          ),
-        ],
-      ),
-    );
-
-    if (confirmed != true) return;
-
-    final counted = double.tryParse(cashController.text.trim().replaceAll(',', ''));
-    if (counted == null) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('اكتب مبلغ النقدية المعدودة صح.')),
-        );
-      }
-      return;
-    }
+    if (result == null) return;
 
     await _runShiftCommand(
       () => widget.state.repository.closeShift(
-        countedCash: counted,
-        notes: notesController.text,
-        differenceReason: reasonController.text,
+        countedCash: result.countedCash,
+        notes: result.notes,
+        differenceReason: result.differenceReason,
       ),
       'اتقفلت الوردية.',
     );
