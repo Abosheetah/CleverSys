@@ -9,6 +9,7 @@ import 'dart:io';
 
 import 'package:cleversys_mobile/theme/clever_theme.dart';
 import 'package:cleversys_mobile/widgets/app_nav.dart';
+import 'package:cleversys_mobile/widgets/share_card.dart';
 import 'package:cleversys_mobile/widgets/ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -430,6 +431,176 @@ void main() {
       ),
     );
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/form_purchase_360.png'));
+  });
+
+  Future<void> pumpCard(WidgetTester tester, Widget card) async {
+    tester.view.physicalSize = const Size(1640, 2600); // 820×1300dp على شاشة 2x
+    tester.view.devicePixelRatio = 2.0;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: _previewTheme(),
+        home: Scaffold(
+          backgroundColor: Colors.white,
+          body: SingleChildScrollView(child: card),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('كارت مشاركة الإيصال كصورة', (tester) async {
+    await pumpCard(
+      tester,
+      ShareCard(
+        title: 'إيصال بيع',
+        subtitle: 'فاتورة رقم: SAL-10244',
+        // نفس اللي شاشة الإيصال بتعمله: التاريخ معزول عن اتجاه النص العربي
+        meta: <String>[
+          'التاريخ: ${ShareCard.isolate('2026-12-30 18:42')}',
+          'العميل: سوبر ماركت الأمانة',
+          'المخزن: المخزن الرئيسي',
+        ],
+        columns: const <String>['الصنف', 'الكمية', 'السعر', 'الإجمالي'],
+        rowFlex: const <int>[4, 2, 2, 2],
+        rows: const <List<String>>[
+          <String>['لبن جهينة كامل الدسم ١ لتر', '4 علبة', '24.50', '98.00'],
+          <String>['أرز مصري فاخر ٥ كيلو', '1 كيس', '185.00', '185.00'],
+          <String>['سكر ناعم ١ كيلو', '1 كيس', '29.50', '29.50'],
+        ],
+        totals: const <MapEntry<String, String>>[
+          MapEntry<String, String>('الإجمالي', '312.50 ج.م.'),
+          MapEntry<String, String>('الخصم', '10.00 ج.م.'),
+          MapEntry<String, String>('المدفوع', '302.50 ج.م.'),
+          MapEntry<String, String>('المتبقي', '0.00 ج.م.'),
+        ],
+        footer: 'شكرًا لتعاملكم مع كليفر',
+      ),
+    );
+    await expectLater(find.byType(ShareCard), matchesGoldenFile('goldens/share_receipt.png'));
+  });
+
+  testWidgets('كارت مشاركة تقرير الوردية كصورة', (tester) async {
+    await pumpCard(
+      tester,
+      ShareCard(
+        title: 'تقرير وردية',
+        subtitle: 'الكاشير: أحمد سعيد',
+        meta: <String>[
+          'فتح الوردية: ${ShareCard.isolate('2026-12-30 09:00')}',
+          'عدد الحركات: 42',
+        ],
+        totals: const <MapEntry<String, String>>[
+          MapEntry<String, String>('الرصيد الافتتاحي', '1,500.00 ج.م.'),
+          MapEntry<String, String>('وارد', '18,320.50 ج.م.'),
+          MapEntry<String, String>('صادر', '9,780.25 ج.م.'),
+          MapEntry<String, String>('النقد المتوقع', '10,040.25 ج.م.'),
+        ],
+        footer: 'كليفر — تقرير من تطبيق الموبايل',
+      ),
+    );
+    await expectLater(find.byType(ShareCard), matchesGoldenFile('goldens/share_shift.png'));
+  });
+
+  testWidgets('كارت مشاركة كشف حساب مورد', (tester) async {
+    await pumpCard(
+      tester,
+      ShareCard(
+        title: 'كشف حساب مورد',
+        subtitle: 'شركة النور للتوريدات',
+        meta: <String>[
+          'رصيد افتتاحي: ${ShareCard.isolate('12,450.00')} ج.م.',
+          'الرصيد الحالي: ${ShareCard.isolate('20,990.25')} ج.م.',
+          'عدد الحركات: 7',
+        ],
+        columns: const <String>['الحركة', 'مدين', 'دائن', 'الرصيد'],
+        rowFlex: const <int>[6, 2, 2, 2],
+        rows: <List<String>>[
+          <String>['${ShareCard.isolate('2026-12-01')} · PUR-4410\nشراء أصناف — دفعة كاش', '3,150.00', '—', '10,540.00'],
+          <String>['${ShareCard.isolate('2026-12-03')} · PAY-118\nسداد نقدي للمورد', '—', '2,000.00', '12,540.00'],
+        ],
+        totals: <MapEntry<String, String>>[
+          MapEntry<String, String>('الرصيد الافتتاحي', '12,450.00 ج.م.'),
+          MapEntry<String, String>('الرصيد الحالي', '20,990.25 ج.م.'),
+        ],
+        footer: 'كليفر — كشف حساب من تطبيق الموبايل',
+        pageInfo: 'صفحة 1 من 2',
+      ),
+    );
+    await expectLater(find.byType(ShareCard), matchesGoldenFile('goldens/share_supplier_statement.png'));
+  });
+
+  testWidgets('كارت مشاركة تقرير الخزنة', (tester) async {
+    await pumpCard(
+      tester,
+      ShareCard(
+        title: 'تقرير الخزنة',
+        meta: <String>[
+          'رصيد افتتاحي: ${ShareCard.isolate('12,450.00')} ج.م.',
+          'وارد: ${ShareCard.isolate('18,320.50')} ج.م.',
+          'صادر: ${ShareCard.isolate('9,780.25')} ج.م.',
+          'الرصيد الحالي: ${ShareCard.isolate('20,990.25')} ج.م.',
+        ],
+        columns: const <String>['الحركة', 'وارد', 'صادر', 'الرصيد'],
+        rowFlex: const <int>[6, 2, 2, 2],
+        rows: <List<String>>[
+          <String>['${ShareCard.isolate('2026-12-01')} · SAL-10231\nفاتورة بيع كاش', '1,240.00', '—', '13,690.00'],
+          <String>['${ShareCard.isolate('2026-12-01')} · PUR-4410\nشراء أصناف — دفعة كاش', '—', '3,150.00', '10,540.00'],
+        ],
+        totals: <MapEntry<String, String>>[
+          MapEntry<String, String>('إجمالي الوارد', '18,320.50 ج.م.'),
+          MapEntry<String, String>('إجمالي الصادر', '9,780.25 ج.م.'),
+          MapEntry<String, String>('الرصيد الختامي', '20,990.25 ج.م.'),
+        ],
+        footer: 'كليفر — تقرير من تطبيق الموبايل',
+      ),
+    );
+    await expectLater(find.byType(ShareCard), matchesGoldenFile('goldens/share_treasury.png'));
+  });
+
+  testWidgets('كارت مشاركة ملخص اليوم', (tester) async {
+    await pumpCard(
+      tester,
+      ShareCard(
+        title: 'ملخص اليوم',
+        meta: const <String>['كليفر — ملخص من تطبيق الموبايل'],
+        totals: const <MapEntry<String, String>>[
+          MapEntry<String, String>('مبيعات النهاردة (12 فاتورة)', '4,820.50 ج.م.'),
+          MapEntry<String, String>('مبيعات الشهر (208 فاتورة)', '96,410.00 ج.م.'),
+          MapEntry<String, String>('مصاريف النهاردة', '640.25 ج.م.'),
+          MapEntry<String, String>('مديونيات العملاء', '58,120.00 ج.م.'),
+          MapEntry<String, String>('أصناف ناقصة', '7'),
+        ],
+        footer: 'شكرًا لتعاملكم مع كليفر',
+      ),
+    );
+    await expectLater(find.byType(ShareCard), matchesGoldenFile('goldens/share_today.png'));
+  });
+
+  testWidgets('كارت مشاركة المديونيات', (tester) async {
+    await pumpCard(
+      tester,
+      ShareCard(
+        title: 'مديونيات العملاء',
+        meta: <String>[
+          'إجمالي المديونيات: ${ShareCard.isolate('58,120.00')} ج.م.',
+          'عدد العملاء: 3',
+        ],
+        columns: const <String>['العميل', 'الموبايل', 'المديونية', 'حد الائتمان'],
+        rowFlex: const <int>[4, 3, 2, 2],
+        rows: <List<String>>[
+          <String>['مؤسسة النور التجارية', '${ShareCard.isolate('0100 123 4567')}', '17,000.00', 'تجاوز الحد'],
+          <String>['أحمد سعيد محمد', '${ShareCard.isolate('0111 987 6543')}', '2,150.00', '—'],
+          <String>['سوبر ماركت الأمانة', '${ShareCard.isolate('0100 777 8899')}', '38,970.00', 'تجاوز الحد'],
+        ],
+        totals: const <MapEntry<String, String>>[
+          MapEntry<String, String>('الإجمالي', '58,120.00 ج.م.'),
+        ],
+        footer: 'كليفر — تقرير من تطبيق الموبايل',
+      ),
+    );
+    await expectLater(find.byType(ShareCard), matchesGoldenFile('goldens/share_debts.png'));
   });
 
   testWidgets('شاشة المزيد', (tester) async {

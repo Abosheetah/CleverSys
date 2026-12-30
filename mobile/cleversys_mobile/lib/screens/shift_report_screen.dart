@@ -4,6 +4,8 @@ import '../api/api_client.dart';
 import '../data/app_state.dart';
 import '../data/models.dart';
 import '../theme/clever_theme.dart';
+import '../services/share_image_service.dart';
+import '../widgets/share_card.dart';
 import '../widgets/ui.dart';
 import 'shift_handover_screen.dart';
 
@@ -26,7 +28,10 @@ class _ShiftReportScreenState extends State<ShiftReportScreen> {
   List<ShiftInfo> _openShifts = const [];
   List<StaleShift> _staleShifts = const [];
   bool _loading = true;
+  bool _sharing = false;
   String? _error;
+
+  static const ShareImageService _imageShare = ShareImageService();
 
   @override
   void initState() {
@@ -140,6 +145,56 @@ class _ShiftReportScreenState extends State<ShiftReportScreen> {
     );
   }
 
+  /// تقرير الوردية كصورة — نفس أرقام الشاشة (افتتاحي، وارد، صادر، النقد المتوقع).
+  Future<void> _shareSummaryImage() async {
+    final summary = _summary;
+    if (summary == null || _sharing) return;
+
+    setState(() => _sharing = true);
+    try {
+      final openedAt = summary.openedAt;
+      final openedText = openedAt == null
+          ? null
+          : ShareCard.isolate('${formatDate(openedAt)} ${formatTime(openedAt)}');
+
+      final meta = <String>[
+        'الكاشير: ${summary.cashierName}',
+        if (openedText != null) 'فتح الوردية: $openedText',
+        'عدد الحركات: ${summary.movementCount}',
+      ];
+
+      final totals = <MapEntry<String, String>>[
+        MapEntry<String, String>('الرصيد الافتتاحي', '${formatMoney(summary.openingBalance)} ج.م.'),
+        MapEntry<String, String>('وارد', '${formatMoney(summary.inTotal)} ج.م.'),
+        MapEntry<String, String>('صادر', '${formatMoney(summary.outTotal)} ج.م.'),
+        MapEntry<String, String>('النقد المتوقع', '${formatMoney(summary.expectedCash)} ج.م.'),
+      ];
+
+      await _imageShare.sharePages(
+        context,
+        <Widget>[
+          ShareCard(
+            title: 'تقرير وردية',
+            subtitle: 'الكاشير: ${summary.cashierName}',
+            meta: meta,
+            totals: totals,
+            footer: 'كليفر — تقرير من تطبيق الموبايل',
+          ),
+        ],
+        fileNamePrefix: 'shift_report',
+        subject: 'تقرير وردية — ${summary.cashierName}',
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('تعذر تجهيز صورة التقرير: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _sharing = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_loading) return const LoadingBox();
@@ -165,6 +220,19 @@ class _ShiftReportScreenState extends State<ShiftReportScreen> {
             style: TextStyle(fontSize: 12, color: CleverColors.textMuted, height: 1.7),
           ),
           const SizedBox(height: 12),
+          if (_summary != null)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: FilledButton.icon(
+                onPressed: _sharing ? null : _shareSummaryImage,
+                icon: _sharing
+                    ? const SizedBox(
+                        width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.image_outlined, size: 18),
+                label: Text(_sharing ? 'جارٍ التجهيز…' : 'مشاركة التقرير كصورة'),
+              ),
+            ),
+          if (_summary != null) const SizedBox(height: 12),
           if (_error != null) ...[
             Container(
               padding: const EdgeInsets.all(12),
