@@ -322,15 +322,13 @@ public class SalesInvoice : AuditableEntity
         SubTotal = Items.Sum(i => i.FinalPrice * i.Quantity);
         DiscountAmount = Items.Sum(i => i.DiscountAmount);
 
+        // خصومات البنود زي ما هي (ممكن توصل لإجمالي سالب لو الخصم أكبر من البند — سلوك قديم مقصود).
+        // خصم الفاتورة بس هو اللي بيتقصّر عشان ما ينزّلش الإجمالي تحت الصفر بنفسه.
         var netBeforeInvoiceDiscount = SubTotal - DiscountAmount;
-        if (netBeforeInvoiceDiscount < 0m)
+        var invoiceDiscountLimit = netBeforeInvoiceDiscount < 0m ? 0m : netBeforeInvoiceDiscount;
+        if (InvoiceDiscountAmount > invoiceDiscountLimit)
         {
-            netBeforeInvoiceDiscount = 0m;
-        }
-
-        if (InvoiceDiscountAmount > netBeforeInvoiceDiscount)
-        {
-            InvoiceDiscountAmount = netBeforeInvoiceDiscount;
+            InvoiceDiscountAmount = invoiceDiscountLimit;
         }
 
         Total = netBeforeInvoiceDiscount - InvoiceDiscountAmount;
