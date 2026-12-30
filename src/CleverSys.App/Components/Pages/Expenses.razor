@@ -12,18 +12,18 @@
             <h1 class="page-title">المصاريف</h1>
             <p class="page-desc">تسجيل مصروفات التشغيل وتصنيفها حسب نوع المصروف.</p>
         </div>
-        <a class="btn btn-primary" href="expenses/new" style="font-size:13px; padding:9px 16px">+ مصروف جديد</a>
+        <a class="btn btn-primary" href="expenses/new">+ مصروف جديد</a>
     </div>
 
-    <div class="toolbar" style="display:flex; align-items:center; gap:10px; margin-bottom:14px">
-        <label class="field" style="margin:0">
+    <div class="toolbar">
+        <label class="field field-flush">
             <input class="form-control" type="date" value="@from" @onchange="(e) => { from = e.Value?.ToString(); _ = Load(); }" />
         </label>
-        <span style="color:var(--text-muted)">إلى</span>
-        <label class="field" style="margin:0">
+        <span class="text-muted">إلى</span>
+        <label class="field field-flush">
             <input class="form-control" type="date" value="@to" @onchange="(e) => { to = e.Value?.ToString(); _ = Load(); }" />
         </label>
-        <a class="btn btn-outline" href="settings" style="font-size:13px; padding:8px 14px">أنواع المصروفات</a>
+        <a class="btn btn-outline" href="settings">أنواع المصروفات</a>
     </div>
 
     @if (error != null)
@@ -39,7 +39,8 @@
     else
     {
         <div class="app-card">
-            <table class="table table-hover">
+            <div class="table-scroll">
+            <table class="table table-hover table-compact">
                 <thead>
                     <tr>
                         <th>البيان</th>
@@ -52,7 +53,7 @@
                     @if (!data.Items.Any())
                     {
                         <tr>
-                            <td colspan="4" class="text-center" style="padding:34px">
+                            <td colspan="4" class="empty-cell">
                                 لا توجد مصاريف في هذه الفترة.
                             </td>
                         </tr>
@@ -71,6 +72,7 @@
                     }
                 </tbody>
             </table>
+            </div>
         </div>
     }
 </div>

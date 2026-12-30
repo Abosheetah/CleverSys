@@ -20,7 +20,7 @@
         </div>
         @if (CurrentUser.HasPermission(SystemPermission.Reports))
         {
-            <a class="btn btn-outline" href="reports/stock-movements" style="font-size:13px; padding:8px 14px">سجل حركات المخزون ←</a>
+            <a class="btn btn-outline" href="reports/stock-movements">سجل حركات المخزون ←</a>
         }
     </div>
 
@@ -35,7 +35,7 @@
         <div class="pos-shell">
             <section class="pos-products">
                 <div class="pos-bar">
-                    <div class="toolbar-search" style="position:relative; flex:1; min-width:260px">
+                    <div class="toolbar-search pos-search-wide">
                         <span class="icon-embed">⌕</span>
                         <input class="toolbar-search-input" placeholder="ابحث بالاسم أو الكود…" value="@search"
                                @oninput="(e) => search = e.Value?.ToString() ?? string.Empty"
@@ -60,7 +60,7 @@
                             <button class="pos-card" @onclick="() => AddToTicket(item)">
                                 <span class="pos-card-name">@item.Name</span>
                                 <span class="pos-card-code">@item.Code</span>
-                                <span class="pos-card-price" style="font-size:11px; color:var(--text-muted)">متاح @item.AvailableQuantity.ToString("N0")</span>
+                                <span class="pos-card-meta">متاح @item.AvailableQuantity.ToString("N0")</span>
                                 @if (item.IsLow)
                                 {
                                     <span class="badge danger">منخفض</span>
@@ -111,7 +111,7 @@
                                 <button class="tl-remove" @onclick="() => RemoveLine(line)">×</button>
                             </div>
                             <div class="tl-body">
-                                <span class="tl-unit" style="font-size:11px; color:var(--text-muted); min-width:52px">متاح: @line.Available.ToString("N0")</span>
+                                <span class="tl-unit tl-available">متاح: @line.Available.ToString("N0")</span>
                                 <div class="tl-qty">
                                     <button class="qty-btn" @onclick="() => StepQty(line, -1)">−</button>
                                     <input class="form-control qty-input" type="number" step="0.0001" min="0" @bind="line.Qty" @bind:event="oninput" />
@@ -136,18 +136,19 @@
                 </button>
                 @if (saveError != null)
                 {
-                    <div class="alert-error" style="margin-top:10px">@saveError</div>
+                    <div class="alert-error form-msg-gap">@saveError</div>
                 }
                 @if (successMsg != null)
                 {
-                    <div class="form-msg text-ok" style="margin-top:10px">@successMsg</div>
+                    <div class="form-msg text-ok form-msg-gap">@successMsg</div>
                 }
             </aside>
         </div>
 
-        <div class="app-card" style="margin-top:14px">
+        <div class="app-card card-gap-top">
             <div class="section-title">تحويلات المخزون</div>
-            <table class="table table-hover">
+            <div class="table-scroll">
+            <table class="table table-hover table-compact">
                 <thead>
                     <tr>
                         <th>الرقم</th>
@@ -163,7 +164,7 @@
                     @if (!transferLog.Any())
                     {
                         <tr>
-                            <td colspan="7" class="text-center" style="padding:28px">لا توجد تحويلات بعد.</td>
+                            <td colspan="7" class="empty-cell">لا توجد تحويلات بعد.</td>
                         </tr>
                     }
                     else
@@ -178,7 +179,7 @@
                                 <td><span class="badge @StatusBadge(t.Status)">@t.StatusName</span></td>
                                 <td>@t.ItemCount</td>
                                 <td>
-                                    <div style="display:flex; gap:6px; flex-wrap:wrap">
+                                    <div class="inline-chips">
                                         @if (t.Status == StockTransferStatus.Draft)
                                         {
                                             <button class="btn btn-sm btn-outline" disabled="@(busyId == t.Id)" @onclick="() => Ship(t.Id)">إرسال</button>
@@ -198,6 +199,7 @@
                     }
                 </tbody>
             </table>
+            </div>
         </div>
     }
 </div>

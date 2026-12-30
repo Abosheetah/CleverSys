@@ -1225,6 +1225,8 @@ table.table-hover tbody tr:hover { background: var(--sand); }
 .card-gap { margin-bottom: 14px; }
 .center-row { display: flex; justify-content: center; margin-top: 16px; }
 .toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+.field-flush { margin: 0; }
+.inline-chips { display: flex; gap: 6px; flex-wrap: wrap; }
 .toolbar-search-narrow { position: relative; max-width: 320px; }
 .btn-link-sm { font-size: 13px; }
 .card-gap-sm { margin-top: 8px; }
