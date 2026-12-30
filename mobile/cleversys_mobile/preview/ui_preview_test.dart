@@ -9,6 +9,7 @@ import 'dart:io';
 
 import 'package:cleversys_mobile/theme/clever_theme.dart';
 import 'package:cleversys_mobile/widgets/app_nav.dart';
+import 'package:cleversys_mobile/widgets/ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -176,6 +177,164 @@ Widget _placeholderBody(String label) => ListView(
       ],
     );
 
+Widget _metricsScenario() => ListView(
+      padding: const EdgeInsets.all(kSpace16),
+      children: [
+        Row(
+          children: [
+            Expanded(child: MetricCard(title: 'مبيعات النهاردة', value: '12,450.75', icon: Icons.point_of_sale_outlined)),
+            const SizedBox(width: kSpace12),
+            Expanded(child: MetricCard(title: 'مصاريف النهاردة', value: '1,230.00', icon: Icons.payments_outlined, accent: CleverColors.brandOrange)),
+          ],
+        ),
+        const SizedBox(height: kSpace12),
+        Row(
+          children: [
+            Expanded(child: MetricCard(title: 'مديونيات العملاء', value: '84,300.00', icon: Icons.account_balance_wallet_outlined)),
+            const SizedBox(width: kSpace12),
+            Expanded(child: MetricCard(title: 'الخزنة', value: '5,890.25', icon: Icons.savings_outlined)),
+          ],
+        ),
+        const SizedBox(height: kSpace16),
+        CleverCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('أرصدة وكشف حساب', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: CleverColors.ink)),
+              const SizedBox(height: kSpace8),
+              for (final name in const [
+                'شركة النور لتجارة المواد الغذائية بالجملة',
+                'مؤسسة الأمانة للتوريدات العمومية',
+                'مورد الألبان والأجبان — فرع العريش',
+              ])
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: kSpace8),
+                  child: Row(
+                    children: [
+                      Container(
+                        height: kTouchMin,
+                        width: kTouchMin,
+                        decoration: BoxDecoration(
+                          color: CleverColors.brandGreenSoft,
+                          borderRadius: BorderRadius.circular(kRadiusSm),
+                        ),
+                        child: const Icon(Icons.storefront_outlined, color: CleverColors.brandGreen, size: 22),
+                      ),
+                      const SizedBox(width: kSpace12),
+                      Expanded(
+                        child: Text(
+                          name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 13, color: CleverColors.text),
+                        ),
+                      ),
+                      const SizedBox(width: kSpace8),
+                      const Text('12,400.00', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: CleverColors.ink)),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+
+Widget _formScenario() => ListView(
+      padding: const EdgeInsets.all(kSpace16),
+      children: [
+        CleverCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('استلام مشتريات', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: CleverColors.ink)),
+              const SizedBox(height: kSpace12),
+              Container(
+                height: kTouchMin,
+                padding: const EdgeInsets.symmetric(horizontal: kSpace12),
+                decoration: BoxDecoration(
+                  color: CleverColors.sand2,
+                  borderRadius: BorderRadius.circular(kRadiusXs),
+                  border: Border.all(color: CleverColors.line),
+                ),
+                child: const Row(
+                  children: [
+                    Icon(Icons.local_shipping_outlined, size: 20, color: CleverColors.brandGreen),
+                    SizedBox(width: kSpace8),
+                    Expanded(child: Text('شركة النور لتجارة المواد الغذائية', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13))),
+                    Icon(Icons.chevron_left, size: 20, color: CleverColors.textMuted),
+                  ],
+                ),
+              ),
+              const SizedBox(height: kSpace12),
+              const TextField(
+                decoration: InputDecoration(
+                  labelText: 'ابحث عن الصنف الواصل',
+                  prefixIcon: Icon(Icons.search),
+                ),
+              ),
+              const SizedBox(height: kSpace12),
+              Row(
+                children: [
+                  Expanded(
+                    child: Container(
+                      height: kTouchMin,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: CleverColors.brandGreen,
+                        borderRadius: BorderRadius.circular(kRadiusXs),
+                      ),
+                      child: const Text('كاش', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+                    ),
+                  ),
+                  const SizedBox(width: kSpace8),
+                  Expanded(
+                    child: Container(
+                      height: kTouchMin,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: CleverColors.card,
+                        borderRadius: BorderRadius.circular(kRadiusXs),
+                        border: Border.all(color: CleverColors.line),
+                      ),
+                      child: const Text('آجل', style: TextStyle(color: CleverColors.text)),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: kSpace12),
+              const TextField(
+                decoration: InputDecoration(labelText: 'المدفوع للمورد'),
+                keyboardType: TextInputType.number,
+              ),
+              const SizedBox(height: kSpace12),
+              const TextField(
+                decoration: InputDecoration(labelText: 'ملاحظات (اختياري)'),
+              ),
+              const SizedBox(height: kSpace16),
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text('الإجمالي', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: CleverColors.ink)),
+                  ),
+                  const Text('2,340.00 ج.م.', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: CleverColors.brandGreen)),
+                ],
+              ),
+              const SizedBox(height: kSpace12),
+              SizedBox(
+                height: kTouchMin,
+                width: double.infinity,
+                child: FilledButton(
+                  onPressed: () {},
+                  child: const Text('حفظ الاستلام'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+
 void main() {
   setUpAll(_loadFonts);
 
@@ -230,6 +389,32 @@ void main() {
       find.byType(MaterialApp),
       matchesGoldenFile('goldens/home_nav_cashier_360.png'),
     );
+  });
+
+  testWidgets('بطاقات الأرقام والقوايم', (tester) async {
+    await pumpAt(
+      tester,
+      _shell(
+        title: 'النهاردة',
+        subtitle: 'محمد ماهر — صاحب المحل',
+        body: _metricsScenario(),
+        bottom: CleverNavBar(primary: _ownerItems, selectedIndex: 1, onSelected: (_) {}, showMore: true),
+      ),
+    );
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/today_metrics_360.png'));
+  });
+
+  testWidgets('نموذج إدخال (استلام مشتريات)', (tester) async {
+    await pumpAt(
+      tester,
+      _shell(
+        title: 'استلام مشتريات',
+        subtitle: 'محمد ماهر — صاحب المحل',
+        body: _formScenario(),
+        bottom: CleverNavBar(primary: _ownerItems, selectedIndex: 0, onSelected: (_) {}, showMore: true),
+      ),
+    );
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/form_purchase_360.png'));
   });
 
   testWidgets('شاشة المزيد', (tester) async {
