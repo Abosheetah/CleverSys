@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../api/api_client.dart';
 import '../data/app_state.dart';
+import '../services/push_service.dart';
 import '../data/models.dart';
 import '../theme/clever_theme.dart';
 import '../widgets/ui.dart';
@@ -99,6 +102,7 @@ class _LoginScreenState extends State<LoginScreen> {
     try {
       final result = await widget.state.api.loginSelected(selected.id, secret);
       await widget.state.saveSession(result);
+      unawaited(PushService.register(widget.state.api));
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } catch (e) {
@@ -134,6 +138,7 @@ class _LoginScreenState extends State<LoginScreen> {
       await widget.state.setServer(server);
       final result = await widget.state.api.login(username, password);
       await widget.state.saveSession(result);
+      unawaited(PushService.register(widget.state.api));
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } catch (e) {
