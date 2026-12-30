@@ -197,7 +197,13 @@
                                 <td>@s.OpenedAt.ToString("yyyy-MM-dd HH:mm")</td>
                                 <td>@s.OpeningBalance.ToString("N2")</td>
                                 <td>@s.ExpectedCash.ToString("N2")</td>
-                                <td>@(s.CountedCash?.ToString("N2") ?? "—")</td>
+                                <td>
+                                    @(s.CountedCash?.ToString("N2") ?? "—")
+                                    @if (s.CountedCash == 0m)
+                                    {
+                                        <span class="badge-muted" style="margin-inline-start:6px">بدون عدّ</span>
+                                    }
+                                </td>
                                 <td>
                                     @if (s.Difference.HasValue)
                                     {
