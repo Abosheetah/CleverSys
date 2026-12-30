@@ -54,7 +54,7 @@ class _StocktakeScreenState extends State<StocktakeScreen> {
         _sessions = sessions;
         _warehouseId ??= context.defaultWarehouseId ??
             (context.warehouses.isNotEmpty ? context.warehouses.first.id : null);
-        _active = sessions.where((s) => s.isCounting).cast<StocktakeSummary?>().firstOrNull;
+        _active = _firstCounting(sessions);
         _loading = false;
         _error = null;
       });
@@ -65,6 +65,13 @@ class _StocktakeScreenState extends State<StocktakeScreen> {
         _error = e is ApiException ? e.message : 'تعذر تحميل جلسات الجرد.';
       });
     }
+  }
+
+  static StocktakeSummary? _firstCounting(List<StocktakeSummary> sessions) {
+    for (final session in sessions) {
+      if (session.isCounting) return session;
+    }
+    return null;
   }
 
   Future<void> _start() async {
