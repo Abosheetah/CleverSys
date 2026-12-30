@@ -84,9 +84,13 @@ public sealed class FcmPayloadBuilderTests
         var json = System.Text.Json.JsonSerializer.Serialize(
             FcmPayloadBuilder.Message("device-token", "عنوان", "نص"));
 
-        Assert.Contains("\"token\":\"device-token\"", json);
-        Assert.Contains("\"title\":\"عنوان\"", json);
-        Assert.Contains("\"body\":\"نص\"", json);
+        // بنقرا الـJSON ونقارن القيم، مش النص الخام: السيريالايزر بيهرّب العربي \uXXXX.
+        using var document = System.Text.Json.JsonDocument.Parse(json);
+        var message = document.RootElement.GetProperty("message");
+
+        Assert.Equal("device-token", message.GetProperty("token").GetString());
+        Assert.Equal("عنوان", message.GetProperty("notification").GetProperty("title").GetString());
+        Assert.Equal("نص", message.GetProperty("notification").GetProperty("body").GetString());
     }
 
     [Fact]
