@@ -12,11 +12,13 @@ namespace CleverSys.Infrastructure.Services;
 /// ويسجل في اللوج — عشان التطبيق يشتغل عادي قبل ما مفاتيح Firebase تتظبط.
 /// </summary>
 public sealed class FcmPushSender(
-    HttpClient httpClient,
     IConfiguration configuration,
     ILogger<FcmPushSender> logger) : IPushSender
 {
     private const string FcmEndpoint = "https://fcm.googleapis.com/fcm/send";
+
+    /// <summary>عميل HTTP واحد مشترك — الإرسال خفيف ومش محتاج إعدادات لكل طلب.</summary>
+    private static readonly HttpClient HttpClient = new() { Timeout = TimeSpan.FromSeconds(15) };
 
     public bool IsConfigured => !string.IsNullOrWhiteSpace(ServerKey);
 
@@ -55,7 +57,7 @@ public sealed class FcmPushSender(
 
         try
         {
-            using var response = await httpClient.SendAsync(request, ct);
+            using var response = await HttpClient.SendAsync(request, ct);
             if (!response.IsSuccessStatusCode)
             {
                 logger.LogWarning("Push failed with status {Status}.", (int)response.StatusCode);

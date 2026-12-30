@@ -37,7 +37,7 @@ public static class DependencyInjection
         services.AddScoped<INumberSequenceAllocator, DatabaseNumberSequenceAllocator>();
         services.AddScoped<INumberGenerator, SequentialNumberGenerator>();
         services.AddSingleton<IWhatsAppSender, WhatsAppSender>();
-        services.AddHttpClient<IPushSender, FcmPushSender>();
+        services.AddSingleton<IPushSender, FcmPushSender>();
 
         services.AddScoped<INotificationHandler<DomainEventNotification>, DomainEventNotificationHandler>();
 
