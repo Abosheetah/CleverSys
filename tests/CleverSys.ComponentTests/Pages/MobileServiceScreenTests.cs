@@ -7,13 +7,13 @@ namespace CleverSys.ComponentTests.Pages;
 /// شاشة «خدمة الموبايل»: لازم تعرض الحالة، وزرار التشغيل والإيقاف، وحقل المنفذ،
 /// وخيار التشغيل مع ويندوز، وعناوين الشبكة — من غير ما ترمي استثناء.
 /// </summary>
-public class MobileServiceSettingsTests
+public class MobileServiceScreenTests
 {
     [Fact]
-    public void MobileServiceSettings_RendersStatusAndAllControls()
+    public void MobileServiceScreen_RendersStatusAndAllControls()
     {
         var (ctx, _, _) = ComponentTestFactory.Create();
-        using var cut = ctx.Render<CleverSys.App.Components.Pages.MobileServiceSettings>();
+        using var cut = ctx.Render<CleverSys.App.Components.Pages.MobileServiceScreen>();
 
         cut.WaitForAssertion(() => Assert.Contains("خدمة الموبايل", cut.Markup));
 
@@ -31,10 +31,10 @@ public class MobileServiceSettingsTests
     }
 
     [Fact]
-    public void MobileServiceSettings_SaysWhyTheServiceIsStopped()
+    public void MobileServiceScreen_SaysWhyTheServiceIsStopped()
     {
         var (ctx, _, _) = ComponentTestFactory.Create();
-        using var cut = ctx.Render<CleverSys.App.Components.Pages.MobileServiceSettings>();
+        using var cut = ctx.Render<CleverSys.App.Components.Pages.MobileServiceScreen>();
 
         cut.WaitForAssertion(() => Assert.Contains("الخدمة واقفة", cut.Markup));
     }

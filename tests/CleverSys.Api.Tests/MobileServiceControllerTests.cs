@@ -127,7 +127,7 @@ public sealed class MobileServiceControllerTests : IDisposable
     public async Task Start_prefers_an_existing_windows_task_over_a_second_copy()
     {
         var runtime = new FakeRuntime();
-        var commands = new FakeCommands { Task = WindowsTaskState.Ready, Health = true };
+        var commands = new FakeCommands { TaskState = WindowsTaskState.Ready, Health = true };
         var controller = Create(runtime, commands);
 
         var result = await controller.StartAsync();
@@ -166,7 +166,7 @@ public sealed class MobileServiceControllerTests : IDisposable
     [Fact]
     public async Task Stop_stops_the_windows_task_when_that_is_what_runs()
     {
-        var commands = new FakeCommands { Task = WindowsTaskState.Running };
+        var commands = new FakeCommands { TaskState = WindowsTaskState.Running };
         var controller = Create(commands: commands);
 
         var result = await controller.StopAsync();
@@ -217,7 +217,7 @@ public sealed class MobileServiceControllerTests : IDisposable
     [Fact]
     public async Task Save_port_restarts_the_windows_task_when_it_was_running()
     {
-        var commands = new FakeCommands { Task = WindowsTaskState.Running };
+        var commands = new FakeCommands { TaskState = WindowsTaskState.Running };
         var controller = Create(commands: commands);
 
         var result = await controller.SavePortAsync("6008");
@@ -246,7 +246,7 @@ public sealed class MobileServiceControllerTests : IDisposable
     [Fact]
     public async Task Autostart_off_unregisters_the_task()
     {
-        var commands = new FakeCommands { Task = WindowsTaskState.Ready };
+        var commands = new FakeCommands { TaskState = WindowsTaskState.Ready };
         var controller = Create(commands: commands);
 
         var result = await controller.SetStartWithWindowsAsync(false);
@@ -318,7 +318,7 @@ public sealed class MobileServiceControllerTests : IDisposable
 
         public bool PortBusy { get; set; }
 
-        public WindowsTaskState Task { get; set; } = WindowsTaskState.NotRegistered;
+        public WindowsTaskState TaskState { get; set; } = WindowsTaskState.NotRegistered;
 
         public bool Registered { get; private set; }
 
@@ -338,7 +338,7 @@ public sealed class MobileServiceControllerTests : IDisposable
 
         public bool IsPortBusy(int port) => PortBusy;
 
-        public WindowsTaskState QueryTask() => Task;
+        public WindowsTaskState QueryTask() => TaskState;
 
         public void RegisterTask(string apiExePath, string workingDirectory, int port)
         {
@@ -350,25 +350,25 @@ public sealed class MobileServiceControllerTests : IDisposable
             Registered = true;
             RegisteredExe = apiExePath;
             RegisteredPort = port;
-            Task = WindowsTaskState.Ready;
+            TaskState = WindowsTaskState.Ready;
         }
 
         public void UnregisterTask()
         {
             Unregistered = true;
-            Task = WindowsTaskState.NotRegistered;
+            TaskState = WindowsTaskState.NotRegistered;
         }
 
         public void StartTask()
         {
             Started = true;
-            Task = WindowsTaskState.Running;
+            TaskState = WindowsTaskState.Running;
         }
 
         public void StopTask()
         {
             Stopped = true;
-            Task = WindowsTaskState.Ready;
+            TaskState = WindowsTaskState.Ready;
         }
     }
 }
