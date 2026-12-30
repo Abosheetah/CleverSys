@@ -104,8 +104,7 @@ class _SupplierStatementScreenState extends State<SupplierStatementScreen> {
         for (var index = 0; index < pages.length; index++) {
           final rows = pages[index]
               .map((line) => <String>[
-                    '${ShareCard.isolate(formatDate(line.date))} · ${line.reference}
-${line.description}',
+                    '${ShareCard.isolate(formatDate(line.date))} · ${line.reference}\n${line.description}',
                     line.debit > 0 ? formatMoney(line.debit) : '—',
                     line.credit > 0 ? formatMoney(line.credit) : '—',
                     formatMoney(line.runningBalance),

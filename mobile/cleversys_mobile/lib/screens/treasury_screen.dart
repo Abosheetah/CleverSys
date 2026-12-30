@@ -95,8 +95,7 @@ class _TreasuryScreenState extends State<TreasuryScreen> {
         for (var index = 0; index < pages.length; index++) {
           final rows = pages[index]
               .map((row) => <String>[
-                    '${ShareCard.isolate(formatDate(row.postingDate))} · ${row.reference}
-${row.description}',
+                    '${ShareCard.isolate(formatDate(row.postingDate))} · ${row.reference}\n${row.description}',
                     row.inAmount > 0 ? formatMoney(row.inAmount) : '—',
                     row.outAmount > 0 ? formatMoney(row.outAmount) : '—',
                     formatMoney(row.runningBalance),
