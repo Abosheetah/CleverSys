@@ -34,6 +34,12 @@ public class NotificationSetting : AuditableEntity
     /// <summary>تفعيل تنبيه تعدّي الحدود المرجعية (مفيش منع خالص).</summary>
     public bool VoucherAlertEnabled { get; private set; } = true;
 
+    /// <summary>تنبيهات أقساط التقسيط — كل نوع إشعار بيتوقف لوحده من غير ما يوقف الباقي.</summary>
+    public bool InstallmentDueEnabled { get; private set; } = true;
+
+    /// <summary>تنبيهات السندات اللي عدّت الحد المرجعي.</summary>
+    public bool VoucherOverReferenceEnabled { get; private set; } = true;
+
     public bool WhatsAppEnabled { get; private set; }
 
     public string? AdminWhatsAppNumber { get; private set; }
@@ -98,6 +104,32 @@ public class NotificationSetting : AuditableEntity
             NormalizeToken(whatsAppApiToken),
             NormalizeCountryCode(whatsAppCountryCode));
     }
+
+    /// <summary>تفعيل/إيقاف نوع إشعار — الإعداد لكل نوع لوحده.</summary>
+    public void SetKindEnabled(NotificationKind kind, bool enabled)
+    {
+        switch (kind)
+        {
+            case NotificationKind.InstallmentDue:
+                InstallmentDueEnabled = enabled;
+                break;
+            case NotificationKind.VoucherOverReference:
+                VoucherOverReferenceEnabled = enabled;
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(kind), "نوع الإشعار غير معروف.");
+        }
+
+        Touch();
+    }
+
+    /// <summary>هل النوع ده مفعّل؟ الأنواع الجديدة بتتحسب مفعّلة لحد ما يبقى لها إعداد.</summary>
+    public bool IsKindEnabled(NotificationKind kind) => kind switch
+    {
+        NotificationKind.InstallmentDue => InstallmentDueEnabled,
+        NotificationKind.VoucherOverReference => VoucherOverReferenceEnabled,
+        _ => true,
+    };
 
     public void SetInstallmentLeadDays(int installmentLeadDays)
     {

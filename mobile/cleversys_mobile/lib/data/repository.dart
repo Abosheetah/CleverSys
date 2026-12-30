@@ -61,6 +61,38 @@ class Repository {
     }
   }
 
+  /// إشعارات التطبيق.
+  Future<NotificationsFeed> notifications() async {
+    final json = await api.getJson('/api/notifications');
+    return NotificationsFeed.fromJson(json);
+  }
+
+  Future<void> markNotificationRead(String id) async {
+    await api.postJson('/api/notifications/$id/read', const {});
+  }
+
+  Future<void> deleteNotification(String id) async {
+    await api.deleteJson('/api/notifications/$id');
+  }
+
+  /// إعدادات الإشعارات لكل نوع.
+  Future<NotificationSettingsView> notificationSettings() async {
+    final json = await api.getJson('/api/notifications/settings');
+    return NotificationSettingsView.fromJson(json);
+  }
+
+  Future<void> updateNotificationSettings({
+    int? installmentLeadDays,
+    bool? installmentDueEnabled,
+    bool? voucherOverReferenceEnabled,
+  }) async {
+    await api.postJson('/api/notifications/settings', {
+      'installmentLeadDays': installmentLeadDays,
+      'installmentDueEnabled': installmentDueEnabled,
+      'voucherOverReferenceEnabled': voucherOverReferenceEnabled,
+    });
+  }
+
   /// آخر فواتير الشراء — للمتابعة ومراجعة اللي وصل.
   Future<List<PurchaseInvoiceRow>> purchaseInvoices({String? supplierId, int take = 20}) async {
     final json = await api.getRaw('/api/purchases', query: {

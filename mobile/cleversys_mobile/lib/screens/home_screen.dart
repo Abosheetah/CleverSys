@@ -19,6 +19,7 @@ import 'expiry_screen.dart';
 import 'transfers_screen.dart';
 import 'stocktake_screen.dart';
 import 'purchase_receive_screen.dart';
+import 'notifications_screen.dart';
 
 /// الشاشة الرئيسية: التابات بتتحدد بصلاحيات اللي داخل.
 /// الكاشير بيشوف البيع وورديته، وصاحب المحل بيشوف النهاردة كمان.
@@ -82,6 +83,15 @@ class _HomeScreenState extends State<HomeScreen> {
             icon: Icons.bolt_outlined,
             selectedIcon: Icons.bolt,
             builder: _liveTab,
+          ),
+        // الإشعارات: قايمة التنبيهات وإعدادات كل نوع.
+        if (state.canSeeReports)
+          const _HomeTab(
+            key: 'notifications',
+            title: 'الإشعارات',
+            icon: Icons.notifications_none,
+            selectedIcon: Icons.notifications,
+            builder: _notificationsTab,
           ),
         // استلام مشتريات: اللي وصل غير اللي اتطلب — تعديل الكميات والأسعار.
         if (state.canSeeItems)
@@ -357,6 +367,7 @@ class _HomeScreenState extends State<HomeScreen> {
   static Widget _transfersTab(AppState state) => TransfersScreen(state: state);
   static Widget _stocktakeTab(AppState state) => StocktakeScreen(state: state);
   static Widget _purchaseTab(AppState state) => PurchaseReceiveScreen(state: state);
+  static Widget _notificationsTab(AppState state) => NotificationsScreen(state: state);
   static Widget _lowStockTab(AppState state) => LowStockScreen(state: state);
   static Widget _debtsTab(AppState state) => DebtsScreen(state: state);
   static Widget _vouchersTab(AppState state) => VouchersScreen(state: state);

@@ -19,7 +19,9 @@ public sealed record UpdateNotificationSettingsCommand(
     WhatsAppProvider WhatsAppProvider = WhatsAppProvider.UltraMsg,
     string? WhatsAppInstanceId = null,
     string? WhatsAppApiToken = null,
-    string? WhatsAppCountryCode = "20") : IRequest<Result<Unit>>;
+    string? WhatsAppCountryCode = "20",
+    bool InstallmentDueEnabled = true,
+    bool VoucherOverReferenceEnabled = true) : IRequest<Result<Unit>>;
 
 public sealed class UpdateNotificationSettingsCommandValidator : AbstractValidator<UpdateNotificationSettingsCommand>
 {
@@ -107,6 +109,8 @@ public sealed class UpdateNotificationSettingsCommandHandler(
                 request.WhatsAppInstanceId,
                 request.WhatsAppApiToken,
                 request.WhatsAppCountryCode);
+            setting.SetKindEnabled(NotificationKind.InstallmentDue, request.InstallmentDueEnabled);
+            setting.SetKindEnabled(NotificationKind.VoucherOverReference, request.VoucherOverReferenceEnabled);
         }
 
         await unitOfWork.SaveChangesAsync(ct);
@@ -126,5 +130,7 @@ internal static class NotificationSettingMapper
         setting.WhatsAppProvider,
         setting.WhatsAppInstanceId,
         setting.WhatsAppApiToken,
-        setting.WhatsAppCountryCode);
+        setting.WhatsAppCountryCode,
+        setting.InstallmentDueEnabled,
+        setting.VoucherOverReferenceEnabled);
 }
