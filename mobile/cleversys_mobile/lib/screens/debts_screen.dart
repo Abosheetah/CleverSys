@@ -3,7 +3,10 @@ import 'package:flutter/material.dart';
 import '../data/app_state.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
+import '../services/report_pager.dart';
+import '../services/share_image_service.dart';
 import '../theme/clever_theme.dart';
+import '../widgets/share_card.dart';
 import '../widgets/ui.dart';
 import 'customer_screen.dart';
 
@@ -19,7 +22,11 @@ class DebtsScreen extends StatefulWidget {
 class _DebtsScreenState extends State<DebtsScreen> {
   LoadResult<List<CustomerDebt>>? _result;
   bool _loading = true;
+  bool _sharing = false;
   String _search = '';
+
+  static const ShareImageService _imageShare = ShareImageService();
+  static const int _rowsPerPage = 25;
 
   @override
   void initState() {
@@ -35,6 +42,70 @@ class _DebtsScreenState extends State<DebtsScreen> {
       _result = result;
       _loading = false;
     });
+  }
+
+  /// المديونيات كصور: صفحة لكل ٢٥ عميل، مع الإجمالي في كل صفحة.
+  Future<void> _shareDebtsImage(List<CustomerDebt> rows, double total) async {
+    if (_sharing) return;
+
+    setState(() => _sharing = true);
+    try {
+      final pages = paginate<CustomerDebt>(rows, _rowsPerPage);
+      final widgets = <Widget>[];
+
+      if (pages.isEmpty) {
+        widgets.add(ShareCard(
+          title: 'مديونيات العملاء',
+          meta: <String>['إجمالي المديونيات: ${ShareCard.isolate(formatMoney(total))} ج.م.'],
+          totals: const <MapEntry<String, String>>[
+            MapEntry<String, String>('مفيش عملاء عليهم فلوس', ''),
+          ],
+          footer: 'كليفر — تقرير من تطبيق الموبايل',
+        ));
+      } else {
+        for (var index = 0; index < pages.length; index++) {
+          final tableRows = pages[index]
+              .map((customer) => <String>[
+                    customer.name,
+                    customer.mobile.isEmpty ? '—' : customer.mobile,
+                    formatMoney(customer.balance),
+                    customer.overCreditLimit ? 'تجاوز الحد' : '—',
+                  ])
+              .toList();
+
+          widgets.add(ShareCard(
+            title: 'مديونيات العملاء',
+            meta: <String>[
+              'إجمالي المديونيات: ${ShareCard.isolate(formatMoney(total))} ج.م.',
+              'عدد العملاء: ${rows.length}',
+            ],
+            columns: const <String>['العميل', 'الموبايل', 'المديونية', 'حد الائتمان'],
+            rowFlex: const <int>[4, 3, 2, 2],
+            rows: tableRows,
+            totals: <MapEntry<String, String>>[
+              MapEntry<String, String>('الإجمالي', '${formatMoney(total)} ج.م.'),
+            ],
+            footer: 'كليفر — تقرير من تطبيق الموبايل',
+            pageInfo: pageLabel(index, pages.length),
+          ));
+        }
+      }
+
+      await _imageShare.sharePages(
+        context,
+        widgets,
+        fileNamePrefix: 'debts_report',
+        subject: 'مديونيات العملاء',
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('تعذر تجهيز صورة المديونيات: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _sharing = false);
+    }
   }
 
   @override
@@ -82,6 +153,17 @@ class _DebtsScreenState extends State<DebtsScreen> {
             decoration: const InputDecoration(
               hintText: 'دوّر باسم العميل أو الموبايل',
               prefixIcon: Icon(Icons.search),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: FilledButton.icon(
+              onPressed: _sharing ? null : () => _shareDebtsImage(rows, total),
+              icon: _sharing
+                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.image_outlined, size: 18),
+              label: Text(_sharing ? 'جارٍ التجهيز…' : 'مشاركة المديونيات كصورة'),
             ),
           ),
           const SizedBox(height: 12),

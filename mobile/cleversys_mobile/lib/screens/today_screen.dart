@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import '../data/app_state.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
+import '../services/share_image_service.dart';
 import '../theme/clever_theme.dart';
+import '../widgets/share_card.dart';
 import '../widgets/ui.dart';
 import 'suppliers_screen.dart';
 import 'treasury_screen.dart';
@@ -20,6 +22,9 @@ class TodayScreen extends StatefulWidget {
 class _TodayScreenState extends State<TodayScreen> {
   LoadResult<Dashboard>? _result;
   bool _loading = true;
+  bool _sharing = false;
+
+  static const ShareImageService _imageShare = ShareImageService();
 
   @override
   void initState() {
@@ -35,6 +40,46 @@ class _TodayScreenState extends State<TodayScreen> {
       _result = result;
       _loading = false;
     });
+  }
+
+  /// ملخص اليوم كصورة — نفس أرقام الشاشة الرئيسية.
+  Future<void> _shareTodayImage(Dashboard data) async {
+    if (_sharing) return;
+
+    setState(() => _sharing = true);
+    try {
+      final totals = <MapEntry<String, String>>[
+        MapEntry<String, String>('مبيعات النهاردة (${data.salesCountToday} فاتورة)',
+            '${formatMoney(data.salesTotalToday)} ج.م.'),
+        MapEntry<String, String>('مبيعات الشهر (${data.salesCountMonth} فاتورة)',
+            '${formatMoney(data.salesTotalMonth)} ج.م.'),
+        MapEntry<String, String>('مصاريف النهاردة', '${formatMoney(data.expensesToday)} ج.م.'),
+        MapEntry<String, String>('مديونيات العملاء', '${formatMoney(data.outstandingReceivables)} ج.م.'),
+        MapEntry<String, String>('أصناف ناقصة', '${data.lowStockItemCount}'),
+      ];
+
+      await _imageShare.sharePages(
+        context,
+        <Widget>[
+          ShareCard(
+            title: 'ملخص اليوم',
+            meta: <String>['كليفر — ملخص من تطبيق الموبايل'],
+            totals: totals,
+            footer: 'شكرًا لتعاملكم مع كليفر',
+          ),
+        ],
+        fileNamePrefix: 'today_summary',
+        subject: 'ملخص اليوم',
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('تعذر تجهيز صورة الملخص: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _sharing = false);
+    }
   }
 
   @override
@@ -62,6 +107,17 @@ class _TodayScreenState extends State<TodayScreen> {
         padding: const EdgeInsets.all(14),
         children: [
           CacheBanner(fromCache: result.fromCache, cachedAt: result.cachedAt),
+          const SizedBox(height: 14),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: FilledButton.icon(
+              onPressed: _sharing ? null : () => _shareTodayImage(data),
+              icon: _sharing
+                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.image_outlined, size: 18),
+              label: Text(_sharing ? 'جارٍ التجهيز…' : 'مشاركة ملخص اليوم كصورة'),
+            ),
+          ),
           const SizedBox(height: 14),
           MetricCard(
             title: 'مبيعات النهاردة',
