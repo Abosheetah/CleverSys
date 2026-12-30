@@ -6,13 +6,13 @@ import '../data/models.dart';
 import '../theme/clever_theme.dart';
 import '../services/share_image_service.dart';
 import '../widgets/share_card.dart';
+import '../widgets/shift_dialogs.dart';
 import '../widgets/ui.dart';
 import 'shift_handover_screen.dart';
 
-/// تقرير الوردية: عرض بيانات الوردية المفتوحة ورصيدها — للقراءة فقط.
+/// تقرير الوردية: عرض بيانات الوردية المفتوحة ورصيدها، وفتحها وقفلها من الموبايل.
 ///
-/// لصاحب المحل والمدير بس. مفيش أي أمر فتح أو قفل أو إلغاء وردية هنا ولا في أي
-/// مكان تاني في التطبيق: كل ده من برنامج كليفر على الكمبيوتر.
+/// لصاحب المحل والمدير بس. الإلغاء وفرض الإقفال لسه من برنامج الكمبيوتر.
 class ShiftReportScreen extends StatefulWidget {
   const ShiftReportScreen({super.key, required this.state});
 
@@ -29,6 +29,7 @@ class _ShiftReportScreenState extends State<ShiftReportScreen> {
   List<StaleShift> _staleShifts = const [];
   bool _loading = true;
   bool _sharing = false;
+  bool _shiftBusy = false;
   String? _error;
 
   static const ShareImageService _imageShare = ShareImageService();
@@ -145,6 +146,61 @@ class _ShiftReportScreenState extends State<ShiftReportScreen> {
     );
   }
 
+  /// فتح وردية جديدة من الموبايل — النافذة بترجع الرصيد الافتتاحي.
+  Future<void> _openShiftDialog() async {
+    final amount = await showOpenShiftDialog(context);
+    if (amount == null) return;
+    await _runShiftCommand(
+      () => widget.state.repository.openShift(amount),
+      'اتفتحت الوردية.',
+    );
+  }
+
+  /// قفل الوردية بالنقدية المعدودة — الفرق وسببه بيتسجلوا في البرنامج.
+  Future<void> _closeShiftDialog() async {
+    final result = await showCloseShiftDialog(
+      context,
+      expectedCash: _summary?.expectedCash ?? 0,
+    );
+    if (result == null) return;
+
+    await _runShiftCommand(
+      () => widget.state.repository.closeShift(
+        countedCash: result.countedCash,
+        notes: result.notes,
+        differenceReason: result.differenceReason,
+      ),
+      'اتقفلت الوردية.',
+    );
+  }
+
+  /// تنفيذ أمر فتح/قفل: بيقفل الزراير وقت التنفيذ، بيعرض رسالة السيرفر العربي
+  /// لو رفض، وبيرجع يحمّل الشاشة بعد النجاح.
+  Future<void> _runShiftCommand(
+    Future<ShiftInfo> Function() action,
+    String successMessage,
+  ) async {
+    if (_shiftBusy) return;
+
+    setState(() => _shiftBusy = true);
+    try {
+      await action();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(successMessage)));
+      await _load();
+    } on ApiException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      }
+    } finally {
+      if (mounted) setState(() => _shiftBusy = false);
+    }
+  }
+
   /// تقرير الوردية كصورة — نفس أرقام الشاشة (افتتاحي، وارد، صادر، النقد المتوقع).
   Future<void> _shareSummaryImage() async {
     final summary = _summary;
@@ -216,23 +272,42 @@ class _ShiftReportScreenState extends State<ShiftReportScreen> {
           ),
           const SizedBox(height: 4),
           const Text(
-            'عرض ورصيد للقراءة فقط — فتح الوردية وقفلها من برنامج كليفر على الكمبيوتر.',
+            'افتح الوردية في أول اليوم واقفلها بآخر اليوم بالنقدية اللي في الدرج.',
             style: TextStyle(fontSize: 12, color: CleverColors.textMuted, height: 1.7),
           ),
           const SizedBox(height: 12),
-          if (_summary != null)
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: FilledButton.icon(
-                onPressed: _sharing ? null : _shareSummaryImage,
-                icon: _sharing
-                    ? const SizedBox(
-                        width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                    : const Icon(Icons.image_outlined, size: 18),
-                label: Text(_sharing ? 'جارٍ التجهيز…' : 'مشاركة التقرير كصورة'),
-              ),
-            ),
-          if (_summary != null) const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              if (_summary != null)
+                FilledButton.icon(
+                  onPressed: _sharing ? null : _shareSummaryImage,
+                  icon: _sharing
+                      ? const SizedBox(
+                          width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.image_outlined, size: 18),
+                  label: Text(_sharing ? 'جارٍ التجهيز…' : 'مشاركة التقرير كصورة'),
+                ),
+              if (_shift?.isOpen == true)
+                OutlinedButton.icon(
+                  onPressed: _shiftBusy ? null : _closeShiftDialog,
+                  icon: _shiftBusy
+                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.lock_outline, size: 18),
+                  label: const Text('قفل الوردية'),
+                )
+              else
+                FilledButton.icon(
+                  onPressed: _shiftBusy ? null : _openShiftDialog,
+                  icon: _shiftBusy
+                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.lock_open_outlined, size: 18),
+                  label: const Text('فتح وردية'),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
           if (_error != null) ...[
             Container(
               padding: const EdgeInsets.all(12),

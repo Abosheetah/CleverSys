@@ -738,8 +738,32 @@ class Repository {
     return ShiftSummary.fromJson(json);
   }
 
-  // ملاحظة: فتح الوردية وقفلها بيحصل من البرنامج على الكمبيوتر بس — التطبيق
-  // مبقالوش أي نداء لـ /api/shifts/open أو /api/shifts/close.
+  /// فتح وردية جديدة من الموبايل (الموجة الرابعة). بيرجع الوردية المفتوحة.
+  /// أي خطأ من السيرفر (وردية مفتوحة بالفعل، صلاحية…) بيرجع كـ ApiException برسالة عربية.
+  Future<ShiftInfo> openShift(double openingBalance) async {
+    final json = await api.postJson('/api/shifts/open', <String, dynamic>{
+      'openingBalance': openingBalance,
+    });
+    return ShiftInfo.fromJson((json as Map).cast<String, dynamic>());
+  }
+
+  /// قفل الوردية المفتوحة بالنقدية المعدودة. الفرق (عجز/زيادة) بيتحسب في السيرفر
+  /// من النقد المتوقع، وسبب الفرق مطلوب لو فيه فرق.
+  Future<ShiftInfo> closeShift({
+    required double countedCash,
+    String? notes,
+    String? differenceReason,
+  }) async {
+    final trimmedNotes = notes?.trim();
+    final trimmedReason = differenceReason?.trim();
+
+    final json = await api.postJson('/api/shifts/close', <String, dynamic>{
+      'countedCash': countedCash,
+      if (trimmedNotes != null && trimmedNotes.isNotEmpty) 'notes': trimmedNotes,
+      if (trimmedReason != null && trimmedReason.isNotEmpty) 'differenceReason': trimmedReason,
+    });
+    return ShiftInfo.fromJson((json as Map).cast<String, dynamic>());
+  }
 
   /// تحديث كل الشاشات مرة واحدة — بيتنادى من زر «مزامنة الآن».
   /// بيرمي ApiException لو مفيش بيانات خالص (لا من السيرفر ولا من الكاش).
