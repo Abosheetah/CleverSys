@@ -16,11 +16,11 @@
             <h1 class="page-title">لوحة التقارير</h1>
             <p class="page-desc">لمحة تحليلية لصحة تجارتك — اليوم والشهر.</p>
         </div>
-        <a class="btn btn-outline" href="reports/trial-balance" style="font-size:13px; padding:9px 16px">ميزان المراجعة ←</a>
-        <a class="btn btn-outline" href="reports/general-ledger" style="font-size:13px; padding:9px 16px">دفتر الأستاذ العام ←</a>
-        <a class="btn btn-outline" href="reports/stock-movements" style="font-size:13px; padding:9px 16px">سجل حركات المخزون ←</a>
-        <a class="btn btn-outline" href="reports/dead-stock" style="font-size:13px; padding:9px 16px">تقرير الركود ←</a>
-        <a class="btn btn-outline" href="reports/expiry" style="font-size:13px; padding:9px 16px">تواريخ الصلاحية ←</a>
+        <a class="btn btn-outline" href="reports/trial-balance">ميزان المراجعة ←</a>
+        <a class="btn btn-outline" href="reports/general-ledger">دفتر الأستاذ العام ←</a>
+        <a class="btn btn-outline" href="reports/stock-movements">سجل حركات المخزون ←</a>
+        <a class="btn btn-outline" href="reports/dead-stock">تقرير الركود ←</a>
+        <a class="btn btn-outline" href="reports/expiry">تواريخ الصلاحية ←</a>
     </div>
 
     @if (error != null)
@@ -97,7 +97,7 @@
             </div>
         </div>
 
-        <div class="app-card" style="margin-top:8px">
+        <div class="app-card card-gap-sm">
             <div class="section-title">الأعلى مبيعاً هذا الشهر</div>
             <table class="table table-hover">
                 <thead>
@@ -111,7 +111,7 @@
                     @if (!data.TopSellers.Any())
                     {
                         <tr>
-                            <td colspan="3" class="text-center" style="padding:34px">
+                            <td colspan="3" class="empty-cell">
                                 لا توجد مبيعات هذا الشهر بعد.
                             </td>
                         </tr>
@@ -131,13 +131,13 @@
             </table>
         </div>
 
-        <div class="app-card" style="margin-top:8px">
+        <div class="app-card card-gap-sm">
             <div class="section-title">العملاء المطلوب منهم سداد الأقساط</div>
-            <p style="font-size:12px; color:var(--text-muted); margin:4px 0 10px">
+            <p class="report-note">
                 حدد الفترة (من تاريخ إلى تاريخ) لعرض الأقساط غير المسدَّدة المستحقة فيها مع تاريخ السداد لكل قسط.
             </p>
 
-            <div class="form-row" style="display:flex; gap:10px; align-items:end; flex-wrap:wrap">
+            <div class="form-row form-row-end">
                 <label class="field">من تاريخ
                     <input type="date" class="form-control" @bind="@dueFrom" />
                 </label>
@@ -153,7 +153,7 @@
 
             @if (dueReport != null)
             {
-                <table class="table table-hover" style="margin-top:12px">
+                <table class="table table-hover table-compact mt-12">
                     <thead>
                         <tr>
                             <th>العميل</th>
@@ -170,7 +170,7 @@
                         @if (dueReport.Count == 0)
                         {
                             <tr>
-                                <td colspan="8" class="text-center" style="padding:28px">
+                                <td colspan="8" class="empty-cell">
                                     لا توجد أقساط غير مسدَّدة مستحقة في هذه الفترة.
                                 </td>
                             </tr>
@@ -204,13 +204,13 @@
             }
         </div>
 
-        <div class="app-card" style="margin-top:8px">
+        <div class="app-card card-gap-sm">
             <div class="section-title">جرد الأصناف على مستوى المخازن</div>
-            <p style="font-size:12px; color:var(--text-muted); margin:4px 0 10px">
+            <p class="report-note">
                 اعرض الكميات الفعلية لكل صنف في كل مخزن ثم صدّر التقرير كملف PDF.
             </p>
 
-            <div class="form-row" style="display:flex; gap:10px; align-items:end; flex-wrap:wrap">
+            <div class="form-row form-row-end">
                 <button class="btn btn-primary" disabled="@inventoryBusy" @onclick="LoadInventory">عرض الجرد</button>
                 <button class="btn btn-outline" disabled="@(inventory == null || pdfBusy)" @onclick="ExportInventoryPdf">تصدير PDF</button>
                 @if (inventoryMsg != null)
@@ -221,7 +221,7 @@
 
             @if (inventory != null)
             {
-                <div style="overflow-x:auto; margin-top:12px">
+                <div class="table-scroll mt-12">
                     <table class="table table-hover">
                         <thead>
                             <tr>
@@ -240,7 +240,7 @@
                             @if (inventory.Items.Count == 0)
                             {
                                 <tr>
-                                    <td colspan="@(inventory.Warehouses.Count + 5)" class="text-center" style="padding:28px">
+                                    <td colspan="@(inventory.Warehouses.Count + 5)" class="empty-cell">
                                         لا توجد أصناف مسجّلة.
                                     </td>
                                 </tr>
