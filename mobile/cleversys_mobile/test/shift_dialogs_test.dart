@@ -81,7 +81,7 @@ void main() {
     await tester.tap(find.text('قفل الوردية'));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('10040.25'), findsOneWidget);
+    expect(find.text('المتوقع في الخزنة: 10040.25'), findsOneWidget);
 
     final fields = find.byType(TextField);
     expect(fields, findsNWidgets(3));
@@ -98,56 +98,64 @@ void main() {
     expect(result!.differenceReason, 'عجز ٤٠.٢٥');
   });
 
-  testWidgets('صور النافذتين 360×640 @2x', (tester) async {
+  // الصور بتتكتب في preview/goldens عشان خطوة المعاينة في الـCI ترفعها كأصول
+  // على release الـui-preview وتراجع بالعين قبل أي تسليم.
+  Future<void> shoot(
+    WidgetTester tester,
+    String name,
+    Future<void> Function(BuildContext) open,
+  ) async {
+    final key = GlobalKey();
+    await tester.pumpWidget(RepaintBoundary(
+      key: key,
+      child: MaterialApp(
+        theme: theme,
+        home: Directionality(
+          textDirection: TextDirection.rtl,
+          child: Scaffold(
+            backgroundColor: const Color(0xFFF5F6FA),
+            body: Builder(builder: (context) {
+              return Center(
+                child: ElevatedButton(
+                  onPressed: () => open(context),
+                  child: const Text('فتح النافذة'),
+                ),
+              );
+            }),
+          ),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('فتح النافذة'));
+    await tester.pumpAndSettle();
+
+    // toImage بتحتاج زمن حقيقي جوه اختبار الويدجت، مش الزمن الوهمي.
+    await tester.runAsync(() async {
+      final boundary = key.currentContext!.findRenderObject() as RenderRepaintBoundary;
+      final image = await boundary.toImage(pixelRatio: 2.0);
+      final data = await image.toByteData(format: ui.ImageByteFormat.png);
+      final file = File('preview/goldens/$name.png');
+      file.parent.createSync(recursive: true);
+      file.writeAsBytesSync(data!.buffer.asUint8List());
+      image.dispose();
+    });
+  }
+
+  testWidgets('صورة نافذة فتح الوردية 360×640 @2x', (tester) async {
     tester.view.physicalSize = const Size(720, 1280);
     tester.view.devicePixelRatio = 2.0;
     addTearDown(tester.view.reset);
 
-    Future<void> shoot(String name, Future<void> Function(BuildContext) open) async {
-      final key = GlobalKey();
-      await tester.pumpWidget(RepaintBoundary(
-        key: key,
-        child: MaterialApp(
-          theme: theme,
-          home: Directionality(
-            textDirection: TextDirection.rtl,
-            child: Scaffold(
-              backgroundColor: const Color(0xFFF5F6FA),
-              body: Builder(builder: (context) {
-                return Center(
-                  child: ElevatedButton(
-                    onPressed: () => open(context),
-                    child: const Text('فتح النافذة'),
-                  ),
-                );
-              }),
-            ),
-          ),
-        ),
-      ));
-      await tester.tap(find.text('فتح النافذة'));
-      await tester.pumpAndSettle();
+    await shoot(tester, 'shift_open_dialog_360',
+        (context) => showOpenShiftDialog(context));
+  });
 
-      final boundary = key.currentContext!.findRenderObject() as RenderRepaintBoundary;
-      final image = await boundary.toImage(pixelRatio: 2.0);
-      final data = await image.toByteData(format: ui.ImageByteFormat.png);
+  testWidgets('صورة نافذة قفل الوردية 360×640 @2x', (tester) async {
+    tester.view.physicalSize = const Size(720, 1280);
+    tester.view.devicePixelRatio = 2.0;
+    addTearDown(tester.view.reset);
 
-      // الصور بتتكتب في preview/goldens عشان خطوة المعاينة في الـCI ترفعها
-      // كأصول على release الـui-preview وتراجع بالعين.
-      final bytes = data!.buffer.asUint8List();
-      for (final path in ['preview/goldens/$name.png', '/downloads/shift_ui/$name.png']) {
-        try {
-          final file = File(path);
-          file.parent.createSync(recursive: true);
-          file.writeAsBytesSync(bytes);
-        } on FileSystemException {
-          // مسار مش متاح على الجهاز ده — بنكمل بالباقي.
-        }
-      }
-    }
-
-    await shoot('open_shift_dialog_360', (context) => showOpenShiftDialog(context));
-    await shoot('close_shift_dialog_360',
+    await shoot(tester, 'shift_close_dialog_360',
         (context) => showCloseShiftDialog(context, expectedCash: 10040.25));
   });
 }
