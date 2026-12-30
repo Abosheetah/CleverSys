@@ -218,3 +218,16 @@ jobs:
           name: mobile-ui-preview
           path: mobile/cleversys_mobile/preview/goldens/*.png
           retention-days: 30
+
+      # صور المعاينة بتترفع كأصول على release عام (tag: ui-preview) عشان تبقى
+      # قابلة للفتح والمراجعة من غير أي توكن.
+      - name: Publish UI preview screenshots to a public release
+        if: github.ref != 'refs/heads/main'
+        continue-on-error: true
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ui-preview
+          name: CleverSys UI preview
+          prerelease: true
+          body: صور معاينة التصميم على مقاس ٣٦٠×٦٤٠ من آخر تشغيل.
+          files: mobile/cleversys_mobile/preview/goldens/*.png
