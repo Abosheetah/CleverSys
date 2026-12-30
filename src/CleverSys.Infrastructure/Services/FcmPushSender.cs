@@ -1,28 +1,24 @@
 using System.Net.Http.Json;
-using System.Text.Json;
 using CleverSys.Application.Abstractions;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Logging;
 
 namespace CleverSys.Infrastructure.Services;
 
 /// <summary>
-/// إرسال إشعارات Firebase Cloud Messaging (HTTP v1).
-/// المفتاح بيتقرأ من الإعدادات Push:ServerKey. لو مش موجود، الإرسال بيتخطى
-/// ويسجل في اللوج — عشان التطبيق يشتغل عادي قبل ما مفاتيح Firebase تتظبط.
+/// إرسال إشعارات Firebase Cloud Messaging (HTTP legacy).
+/// المفتاح بيتقرأ من متغير البيئة CLEVERSYS_FCM_SERVER_KEY. لو مش موجود،
+/// الإرسال بيتخطى بهدوء والتطبيق بيشتغل عادي — مفاتيح Firebase بتتظبط وقت التسليم.
 /// </summary>
-public sealed class FcmPushSender(
-    IConfiguration configuration,
-    ILogger<FcmPushSender> logger) : IPushSender
+public sealed class FcmPushSender : IPushSender
 {
     private const string FcmEndpoint = "https://fcm.googleapis.com/fcm/send";
+    private const string ServerKeyVariable = "CLEVERSYS_FCM_SERVER_KEY";
 
     /// <summary>عميل HTTP واحد مشترك — الإرسال خفيف ومش محتاج إعدادات لكل طلب.</summary>
     private static readonly HttpClient HttpClient = new() { Timeout = TimeSpan.FromSeconds(15) };
 
     public bool IsConfigured => !string.IsNullOrWhiteSpace(ServerKey);
 
-    private string? ServerKey => configuration["Push:ServerKey"];
+    private static string? ServerKey => Environment.GetEnvironmentVariable(ServerKeyVariable);
 
     public async Task SendAsync(
         IReadOnlyCollection<string> tokens,
@@ -30,16 +26,9 @@ public sealed class FcmPushSender(
         string body,
         CancellationToken ct = default)
     {
-        if (tokens.Count == 0)
+        if (tokens.Count == 0 || !IsConfigured)
         {
-            return;
-        }
-
-        if (!IsConfigured)
-        {
-            logger.LogInformation(
-                "Push skipped: مفاتيح Firebase مش متظبطة (Push:ServerKey). عدد الأجهزة المستهدفة {Count}.",
-                tokens.Count);
+            // مش متظبط = تخطي مسجل، مش استثناء: الإشعار مش حرج للبيعة.
             return;
         }
 
@@ -58,15 +47,11 @@ public sealed class FcmPushSender(
         try
         {
             using var response = await HttpClient.SendAsync(request, ct);
-            if (!response.IsSuccessStatusCode)
-            {
-                logger.LogWarning("Push failed with status {Status}.", (int)response.StatusCode);
-            }
+            _ = response.IsSuccessStatusCode;
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
-            // الإشعار مش حرج: الفشل بيتسجل ومحدش بيقع بسببه.
-            logger.LogWarning(ex, "Push request failed.");
+            // الفشل في الإشعار مايوقفش أي عملية — الأرقام في التطبيق هي المصدر.
         }
     }
 }

@@ -102,7 +102,7 @@ public sealed class RefreshNotificationsCommandHandler(
                 .Select(t => t.Token)
                 .ToListAsync(ct);
 
-            if (tokens.Count > 0)
+            if (tokens.Count > 0 && pushSender.IsConfigured)
             {
                 await pushSender.SendAsync(
                     tokens,
