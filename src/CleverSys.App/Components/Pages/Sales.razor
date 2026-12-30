@@ -35,16 +35,17 @@
     else
     {
         <div class="app-card">
-            <table class="table table-hover">
+            <div class="table-scroll">
+            <table class="table table-hover table-compact">
                 <thead>
                     <tr>
                         <th>الرقم</th>
                         <th>التاريخ</th>
                         <th>العميل</th>
-                        <th>المخزن</th>
+                        <th class="col-secondary">المخزن</th>
                         <th>الدفع</th>
                         <th>الإجمالي</th>
-                        <th>المردودات</th>
+                        <th class="col-secondary">المردودات</th>
                         <th>المدفوع</th>
                         <th>المتبقي</th>
                         <th>الحالة</th>
@@ -55,7 +56,7 @@
                     @if (!data.Items.Any())
                     {
                         <tr>
-                            <td colspan="11" class="text-center" style="padding:34px">
+                            <td colspan="11" class="empty-cell">
                                 لا توجد فواتير بيع بعد. ابدأ أول فاتورة من نقطة البيع.
                             </td>
                         </tr>
@@ -67,8 +68,8 @@
                             <tr>
                                 <td><strong>@inv.Number</strong> <span class="muted-block">@inv.ItemsCount صنف</span></td>
                                 <td>@inv.InvoiceDate.ToString("yyyy-MM-dd")</td>
-                                <td>@(inv.CustomerName ?? "كاش")</td>
-                                <td>@inv.WarehouseName</td>
+                                <td><span class="cell-name">@(inv.CustomerName ?? "كاش")</span></td>
+                                <td class="col-secondary">@inv.WarehouseName</td>
                                 <td>@PaymentLabel(inv.PaymentType)</td>
                                 <td>@inv.Total.ToString("N2")</td>
                                 <td>
@@ -103,10 +104,10 @@
                                     }
                                 </td>
                                 <td>
-                                    <a class="btn btn-outline" style="font-size:12px; padding:6px 12px" href="sales/@inv.Id">فتح</a>
+                                    <a class="btn btn-outline btn-xs" href="sales/@inv.Id">فتح</a>
                                     @if (inv.Status == InvoiceStatus.Posted)
                                     {
-                                        <button class="btn btn-outline print-btn" style="font-size:12px; padding:6px 12px"
+                                        <button class="btn btn-outline print-btn btn-xs"
                                                 disabled="@(printingId == inv.Id)" @onclick="() => Print(inv.Id)">
                                             @(printingId == inv.Id ? "جارٍ…" : "طباعة")
                                         </button>
@@ -117,6 +118,7 @@
                     }
                 </tbody>
             </table>
+            </div>
         </div>
     }
 </div>
