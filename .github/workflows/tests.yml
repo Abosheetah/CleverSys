@@ -203,3 +203,15 @@ jobs:
       # بس هنا على كل تغيير عشان تبان قبل الدمج مش بعده.
       - name: Flutter tests
         run: flutter test
+
+      # معاينة بصرية: بترسم شريط التنقل وشاشة «المزيد» على مقاس ٣٦٠×٦٤٠dp
+      # وتصدّرها PNG عشان تتراجع بالعين قبل أي تسليم للمستخدم.
+      - name: UI preview screenshots (360x640)
+        run: flutter test preview --update-goldens
+
+      - name: Upload UI preview screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: mobile-ui-preview
+          path: mobile/cleversys_mobile/preview/goldens/*.png
+          retention-days: 30

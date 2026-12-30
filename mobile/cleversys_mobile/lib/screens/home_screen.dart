@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../data/app_state.dart';
 import '../theme/clever_theme.dart';
+import '../widgets/app_nav.dart';
 import '../widgets/shift_notice.dart';
 import 'debts_screen.dart';
 import 'low_stock_screen.dart';
@@ -239,6 +240,14 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
+  static AppNavItem _toNavItem(_HomeTab tab) => AppNavItem(
+        key: tab.key,
+        label: tab.barLabel,
+        title: tab.title,
+        icon: tab.icon,
+        selectedIcon: tab.selectedIcon,
+      );
+
   /// التابات اللي بتنزل الشريط السفلي: ٤ أساسية كحد أقصى.
   List<_HomeTab> _primaryTabs(List<_HomeTab> tabs) {
     final primary = tabs.where((t) => t.primary).take(4).toList();
@@ -387,7 +396,10 @@ class _HomeScreenState extends State<HomeScreen> {
         ],
       ),
       body: _more
-          ? _MoreScreen(tabs: hidden, onPick: _openTab)
+          ? CleverMoreGrid(
+              items: hidden.map(_toNavItem).toList(),
+              onPick: _openTab,
+            )
           : IndexedStack(
               index: safeIndex,
               children: [
@@ -400,25 +412,12 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
       // شريط التنقل: ٤ تابات أساسية كحد أقصى + «المزيد» للباقي.
       // كل نص سطر واحد وأيقونة فوقه، ومساحة اللمس ٤٨dp على الأقل.
-      bottomNavigationBar: NavigationBar(
+      bottomNavigationBar: CleverNavBar(
+        primary: primary.map(_toNavItem).toList(),
         selectedIndex: selectedPrimary < 0 ? 0 : selectedPrimary,
-        onDestinationSelected: _onDestinationSelected,
-        destinations: [
-          for (final tab in primary)
-            NavigationDestination(
-              icon: Icon(tab.icon),
-              selectedIcon: Icon(tab.selectedIcon),
-              label: tab.barLabel,
-              tooltip: tab.title,
-            ),
-          if (hidden.isNotEmpty)
-            const NavigationDestination(
-              icon: Icon(Icons.grid_view_outlined),
-              selectedIcon: Icon(Icons.grid_view),
-              label: 'المزيد',
-              tooltip: 'باقي الشاشات',
-            ),
-        ],
+        onSelected: _onDestinationSelected,
+        showMore: hidden.isNotEmpty,
+        moreSelected: _more,
       ),
     );
   }
@@ -469,79 +468,4 @@ class _HomeTab {
   final Widget Function(AppState state) builder;
 
   String get barLabel => shortTitle ?? title;
-}
-
-/// «المزيد»: باقي شاشات التطبيق اللي مش في الشريط السفلي — كروت واضحة،
-/// اسم الشاشة سطر واحد، ومساحة لمس مريحة.
-class _MoreScreen extends StatelessWidget {
-  const _MoreScreen({required this.tabs, required this.onPick});
-
-  final List<_HomeTab> tabs;
-  final void Function(String key) onPick;
-
-  @override
-  Widget build(BuildContext context) {
-    if (tabs.isEmpty) {
-      return const Center(
-        child: Padding(
-          padding: EdgeInsets.all(kSpace24),
-          child: Text(
-            'مفيش شاشات تانية متاحة لحسابك.',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 14, color: CleverColors.textMuted, height: 1.7),
-          ),
-        ),
-      );
-    }
-
-    return GridView.builder(
-      padding: const EdgeInsets.all(kSpace16),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        mainAxisSpacing: kSpace12,
-        crossAxisSpacing: kSpace12,
-        mainAxisExtent: 108,
-      ),
-      itemCount: tabs.length,
-      itemBuilder: (context, i) {
-        final tab = tabs[i];
-        return Material(
-          color: CleverColors.card,
-          borderRadius: BorderRadius.circular(kRadius),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(kRadius),
-            onTap: () => onPick(tab.key),
-            child: Padding(
-              padding: const EdgeInsets.all(kSpace12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    height: kTouchMin,
-                    width: kTouchMin,
-                    decoration: BoxDecoration(
-                      color: CleverColors.brandGreenSoft,
-                      borderRadius: BorderRadius.circular(kRadiusSm),
-                    ),
-                    child: Icon(tab.icon, color: CleverColors.brandGreen, size: 24),
-                  ),
-                  const Spacer(),
-                  Text(
-                    tab.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: CleverColors.ink,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
 }
