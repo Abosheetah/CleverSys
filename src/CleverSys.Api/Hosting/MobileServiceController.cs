@@ -240,6 +240,14 @@ public sealed class MobileServiceController
             {
                 _commands.RegisterTask(exe, Path.GetDirectoryName(exe) ?? AppContext.BaseDirectory, port);
                 notes.Add("مهمة ويندوز اتحدّثت بالمنفذ الجديد.");
+
+                // المهمة كانت شغالة على المنفذ القديم: لازم تتعاد عشان تسمع على الجديد.
+                if (taskState == WindowsTaskState.Running)
+                {
+                    _commands.StopTask();
+                    _commands.StartTask();
+                    notes.Add("خدمة ويندوز اتعاد تشغيلها على المنفذ الجديد.");
+                }
             }
             catch (Exception ex)
             {

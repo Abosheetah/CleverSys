@@ -215,6 +215,21 @@ public sealed class MobileServiceControllerTests : IDisposable
     }
 
     [Fact]
+    public async Task Save_port_restarts_the_windows_task_when_it_was_running()
+    {
+        var commands = new FakeCommands { Task = WindowsTaskState.Running };
+        var controller = Create(commands: commands);
+
+        var result = await controller.SavePortAsync("6008");
+
+        Assert.True(result.Ok, result.Message);
+        Assert.True(commands.Registered);
+        Assert.Equal(6008, commands.RegisteredPort);
+        Assert.True(commands.Stopped);
+        Assert.True(commands.Started);
+    }
+
+    [Fact]
     public async Task Autostart_registers_the_windows_task_on_the_saved_port()
     {
         var commands = new FakeCommands();
