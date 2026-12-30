@@ -23,10 +23,7 @@ namespace CleverSys.Api.Endpoints;
 public static class SaleEndpoints
 {
     /// <summary>أقصى خصم (نزل السعر) مسموح للكاشير من إجمالي التذكرة — أعلى من كده محتاج مدير.</summary>
-    private const decimal CashierDiscountPercent = 5m;
-
-    /// <summary>هامش صغير عشان فروق التقريب بالقرش ما تطلبش موافقة مدير.</summary>
-    private const decimal DiscountTolerance = 0.01m;
+    private const decimal CashierDiscountPercent = SaleDiscountPolicy.CashierDiscountPercent;
 
     public static IEndpointRouteBuilder MapSaleEndpoints(this IEndpointRouteBuilder app)
     {
@@ -393,16 +390,23 @@ public static class SaleEndpoints
                     string.IsNullOrWhiteSpace(line.VariantDescription) ? null : line.VariantDescription.Trim()));
             }
 
+            // خصم على إجمالي الفاتورة (مش على بند): بيتحقق إنه مش سالب ومش أكبر من إجمالي التذكرة.
+            var invoiceDiscount = SaleDiscountPolicy.NormalizeInvoiceDiscount(body.InvoiceDiscount);
+
+            if (invoiceDiscount > chargedTotal)
+            {
+                return ApiResponses.Failure(
+                    $"خصم الفاتورة ({invoiceDiscount:N2}) أكبر من إجمالي التذكرة ({chargedTotal:N2}).");
+            }
+
             // سقف الخصم: الكاشير ينزل بالسعر لحد 5% من إجمالي التذكرة، وأكتر من كده بموافقة مدير.
-            var discountGiven = Math.Max(0m, catalogueTotal - chargedTotal);
-            var discountCeiling = Math.Round(
-                catalogueTotal * CashierDiscountPercent / 100m,
-                2,
-                MidpointRounding.AwayFromZero);
+            // الخصم اللي بيتحسب على السقف = خصم البنود + خصم الفاتورة، عشان محدش يلف حول السقف.
+            var discountGiven = SaleDiscountPolicy.TotalDiscount(catalogueTotal, chargedTotal, invoiceDiscount);
+            var discountCeiling = SaleDiscountPolicy.Ceiling(catalogueTotal);
 
             string? approvedBy = null;
 
-            if (discountGiven > discountCeiling + DiscountTolerance && !CanApproveDiscount(user.Role))
+            if (SaleDiscountPolicy.NeedsApproval(discountGiven, discountCeiling) && !CanApproveDiscount(user.Role))
             {
                 if (string.IsNullOrWhiteSpace(body.ManagerUsername) || string.IsNullOrWhiteSpace(body.ManagerPassword))
                 {
@@ -449,9 +453,10 @@ public static class SaleEndpoints
                 notes.Add(requestMarker);
             }
 
+            var netChargedTotal = chargedTotal - invoiceDiscount;
             var paidAmount = paymentType == PaymentType.Cash
-                ? chargedTotal
-                : Math.Clamp(body.PaidAmount, 0m, chargedTotal);
+                ? netChargedTotal
+                : Math.Clamp(body.PaidAmount, 0m, netChargedTotal);
 
             var command = new CreateSalesInvoiceCommand(
                 InvoiceDate: DateTime.Now,
@@ -466,7 +471,8 @@ public static class SaleEndpoints
                 DownPayment: null,
                 Notes: notes.Count == 0 ? null : string.Join("\n", notes),
                 Items: lines,
-                AllowExpiredLots: body.AllowExpiredLots);
+                AllowExpiredLots: body.AllowExpiredLots,
+                InvoiceDiscount: invoiceDiscount);
 
             var result = await mediator.Send(command, ct);
             if (!result.IsSuccess || result.Value is null)
@@ -642,6 +648,7 @@ public static class SaleEndpoints
             invoice.WarehouseName ?? string.Empty,
             invoice.SubTotal,
             invoice.DiscountAmount,
+            invoice.InvoiceDiscountAmount,
             invoice.Total,
             invoice.PaidAmount,
             invoice.RemainingAmount,

@@ -51,6 +51,63 @@ public sealed class SalesInvoiceTests
     }
 
     [Fact]
+    public void ApplyInvoiceDiscount_ReducesTotalAfterLineDiscounts()
+    {
+        var invoice = SalesInvoice.Create("SALE-001", DateTime.Today, null);
+        invoice.AddItem(Guid.NewGuid(), Guid.NewGuid(), 2m, 20m, 20m, discountAmount: 5m);
+
+        invoice.ApplyInvoiceDiscount(10m);
+
+        Assert.Equal(40m, invoice.SubTotal);
+        Assert.Equal(5m, invoice.DiscountAmount);
+        Assert.Equal(10m, invoice.InvoiceDiscountAmount);
+        Assert.Equal(25m, invoice.Total);
+    }
+
+    [Fact]
+    public void ApplyInvoiceDiscount_Negative_ShouldThrow()
+    {
+        Assert.Throws<InvalidOperationException>(() => DraftInvoice().ApplyInvoiceDiscount(-1m));
+    }
+
+    [Fact]
+    public void ApplyInvoiceDiscount_MoreThanNetTotal_IsClampedToZero()
+    {
+        var invoice = DraftInvoice();
+
+        invoice.ApplyInvoiceDiscount(100m);
+
+        Assert.Equal(40m, invoice.InvoiceDiscountAmount);
+        Assert.Equal(0m, invoice.Total);
+    }
+
+    [Fact]
+    public void ApplyInvoiceDiscount_LowersThePaidAmountCap()
+    {
+        var invoice = SalesInvoice.Create("SALE-001", DateTime.Today, null);
+        invoice.AddItem(Guid.NewGuid(), Guid.NewGuid(), 2m, 20m, 20m, discountAmount: 5m);
+        invoice.SetPayment(35m);
+
+        invoice.ApplyInvoiceDiscount(10m);
+
+        Assert.Equal(25m, invoice.Total);
+        Assert.Equal(25m, invoice.PaidAmount);
+    }
+
+    [Fact]
+    public void ApplyInvoiceDiscount_ThenAddingALine_KeepsTheInvoiceDiscount()
+    {
+        var invoice = SalesInvoice.Create("SALE-001", DateTime.Today, null);
+        invoice.AddItem(Guid.NewGuid(), Guid.NewGuid(), 1m, 20m, 20m);
+        invoice.ApplyInvoiceDiscount(5m);
+
+        invoice.AddItem(Guid.NewGuid(), Guid.NewGuid(), 1m, 10m, 10m);
+
+        Assert.Equal(5m, invoice.InvoiceDiscountAmount);
+        Assert.Equal(25m, invoice.Total);
+    }
+
+    [Fact]
     public void AddItem_AfterPosted_ShouldThrow()
     {
         var invoice = DraftInvoice();

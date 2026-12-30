@@ -203,4 +203,74 @@ void main() {
       expect(customer.displayName, 'شركة — عميل');
     });
   });
+
+  group('خصم الفاتورة', () {
+    test('بيتخصم من الصافي وبيتحسب على سقف الخصم', () {
+      final draft = SaleDraft(
+        clientRequestId: 'req-d1',
+        warehouseId: 'w-1',
+        warehouseName: 'المخزن الرئيسي',
+        paymentType: 'cash',
+        invoiceDiscount: 15,
+        lines: [line()],
+      );
+
+      expect(draft.subTotal, 90);
+      expect(draft.discountGiven, 10);
+      expect(draft.invoiceDiscount, 15);
+      expect(draft.totalDiscount, 25);
+      expect(draft.netTotal, 75);
+      expect(draft.paidNow, 75);
+      expect(draft.remaining, 0);
+      expect(draft.toApiJson()['invoiceDiscount'], 15);
+    });
+
+    test('مش بينزّل إجمالي الفاتورة تحت الصفر', () {
+      final draft = SaleDraft(
+        clientRequestId: 'req-d2',
+        warehouseId: 'w-1',
+        warehouseName: 'المخزن الرئيسي',
+        paymentType: 'cash',
+        invoiceDiscount: 500,
+        lines: [line()],
+      );
+
+      expect(draft.netTotal, 0);
+      expect(draft.paidNow, 0);
+    });
+
+    test('البيع الآجل بيسجّل المقدَّم والمتبقي على الصافي', () {
+      final draft = SaleDraft(
+        clientRequestId: 'req-d3',
+        warehouseId: 'w-1',
+        warehouseName: 'المخزن الرئيسي',
+        paymentType: 'credit',
+        customerId: 'c-1',
+        invoiceDiscount: 10,
+        paidAmount: 30,
+        lines: [line()],
+      );
+
+      expect(draft.netTotal, 80);
+      expect(draft.paidNow, 30);
+      expect(draft.remaining, 50);
+    });
+
+    test('خصم الفاتورة بيتحفظ مع التذكرة على الموبايل (أوفلاين)', () {
+      final draft = SaleDraft(
+        clientRequestId: 'req-d4',
+        warehouseId: 'w-1',
+        warehouseName: 'المخزن الرئيسي',
+        paymentType: 'cash',
+        invoiceDiscount: 12.5,
+        lines: [line()],
+      );
+
+      final back = SaleDraft.fromJson(draft.toJson());
+
+      expect(back.invoiceDiscount, 12.5);
+      expect(back.netTotal, draft.netTotal);
+      expect(back.toApiJson()['invoiceDiscount'], 12.5);
+    });
+  });
 }

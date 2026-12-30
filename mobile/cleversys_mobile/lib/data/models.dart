@@ -1076,6 +1076,7 @@ class SaleDraft {
     this.customerName,
     this.shiftId,
     this.paidAmount = 0,
+    this.invoiceDiscount = 0,
     this.notes,
     required this.lines,
   });
@@ -1093,6 +1094,9 @@ class SaleDraft {
   /// وغيرهم بتفضل فاضية والسيرفر بياخد ورديته المفتوحة.
   final String? shiftId;
   final double paidAmount;
+
+  /// خصم على إجمالي الفاتورة (مش على بند) — بيتخصم بعد خصومات البنود.
+  final double invoiceDiscount;
   final String? notes;
   final List<SaleDraftLine> lines;
 
@@ -1104,11 +1108,26 @@ class SaleDraft {
 
   double get catalogueTotal => lines.fold(0, (sum, l) => sum + l.cataloguePrice * l.quantity);
 
-  double get paidNow => isCash ? subTotal : paidAmount;
+  /// الصافي بعد خصم البنود وخصم الفاتورة — ده اللي العميل بيدفعه.
+  double get netTotal {
+    final net = subTotal - invoiceDiscount;
+    return net < 0 ? 0 : net;
+  }
 
-  double get remaining => subTotal - paidNow;
+  /// إجمالي الخصم اللي بيتحسب على سقف الكاشير (بنود + فاتورة).
+  double get totalDiscount => discountGiven + invoiceDiscount;
 
-  SaleDraft copyWith({List<SaleDraftLine>? lines, double? paidAmount, String? notes, String? shiftId}) =>
+  double get paidNow => isCash ? netTotal : paidAmount;
+
+  double get remaining => netTotal - paidNow;
+
+  SaleDraft copyWith({
+    List<SaleDraftLine>? lines,
+    double? paidAmount,
+    double? invoiceDiscount,
+    String? notes,
+    String? shiftId,
+  }) =>
       SaleDraft(
         clientRequestId: clientRequestId,
         warehouseId: warehouseId,
@@ -1118,6 +1137,7 @@ class SaleDraft {
         customerName: customerName,
         shiftId: shiftId ?? this.shiftId,
         paidAmount: paidAmount ?? this.paidAmount,
+        invoiceDiscount: invoiceDiscount ?? this.invoiceDiscount,
         notes: notes ?? this.notes,
         lines: lines ?? this.lines,
       );
@@ -1138,6 +1158,7 @@ class SaleDraft {
         'managerUsername': managerUsername,
         'managerPassword': managerPassword,
         'allowExpiredLots': allowExpiredLots,
+        'invoiceDiscount': invoiceDiscount,
         'lines': lines.map((l) => l.toApiJson()).toList(),
       };
 
@@ -1150,6 +1171,7 @@ class SaleDraft {
         'customerName': customerName,
         'shiftId': shiftId,
         'paidAmount': paidAmount,
+        'invoiceDiscount': invoiceDiscount,
         'notes': notes,
         'lines': lines.map((l) => l.toJson()).toList(),
       };
@@ -1163,6 +1185,7 @@ class SaleDraft {
         customerName: j['customerName'] == null ? null : _s(j['customerName']),
         shiftId: j['shiftId'] == null ? null : _s(j['shiftId']),
         paidAmount: _d(j['paidAmount']),
+        invoiceDiscount: _d(j['invoiceDiscount']),
         notes: j['notes'] == null ? null : _s(j['notes']),
         lines: ((j['lines'] as List?) ?? const [])
             .map((e) => SaleDraftLine.fromJson((e as Map).cast<String, dynamic>()))
@@ -1208,6 +1231,7 @@ class SaleReceipt {
     required this.total,
     required this.paidAmount,
     required this.remainingAmount,
+    this.invoiceDiscount = 0,
     required this.discountGiven,
     required this.discountCeiling,
     required this.discountApprovedBy,
@@ -1225,6 +1249,9 @@ class SaleReceipt {
   final double total;
   final double paidAmount;
   final double remainingAmount;
+
+  /// الخصم اللي اتعمل على إجمالي الفاتورة (غير خصومات البنود).
+  final double invoiceDiscount;
   final double discountGiven;
   final double discountCeiling;
   final String? discountApprovedBy;
@@ -1246,6 +1273,7 @@ class SaleReceipt {
         total: _d(j['total']),
         paidAmount: _d(j['paidAmount']),
         remainingAmount: _d(j['remainingAmount']),
+        invoiceDiscount: _d(j['invoiceDiscount']),
         discountGiven: _d(j['discountGiven']),
         discountCeiling: _d(j['discountCeiling']),
         discountApprovedBy:
