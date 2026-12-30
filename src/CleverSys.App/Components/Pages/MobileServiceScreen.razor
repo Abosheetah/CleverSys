@@ -1,0 +1,323 @@
+@page "/settings/mobile-service"
+@using System.Globalization
+@using CleverSys.Api.Hosting
+@using CleverSys.App.Services.Diagnostics
+@inject MobileServiceController Service
+@inject IJSRuntime JsRuntime
+
+<PageTitle>خدمة الموبايل</PageTitle>
+
+<div class="content">
+    <div class="page-head">
+        <div>
+            <h1 class="page-title">خدمة الموبايل</h1>
+            <p class="page-desc">الخدمة اللي تطبيق كليفر على الموبايل بيتصل بيها: تشغيلها وإيقافها، المنفذ، التشغيل مع ويندوز، والعنوان اللي تكتبه في الموبايل.</p>
+        </div>
+        <a class="btn btn-outline" href="settings">رجوع للإعدادات</a>
+    </div>
+
+    @if (errorText is not null)
+    {
+        <div class="alert-error">@errorText</div>
+    }
+
+    @if (successText is not null)
+    {
+        <div class="badge-success">@successText</div>
+    }
+
+    <div class="form-row-card">
+        <div class="row-head">
+            <div>
+                <h2 class="row-title">الحالة</h2>
+                <p class="row-desc">@DetailText</p>
+            </div>
+            <span class="@StatusBadgeClass">@StatusText</span>
+        </div>
+
+        @if (loading && snapshot is null)
+        {
+            <p class="row-desc">… جاري قراءة حالة الخدمة</p>
+        }
+        else
+        {
+            if (!string.IsNullOrWhiteSpace(snapshot?.Reason))
+            {
+                <p class="form-msg text-danger">@snapshot!.Reason</p>
+            }
+
+            <div class="form-actions">
+                <button type="button" class="btn btn-primary" disabled="@busy" @onclick="StartAsync">
+                    @(busy ? "… شغال" : "تشغيل")
+                </button>
+                <button type="button" class="btn btn-outline" disabled="@busy" @onclick="StopAsync">إيقاف</button>
+                <button type="button" class="btn btn-outline" disabled="@busy" @onclick="RefreshAsync">تحديث الحالة</button>
+            </div>
+        }
+    </div>
+
+    <div class="form-row-card">
+        <div class="row-head">
+            <div>
+                <h2 class="row-title">المنفذ</h2>
+                <p class="row-desc">المنفذ اللي الخدمة بتسمع عليه — 5080 افتراضيًا. غيّره لو برنامج تاني واخد المنفذ، وبعد الحفظ حدّث العنوان في تطبيق الموبايل.</p>
+            </div>
+        </div>
+
+        <div class="form-grid">
+            <label class="field">منفذ الخدمة
+                <input class="form-control" type="number" min="1024" max="65535" @bind="portText" @bind:event="oninput" />
+            </label>
+        </div>
+
+        <div class="form-actions">
+            <button type="button" class="btn btn-primary" disabled="@busy" @onclick="SavePortAsync">حفظ المنفذ</button>
+            <span class="form-msg">@PortHint</span>
+        </div>
+    </div>
+
+    <div class="form-row-card">
+        <div class="row-head">
+            <div>
+                <h2 class="row-title">التشغيل مع ويندوز</h2>
+                <p class="row-desc">لو مفعّل، الخدمة بتقوم لوحدها مع دخول ويندوز (مهمة «CleverSys API») وتفضل شغالة بعد ما تقفل البرنامج.</p>
+            </div>
+            <span class="@(StartWithWindows ? "badge-success" : "badge-muted")">@(StartWithWindows ? "مفعّل" : "مقفول")</span>
+        </div>
+
+        <div class="form-actions">
+            <button type="button" class="btn @(StartWithWindows ? "btn-outline" : "btn-primary")" disabled="@busy" @onclick="ToggleAutoStartAsync">
+                @(StartWithWindows ? "إلغاء التشغيل مع ويندوز" : "تشغيل مع ويندوز")
+            </button>
+        </div>
+    </div>
+
+    <div class="form-row-card">
+        <div class="row-head">
+            <div>
+                <h2 class="row-title">العنوان اللي الموبايل يدخل بيه</h2>
+                <p class="row-desc">اكتب العنوان ده في تطبيق كليفر ← الإعدادات ← السيرفر، وبعدين سجّل دخول.</p>
+            </div>
+        </div>
+
+        @if (addresses.Count == 0)
+        {
+            <p class="form-msg text-danger">مفيش عنوان شبكة صالح. وصّل الكمبيوتر بالواي فاي أو شغّل Tailscale، وبعدين اضغط «تحديث الحالة».</p>
+        }
+        else
+        {
+            foreach (var item in addresses)
+            {
+                <div class="mobile-server-address">
+                    <span class="form-msg">@KindLabel(item.Kind)</span>
+                    if (item.HasAddress)
+                    {
+                        <code class="mobile-server-url" dir="ltr">@item.Url(CurrentPort)</code>
+                        <button type="button" class="btn btn-outline" @onclick="() => CopyAsync(item.Url(CurrentPort))">نسخ</button>
+                    }
+                    else
+                    {
+                        <span class="form-msg text-danger">@KindHint(item.Kind)</span>
+                    }
+                </div>
+            }
+        }
+
+        @if (copyMsg is not null)
+        {
+            <p class="form-msg text-ok">@copyMsg</p>
+        }
+    </div>
+</div>
+
+@code {
+    private bool loading = true;
+    private bool busy;
+    private string? errorText;
+    private string? successText;
+    private string? copyMsg;
+    private string portText = MobileServiceSettings.DefaultPort.ToString(CultureInfo.InvariantCulture);
+    private MobileServiceSnapshot? snapshot;
+    private IReadOnlyList<MobileAddressInfo> addresses = Array.Empty<MobileAddressInfo>();
+
+    private int CurrentPort => snapshot?.Port ?? MobileServiceSettings.DefaultPort;
+
+    private bool StartWithWindows => snapshot?.StartWithWindows ?? false;
+
+    private string StatusText => snapshot?.StatusText ?? "…";
+
+    private string DetailText => snapshot?.Detail ?? "…";
+
+    private string StatusBadgeClass => snapshot?.State switch
+    {
+        MobileServiceState.RunningInApp or MobileServiceState.RunningAsService => "badge-success",
+        MobileServiceState.Starting => "badge-muted",
+        _ => "badge-danger",
+    };
+
+    private string PortHint => snapshot is null
+        ? string.Empty
+        : $"المنفذ المستخدم دلوقتي: {snapshot.Port}";
+
+    protected override async Task OnInitializedAsync() => await RefreshAsync();
+
+    private async Task RefreshAsync()
+    {
+        loading = true;
+        errorText = null;
+
+        try
+        {
+            snapshot = await Service.GetSnapshotAsync();
+            addresses = snapshot.Addresses;
+            portText = snapshot.Port.ToString(CultureInfo.InvariantCulture);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Write("mobile-service", ex);
+            errorText = $"تعذر قراءة حالة خدمة الموبايل: {ex.Message}";
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task StartAsync()
+    {
+        busy = true;
+        errorText = null;
+        successText = null;
+
+        try
+        {
+            var result = await Service.StartAsync();
+            Apply(result);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Write("mobile-service", ex);
+            errorText = $"تعذر تشغيل الخدمة: {ex.Message}";
+        }
+        finally
+        {
+            busy = false;
+            await RefreshAsync();
+        }
+    }
+
+    private async Task StopAsync()
+    {
+        busy = true;
+        errorText = null;
+        successText = null;
+
+        try
+        {
+            var result = await Service.StopAsync();
+            Apply(result);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Write("mobile-service", ex);
+            errorText = $"تعذر إيقاف الخدمة: {ex.Message}";
+        }
+        finally
+        {
+            busy = false;
+            await RefreshAsync();
+        }
+    }
+
+    private async Task SavePortAsync()
+    {
+        busy = true;
+        errorText = null;
+        successText = null;
+
+        try
+        {
+            var result = await Service.SavePortAsync(portText);
+            Apply(result);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Write("mobile-service", ex);
+            errorText = $"تعذر حفظ المنفذ: {ex.Message}";
+        }
+        finally
+        {
+            busy = false;
+            await RefreshAsync();
+        }
+    }
+
+    private async Task ToggleAutoStartAsync()
+    {
+        busy = true;
+        errorText = null;
+        successText = null;
+
+        try
+        {
+            var result = await Service.SetStartWithWindowsAsync(!StartWithWindows);
+            Apply(result);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Write("mobile-service", ex);
+            errorText = $"تعذر تغيير التشغيل مع ويندوز: {ex.Message}";
+        }
+        finally
+        {
+            busy = false;
+            await RefreshAsync();
+        }
+    }
+
+    private async Task CopyAsync(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url))
+        {
+            return;
+        }
+
+        copyMsg = null;
+
+        try
+        {
+            await JsRuntime.InvokeVoidAsync("navigator.clipboard.writeText", url);
+            copyMsg = "اتنسخ ✓";
+        }
+        catch (Exception)
+        {
+            copyMsg = "مش قادر أنسخ تلقائيًا — علّم على العنوان وانسخه بيدك.";
+        }
+    }
+
+    private void Apply(MobileServiceActionResult result)
+    {
+        if (result.Ok)
+        {
+            successText = result.Message;
+        }
+        else
+        {
+            errorText = result.Message;
+        }
+    }
+
+    private static string KindLabel(MobileAddressKind kind) => kind switch
+    {
+        MobileAddressKind.Tailscale => "عنوان Tailscale (يوصل من أي مكان)",
+        MobileAddressKind.Lan => "عنوان الشبكة المحلية (نفس الواي فاي)",
+        MobileAddressKind.TailscaleNotConnected => "Tailscale متثبت على الجهاز بس مش متصل",
+        _ => "مفيش عنوان شبكة صالح",
+    };
+
+    private static string KindHint(MobileAddressKind kind) => kind switch
+    {
+        MobileAddressKind.TailscaleNotConnected => "افتح Tailscale على الكمبيوتر واعمل تسجيل دخول، وبعدين اضغط «تحديث الحالة».",
+        _ => "وصّل الكمبيوتر بالواي فاي أو شغّل Tailscale، وبعدين اضغط «تحديث الحالة».",
+    };
+}

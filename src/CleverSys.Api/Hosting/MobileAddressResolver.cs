@@ -139,6 +139,52 @@ public static class MobileAddressResolver
             : new MobileAddressInfo(MobileAddressKind.Lan, lan.Value.Address.ToString(), lan.Value.Name);
     }
 
+    /// <summary>
+    /// كل العناوين النافعة اللي الموبايل ممكن يدخل بيها — تايل سكال الأول (يوصل من أي مكان)
+    /// وبعده عنوان الشبكة المحلية. لو مفيش عنوان نافع بيرجع عنصر واحد بيقول السبب
+    /// (تايل سكال متثبت ومش متصل / مفيش شبكة) عشان الشاشة تعرض سبب واضح بدل فراغ.
+    /// </summary>
+    public static IReadOnlyList<MobileAddressInfo> ResolveAll() => ResolveAll(ReadAdapters());
+
+    /// <summary>نفس القرار لكن من كروت شبكة جاهزة (بتتختبر بكروت مصطنعة).</summary>
+    public static IReadOnlyList<MobileAddressInfo> ResolveAll(IEnumerable<NetworkAdapterInfo> adapters)
+    {
+        ArgumentNullException.ThrowIfNull(adapters);
+        var list = adapters as IReadOnlyList<NetworkAdapterInfo> ?? adapters.ToList();
+        var result = new List<MobileAddressInfo>();
+
+        foreach (var adapter in list)
+        {
+            if (adapter.Status != OperationalStatus.Up)
+            {
+                continue;
+            }
+
+            foreach (var address in adapter.Addresses)
+            {
+                if (IsTailscaleAddress(address))
+                {
+                    result.Add(new MobileAddressInfo(MobileAddressKind.Tailscale, address.ToString(), adapter.Name));
+                }
+            }
+        }
+
+        var lan = PickLanAddress(list, privateOnly: true) ?? PickLanAddress(list, privateOnly: false);
+        if (lan is not null)
+        {
+            result.Add(new MobileAddressInfo(MobileAddressKind.Lan, lan.Value.Address.ToString(), lan.Value.Name));
+        }
+
+        if (result.Count == 0)
+        {
+            result.Add(list.Any(IsTailscaleAdapter)
+                ? new MobileAddressInfo(MobileAddressKind.TailscaleNotConnected, null, string.Empty)
+                : new MobileAddressInfo(MobileAddressKind.None, null));
+        }
+
+        return result;
+    }
+
     /// <summary>هل العنوان من نطاق Tailscale (100.64.0.0/10)؟</summary>
     public static bool IsTailscaleAddress(IPAddress? address)
     {

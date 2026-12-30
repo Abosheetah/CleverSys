@@ -12,7 +12,7 @@ public sealed record MobileServerStartResult(bool Started, string? Error);
 /// مع البرنامج تلقائيًا، وبيقرأ نفس قاعدة البيانات اللي البرنامج شغال عليها.
 /// مفيش تشغيل تلقائي: المنفذ بيتفتح بس لما صاحب المحل يدوس «تشغيل السيرفر».
 /// </summary>
-public sealed class MobileApiServer : IAsyncDisposable
+public sealed class MobileApiServer : IMobileApiRuntime, IAsyncDisposable
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly ApiHostOptions _options;

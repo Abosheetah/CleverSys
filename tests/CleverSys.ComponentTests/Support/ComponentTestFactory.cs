@@ -110,6 +110,18 @@ public static class ComponentTestFactory
         // صفحة الإعدادات بتحقن خدمة الموبايل (لعرض العنوان وتشغيل السيرفر) — بنسجّل نسخة
         // مش متشغّلة، الصفحة بتقرا حالتها بس.
         ctx.Services.AddSingleton<MobileApiServer>(new MobileApiServer());
+        // شاشة «خدمة الموبايل»: إعدادات مؤقتة + أوامر ويندوز وهمية (مفيش مهمة مجدولة حقيقية في الاختبار).
+        var serviceSettingsPath = Path.Combine(
+            Path.GetTempPath(),
+            "cleversys-component-tests",
+            Guid.NewGuid().ToString("N"),
+            "mobile-service.json");
+        ctx.Services.AddSingleton(new CleverSys.Api.Hosting.MobileServiceSettingsStore(serviceSettingsPath));
+        ctx.Services.AddSingleton<CleverSys.Api.Hosting.IMobileServiceCommands>(new FakeMobileServiceCommands());
+        ctx.Services.AddSingleton(sp => new CleverSys.Api.Hosting.MobileServiceController(
+            sp.GetRequiredService<MobileApiServer>(),
+            sp.GetRequiredService<CleverSys.Api.Hosting.IMobileServiceCommands>(),
+            sp.GetRequiredService<CleverSys.Api.Hosting.MobileServiceSettingsStore>()));
 
         return (ctx, senderMock, userMock);
     }
@@ -135,6 +147,23 @@ public static class ComponentTestFactory
         user.SetupGet(x => x.Username).Returns(username);
         user.SetupGet(x => x.Role).Returns(role);
         user.SetupGet(x => x.PermissionFlags).Returns(flags);
+    }
+
+    private sealed class FakeMobileServiceCommands : CleverSys.Api.Hosting.IMobileServiceCommands
+    {
+        public Task<bool> HealthRespondsAsync(int port, CancellationToken ct = default) => Task.FromResult(false);
+
+        public bool IsPortBusy(int port) => false;
+
+        public CleverSys.Api.Hosting.WindowsTaskState QueryTask() => CleverSys.Api.Hosting.WindowsTaskState.NotRegistered;
+
+        public void RegisterTask(string apiExePath, string workingDirectory, int port) => throw new InvalidOperationException("مفيش مهمة مجدولة في الاختبار.");
+
+        public void UnregisterTask() => throw new InvalidOperationException("مفيش مهمة مجدولة في الاختبار.");
+
+        public void StartTask() => throw new InvalidOperationException("مفيش مهمة مجدولة في الاختبار.");
+
+        public void StopTask() => throw new InvalidOperationException("مفيش مهمة مجدولة في الاختبار.");
     }
 
     private sealed class FakeInventoryPdfExporter : IInventoryPdfExporter
