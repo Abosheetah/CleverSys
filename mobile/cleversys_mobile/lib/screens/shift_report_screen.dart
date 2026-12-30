@@ -9,10 +9,9 @@ import '../widgets/share_card.dart';
 import '../widgets/ui.dart';
 import 'shift_handover_screen.dart';
 
-/// تقرير الوردية: عرض بيانات الوردية المفتوحة ورصيدها — للقراءة فقط.
+/// تقرير الوردية: عرض بيانات الوردية المفتوحة ورصيدها، وفتحها وقفلها من الموبايل.
 ///
-/// لصاحب المحل والمدير بس. مفيش أي أمر فتح أو قفل أو إلغاء وردية هنا ولا في أي
-/// مكان تاني في التطبيق: كل ده من برنامج كليفر على الكمبيوتر.
+/// لصاحب المحل والمدير بس. الإلغاء وفرض الإقفال لسه من برنامج الكمبيوتر.
 class ShiftReportScreen extends StatefulWidget {
   const ShiftReportScreen({super.key, required this.state});
 
@@ -29,6 +28,7 @@ class _ShiftReportScreenState extends State<ShiftReportScreen> {
   List<StaleShift> _staleShifts = const [];
   bool _loading = true;
   bool _sharing = false;
+  bool _shiftBusy = false;
   String? _error;
 
   static const ShareImageService _imageShare = ShareImageService();
@@ -145,6 +145,145 @@ class _ShiftReportScreenState extends State<ShiftReportScreen> {
     );
   }
 
+  /// فتح وردية جديدة من الموبايل — النقدية الافتتاحية بتتكتب في نافذة صغيرة.
+  Future<void> _openShiftDialog() async {
+    final controller = TextEditingController();
+
+    final amount = await showDialog<double>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('فتح وردية'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: const InputDecoration(
+            labelText: 'النقدية الافتتاحية',
+            hintText: '0.00',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final value = double.tryParse(controller.text.trim().replaceAll(',', ''));
+              Navigator.of(dialogContext).pop(value ?? 0);
+            },
+            child: const Text('فتح الوردية'),
+          ),
+        ],
+      ),
+    );
+
+    if (amount == null) return;
+    await _runShiftCommand(
+      () => widget.state.repository.openShift(amount),
+      'اتفتحت الوردية.',
+    );
+  }
+
+  /// قفل الوردية بالنقدية المعدودة — الفرق وسببه بيتسجلوا في البرنامج.
+  Future<void> _closeShiftDialog() async {
+    final cashController = TextEditingController(
+      text: (_summary?.expectedCash ?? 0).toStringAsFixed(2),
+    );
+    final notesController = TextEditingController();
+    final reasonController = TextEditingController();
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('قفل الوردية'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: cashController,
+                autofocus: true,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(
+                  labelText: 'النقدية المعدودة في الدرج',
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: notesController,
+                decoration: const InputDecoration(labelText: 'ملاحظات (اختياري)'),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: reasonController,
+                decoration: const InputDecoration(labelText: 'سبب الفرق (لو فيه عجز أو زيادة)'),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('قفل الوردية'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) return;
+
+    final counted = double.tryParse(cashController.text.trim().replaceAll(',', ''));
+    if (counted == null) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('اكتب مبلغ النقدية المعدودة صح.')),
+        );
+      }
+      return;
+    }
+
+    await _runShiftCommand(
+      () => widget.state.repository.closeShift(
+        countedCash: counted,
+        notes: notesController.text,
+        differenceReason: reasonController.text,
+      ),
+      'اتقفلت الوردية.',
+    );
+  }
+
+  /// تنفيذ أمر فتح/قفل: بيقفل الزراير وقت التنفيذ، بيعرض رسالة السيرفر العربي
+  /// لو رفض، وبيرجع يحمّل الشاشة بعد النجاح.
+  Future<void> _runShiftCommand(
+    Future<ShiftInfo> Function() action,
+    String successMessage,
+  ) async {
+    if (_shiftBusy) return;
+
+    setState(() => _shiftBusy = true);
+    try {
+      await action();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(successMessage)));
+      await _load();
+    } on ApiException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      }
+    } finally {
+      if (mounted) setState(() => _shiftBusy = false);
+    }
+  }
+
   /// تقرير الوردية كصورة — نفس أرقام الشاشة (افتتاحي، وارد، صادر، النقد المتوقع).
   Future<void> _shareSummaryImage() async {
     final summary = _summary;
@@ -216,23 +355,42 @@ class _ShiftReportScreenState extends State<ShiftReportScreen> {
           ),
           const SizedBox(height: 4),
           const Text(
-            'عرض ورصيد للقراءة فقط — فتح الوردية وقفلها من برنامج كليفر على الكمبيوتر.',
+            'افتح الوردية في أول اليوم واقفلها بآخر اليوم بالنقدية اللي في الدرج.',
             style: TextStyle(fontSize: 12, color: CleverColors.textMuted, height: 1.7),
           ),
           const SizedBox(height: 12),
-          if (_summary != null)
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: FilledButton.icon(
-                onPressed: _sharing ? null : _shareSummaryImage,
-                icon: _sharing
-                    ? const SizedBox(
-                        width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                    : const Icon(Icons.image_outlined, size: 18),
-                label: Text(_sharing ? 'جارٍ التجهيز…' : 'مشاركة التقرير كصورة'),
-              ),
-            ),
-          if (_summary != null) const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              if (_summary != null)
+                FilledButton.icon(
+                  onPressed: _sharing ? null : _shareSummaryImage,
+                  icon: _sharing
+                      ? const SizedBox(
+                          width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.image_outlined, size: 18),
+                  label: Text(_sharing ? 'جارٍ التجهيز…' : 'مشاركة التقرير كصورة'),
+                ),
+              if (_shift?.isOpen == true)
+                OutlinedButton.icon(
+                  onPressed: _shiftBusy ? null : _closeShiftDialog,
+                  icon: _shiftBusy
+                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.lock_outline, size: 18),
+                  label: const Text('قفل الوردية'),
+                )
+              else
+                FilledButton.icon(
+                  onPressed: _shiftBusy ? null : _openShiftDialog,
+                  icon: _shiftBusy
+                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.lock_open_outlined, size: 18),
+                  label: const Text('فتح وردية'),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
           if (_error != null) ...[
             Container(
               padding: const EdgeInsets.all(12),
