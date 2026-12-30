@@ -31,14 +31,21 @@ public sealed class InstallmentNotificationsAndReportTests(TestFixture fixture)
         Assert.True(first.Value >= 1);
 
         var notifications = scope.ServiceProvider.GetRequiredService<IRepository<Notification>>();
-        var items = await notifications.Query().Where(n => n.InstallmentPlanId == planId && !n.IsDeleted).ToListAsync();
-        Assert.Single(items);
-        Assert.Contains("سداد", items[0].Message);
-        Assert.Equal(soldId, items[0].SalesInvoiceId);
-        Assert.Equal(1, items[0].InstallmentSequence);
+        var items = await notifications.Query()
+            .Where(n => n.InstallmentPlanId == planId && !n.IsDeleted)
+            .OrderBy(n => n.InstallmentSequence)
+            .ToListAsync();
+
+        // القسط الأول ليه إشعار واحد بس، والتاني ممكن يبقى جوه النافذة كمان — بنختبر الأول.
+        var firstReminders = items.Where(n => n.InstallmentSequence == 1).ToList();
+        Assert.Single(firstReminders);
+        Assert.Contains("سداد", firstReminders[0].Message);
+        Assert.Equal(soldId, firstReminders[0].SalesInvoiceId);
 
         await sender.Send(new RefreshNotificationsCommand());
-        Assert.Equal(1, await notifications.Query().CountAsync(n => n.InstallmentPlanId == planId && !n.IsDeleted));
+        Assert.Equal(
+            1,
+            await notifications.Query().CountAsync(n => n.InstallmentPlanId == planId && !n.IsDeleted && n.InstallmentSequence == 1));
     }
 
     [Fact]
@@ -97,7 +104,13 @@ public sealed class InstallmentNotificationsAndReportTests(TestFixture fixture)
 
         var delete = await sender.Send(new DeleteNotificationCommand(notification.Id));
         Assert.True(delete.IsSuccess, delete.Error);
-        Assert.Equal(0, await notifications.Query().CountAsync(n => n.InstallmentPlanId == planId && !n.IsDeleted));
+        // الإشعار المحذوف بيختفي، والإشعارات التانية بتفضل زي ما هي.
+        Assert.Equal(
+            0,
+            await notifications.Query().CountAsync(n => n.Id == notification.Id && !n.IsDeleted));
+        Assert.DoesNotContain(
+            await notifications.Query().Where(n => n.InstallmentPlanId == planId && !n.IsDeleted).ToListAsync(),
+            n => n.Id == notification.Id);
     }
 
     [Fact]
