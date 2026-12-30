@@ -68,6 +68,9 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ inputs.release_tag || 'client-build' }}
+          # من غير السطر ده GitHub بيعمل التاج من آخر main لو التاج مش موجود،
+          # فالزيب يبقى من الفرع والتاج يبقى على كود تاني. لازم التاج يقف على نفس الـcommit اللي اتبنى.
+          target_commitish: ${{ github.sha }}
           name: CleverSys client build
           prerelease: true
           body: |
