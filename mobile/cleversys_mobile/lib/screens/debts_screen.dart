@@ -67,7 +67,7 @@ class _DebtsScreenState extends State<DebtsScreen> {
           final tableRows = pages[index]
               .map((customer) => <String>[
                     customer.name,
-                    customer.mobile.isEmpty ? '—' : customer.mobile,
+                    customer.mobile.isEmpty ? '—' : ShareCard.isolate(customer.mobile),
                     formatMoney(customer.balance),
                     customer.overCreditLimit ? 'تجاوز الحد' : '—',
                   ])
