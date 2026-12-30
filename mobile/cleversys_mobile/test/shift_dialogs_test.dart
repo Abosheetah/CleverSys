@@ -129,14 +129,20 @@ void main() {
       await tester.pumpAndSettle();
 
       final boundary = key.currentContext!.findRenderObject() as RenderRepaintBoundary;
-      final image = await boundary.toImage(pixelRatio: 1.0);
+      final image = await boundary.toImage(pixelRatio: 2.0);
       final data = await image.toByteData(format: ui.ImageByteFormat.png);
-      // الصور بتتكتب على الجهاز اللي بيشغّل الاختبار بس (مش على CI).
-      try {
-        final dir = Directory('/downloads/shift_ui')..createSync(recursive: true);
-        File('${dir.path}/$name.png').writeAsBytesSync(data!.buffer.asUint8List());
-      } on FileSystemException {
-        // مفيش مجلد كتابة على الـCI — الاختبار لسه بيمر.
+
+      // الصور بتتكتب في preview/goldens عشان خطوة المعاينة في الـCI ترفعها
+      // كأصول على release الـui-preview وتراجع بالعين.
+      final bytes = data!.buffer.asUint8List();
+      for (final path in ['preview/goldens/$name.png', '/downloads/shift_ui/$name.png']) {
+        try {
+          final file = File(path);
+          file.parent.createSync(recursive: true);
+          file.writeAsBytesSync(bytes);
+        } on FileSystemException {
+          // مسار مش متاح على الجهاز ده — بنكمل بالباقي.
+        }
       }
     }
 
