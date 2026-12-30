@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../api/api_client.dart';
+import '../services/share_image_service.dart';
 import '../data/app_state.dart';
 import '../data/models.dart';
 import '../theme/clever_theme.dart';
+import '../widgets/share_card.dart';
 import '../widgets/ui.dart';
 
 /// إيصال البيع بعد الحفظ: الأرقام اللي اتسجلت في البرنامج، مع مشاركة وطباعة.
@@ -30,8 +32,11 @@ class ReceiptScreen extends StatefulWidget {
 
 class _ReceiptScreenState extends State<ReceiptScreen> {
   bool _printing = false;
+  bool _sharingImage = false;
   String? _printError;
   String? _printNotice;
+
+  static const ShareImageService _imageShare = ShareImageService();
 
   bool get _isPending => widget.receipt == null;
 
@@ -83,6 +88,85 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
 
   Future<void> _share() async {
     await SharePlus.instance.share(ShareParams(text: _shareText, subject: 'إيصال بيع $_number'));
+  }
+
+  /// المشاركة الافتراضية: صورة الإيصال كاملة (ترويسة المحل، التاريخ، الأصناف، الإجمالي)
+  /// بترسم بره الشاشة عشان تطلع كاملة مهما كان حجم شاشة الموبايل، وبعدين تتبعت
+  /// كملف PNG عبر share sheet.
+  Future<void> _shareAsImage() async {
+    if (_sharingImage) return;
+
+    setState(() => _sharingImage = true);
+    try {
+      final card = _buildShareCard();
+      await _imageShare.sharePages(
+        context,
+        <Widget>[card],
+        fileNamePrefix: 'receipt_${_number.replaceAll(' ', '_')}',
+        subject: 'إيصال بيع $_number',
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('تعذر تجهيز صورة الإيصال: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _sharingImage = false);
+    }
+  }
+
+  Widget _buildShareCard() {
+    final receipt = widget.receipt;
+    final draft = widget.pendingDraft;
+
+    final rows = <List<String>>[];
+    final meta = <String>[];
+    final totals = <MapEntry<String, String>>[];
+
+    if (receipt != null) {
+      meta.add('التاريخ: ${formatDate(receipt.invoiceDate)} ${formatTime(receipt.invoiceDate)}');
+      if ((receipt.customerName ?? '').isNotEmpty) {
+        meta.add('العميل: ${receipt.customerName}');
+      }
+      meta.add('المخزن: ${receipt.warehouseName}');
+      for (final line in receipt.lines) {
+        rows.add(<String>[
+          line.itemName,
+          '${formatQty(line.quantity)} ${line.unitName}',
+          formatMoney(line.unitPrice),
+          formatMoney(line.lineTotal),
+        ]);
+      }
+      totals.add(MapEntry<String, String>('الإجمالي', '${formatMoney(receipt.total)} ج.م.'));
+      if (receipt.discountGiven > 0) {
+        totals.add(MapEntry<String, String>('الخصم', '${formatMoney(receipt.discountGiven)} ج.م.'));
+      }
+      totals.add(MapEntry<String, String>('المدفوع', '${formatMoney(receipt.paidAmount)} ج.م.'));
+      totals.add(MapEntry<String, String>('المتبقي', '${formatMoney(receipt.remainingAmount)} ج.م.'));
+    } else if (draft != null) {
+      meta.add('تذكرة محفوظة على الموبايل — هتترحل أول ما النت يرجع');
+      for (final line in draft.lines) {
+        rows.add(<String>[
+          line.itemName,
+          '${formatQty(line.quantity)} ${line.unitName}',
+          formatMoney(line.unitPrice),
+          formatMoney(line.lineTotal),
+        ]);
+      }
+      totals.add(MapEntry<String, String>('الإجمالي', '${formatMoney(draft.subTotal)} ج.م.'));
+    }
+
+    return ShareCard(
+      title: 'إيصال بيع',
+      subtitle: 'فاتورة رقم: $_number',
+      meta: meta,
+      columns: const <String>['الصنف', 'الكمية', 'السعر', 'الإجمالي'],
+      rowFlex: const <int>[4, 2, 2, 2],
+      rows: rows,
+      totals: totals,
+      footer: 'شكرًا لتعاملكم مع كليفر',
+    );
   }
 
   Future<void> _print() async {
@@ -260,10 +344,13 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
           Row(
             children: [
               Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: _share,
-                  icon: const Icon(Icons.share_outlined, size: 18),
-                  label: const Text('مشاركة'),
+                child: FilledButton.icon(
+                  onPressed: _sharingImage ? null : _shareAsImage,
+                  icon: _sharingImage
+                      ? const SizedBox(
+                          width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.image_outlined, size: 18),
+                  label: Text(_sharingImage ? 'جارٍ التجهيز…' : 'مشاركة صورة'),
                 ),
               ),
               const SizedBox(width: 10),
@@ -279,7 +366,13 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 4),
+          TextButton.icon(
+            onPressed: _sharingImage ? null : _share,
+            icon: const Icon(Icons.notes_outlined, size: 16),
+            label: const Text('مشاركة كنص'),
+          ),
+          const SizedBox(height: 6),
           FilledButton(onPressed: () => Navigator.of(context).pop(), child: const Text('تم')),
         ],
       ),
