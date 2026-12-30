@@ -1,0 +1,134 @@
+name: client-install
+
+# يبني نسخة جهاز العميل (برنامج الكمبيوتر + خدمة الموبايل) في زيب واحد،
+# وبعدها بيجرّب سكربت التنصيب فعليًا على ويندوز نظيف ويتأكد إن كل خطوة شغالة.
+on:
+  push:
+    branches: [main, 'feat/**']
+    paths:
+      - 'src/**'
+      - 'install/**'
+      - '.github/workflows/client-install.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-client:
+    name: Build client package (app + api, win-x64)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Install MAUI Windows workload
+        run: dotnet workload install maui-windows
+
+      - name: Publish desktop app (self-contained)
+        run: >
+          dotnet publish src/CleverSys.App/CleverSys.App.csproj
+          -f net10.0-windows10.0.19041.0 -c Release
+          -p:RuntimeIdentifier=win-x64 -p:SelfContained=true
+          -p:WindowsAppSDKSelfContained=true -p:WindowsPackageType=None
+          -p:PublishReadyToRun=false -o package/app
+
+      - name: Publish mobile API (self-contained)
+        run: >
+          dotnet publish src/CleverSys.Api/CleverSys.Api.csproj -c Release
+          -p:RuntimeIdentifier=win-x64 -p:SelfContained=true
+          -p:PublishReadyToRun=false -o package/api
+
+      - name: Zip the client package
+        shell: pwsh
+        run: Compress-Archive -Path package\* -DestinationPath CleverSys-client-win-x64.zip -Force
+
+      - name: Upload client package
+        uses: actions/upload-artifact@v4
+        with:
+          name: CleverSys-client-win-x64
+          path: CleverSys-client-win-x64.zip
+          retention-days: 30
+
+      - name: Attach to a prerelease (stable download URL for the installer)
+        if: github.ref == 'refs/heads/main'
+        continue-on-error: true
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: client-build
+          name: CleverSys client build
+          prerelease: true
+          body: |
+            نسخة جهاز العميل: برنامج الكمبيوتر + خدمة الموبايل (win-x64، self-contained).
+            التنصيب: install\install-cleversys.cmd
+          files: CleverSys-client-win-x64.zip
+
+  install-test:
+    name: Install on a clean Windows runner
+    needs: build-client
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download client package
+        uses: actions/download-artifact@v4
+        with:
+          name: CleverSys-client-win-x64
+          path: ${{ runner.temp }}\client
+
+      - name: Run the installer (real install, no mocks)
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP 'client\CleverSys-client-win-x64.zip'
+          ./install/install-cleversys.ps1 -ZipPath $zip -InstallDir 'C:\CleverSysTest' -Port 5099
+
+      - name: Verify every step actually worked
+        shell: pwsh
+        run: |
+          $ok = $true
+          function Check($name, $cond, $detail) {
+            if ($cond) { Write-Host "PASS  $name" -ForegroundColor Green }
+            else { Write-Host "FAIL  $name -- $detail" -ForegroundColor Red; $script:ok = $false }
+          }
+
+          Check 'مجلد التنصيب' (Test-Path 'C:\CleverSysTest') 'C:\CleverSysTest مش موجود'
+          Check 'برنامج الكمبيوتر' (Test-Path 'C:\CleverSysTest\app\CleverSys.App.exe') 'CleverSys.App.exe مش موجود'
+          Check 'خدمة الموبايل' (Test-Path 'C:\CleverSysTest\api\CleverSys.Api.exe') 'CleverSys.Api.exe مش موجود'
+          Check 'ملف appsettings للخدمة' (Test-Path 'C:\CleverSysTest\api\appsettings.json') 'appsettings.json مش موجود'
+
+          $task = Get-ScheduledTask -TaskName 'CleverSys API' -ErrorAction SilentlyContinue
+          Check 'مهمة التشغيل التلقائي' ($null -ne $task) 'المهمة مش مسجلة'
+          if ($task) {
+            Check 'المهمة على دخول المستخدم' ($task.Triggers[0].CimClass.CimClassName -eq 'MSFT_TaskLogonTrigger') 'المشغّل مش AtLogOn'
+            Check 'مسار التنفيذ' ($task.Actions[0].Execute -like '*CleverSys.Api.exe') "المسار: $($task.Actions[0].Execute)"
+            Check 'مجلد العمل' ($task.Actions[0].WorkingDirectory -like '*\api') "المجلد: $($task.Actions[0].WorkingDirectory)"
+          }
+
+          $fw = Get-NetFirewallRule -DisplayName 'CleverSys API (5099)' -ErrorAction SilentlyContinue
+          Check 'قاعدة الفايروول' ($null -ne $fw) 'قاعدة الفايروول مش موجودة'
+          if ($fw) {
+            $port = ($fw | Get-NetFirewallPortFilter).LocalPort
+            Check 'المنفذ في الفايروول' ("$port" -eq '5099') "المنفذ: $port"
+          }
+
+          Start-Sleep -Seconds 5
+          $running = Get-Process -Name 'CleverSys.Api' -ErrorAction SilentlyContinue
+          Check 'الخدمة شغالة' ($null -ne $running) 'عملية CleverSys.Api مش شغالة'
+
+          $health = $null
+          try { $health = (Invoke-WebRequest -Uri 'http://127.0.0.1:5099/api/health' -UseBasicParsing -TimeoutSec 10).StatusCode } catch { }
+          if ($health) { Write-Host "PASS  الخدمة بترد على /api/health ($health)" -ForegroundColor Green }
+          else { Write-Host 'WARN  /api/health ما ردّتش (قاعدة البيانات مش متاحة على الرانر) — الخدمة نفسها شغالة' -ForegroundColor Yellow }
+
+          # إزالة التنصيب بنفس السكربت
+          ./install/install-cleversys.ps1 -Uninstall -InstallDir 'C:\CleverSysTest' -Port 5099
+          $taskAfter = Get-ScheduledTask -TaskName 'CleverSys API' -ErrorAction SilentlyContinue
+          Check 'الإزالة شالت المهمة' ($null -eq $taskAfter) 'المهمة لسه موجودة بعد الإزالة'
+
+          if (-not $ok) { exit 1 }
