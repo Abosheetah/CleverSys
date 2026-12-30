@@ -2400,3 +2400,82 @@ class PurchaseReceiveLine {
         'unitCost': unitCost,
       };
 }
+
+// ── إشعارات التطبيق ───────────────────────────────────────────────────────
+
+/// إشعار جوه التطبيق: نوعه ونصه ومقروء ولا لأ.
+class AppNotification {
+  AppNotification({
+    required this.id,
+    required this.kind,
+    required this.message,
+    required this.dueDate,
+    required this.isRead,
+    required this.createdAt,
+    required this.customerName,
+    required this.invoiceNumber,
+  });
+
+  final String id;
+
+  /// InstallmentDue / VoucherOverReference — نوع الإشعار زي ما السيرفر بيرجّعه.
+  final String kind;
+  final String message;
+  final DateTime dueDate;
+  final bool isRead;
+  final DateTime createdAt;
+  final String? customerName;
+  final String? invoiceNumber;
+
+  /// اسم النوع بالعربي زي ما المالك بيشوفه في الإعدادات.
+  String get kindLabel => switch (kind) {
+        'InstallmentDue' => 'قسط مستحق',
+        'VoucherOverReference' => 'سند تعدّى الحد',
+        _ => kind,
+      };
+
+  factory AppNotification.fromJson(Map<String, dynamic> j) => AppNotification(
+        id: _s(j['id']),
+        kind: _s(j['kind']),
+        message: _s(j['message']),
+        dueDate: DateTime.tryParse(_s(j['dueDate']))?.toLocal() ?? DateTime.now(),
+        isRead: j['isRead'] == true,
+        createdAt: DateTime.tryParse(_s(j['createdAt']))?.toLocal() ?? DateTime.now(),
+        customerName: j['customerName'] == null ? null : _s(j['customerName']),
+        invoiceNumber: j['invoiceNumber'] == null ? null : _s(j['invoiceNumber']),
+      );
+}
+
+/// نتيجة قايمة الإشعارات: العناصر وعدد غير المقروء.
+class NotificationsFeed {
+  NotificationsFeed({required this.items, required this.unreadCount});
+
+  final List<AppNotification> items;
+  final int unreadCount;
+
+  factory NotificationsFeed.fromJson(Map<String, dynamic> j) => NotificationsFeed(
+        items: ((j['items'] as List?) ?? const [])
+            .map((e) => AppNotification.fromJson((e as Map).cast<String, dynamic>()))
+            .toList(),
+        unreadCount: (j['unreadCount'] as num?)?.toInt() ?? 0,
+      );
+}
+
+/// إعدادات الإشعارات: الأيام قبل الاستحقاق وتفعيل كل نوع على حدة.
+class NotificationSettingsView {
+  NotificationSettingsView({
+    required this.installmentLeadDays,
+    required this.installmentDueEnabled,
+    required this.voucherOverReferenceEnabled,
+  });
+
+  final int installmentLeadDays;
+  final bool installmentDueEnabled;
+  final bool voucherOverReferenceEnabled;
+
+  factory NotificationSettingsView.fromJson(Map<String, dynamic> j) => NotificationSettingsView(
+        installmentLeadDays: (j['installmentLeadDays'] as num?)?.toInt() ?? 1,
+        installmentDueEnabled: j['installmentDueEnabled'] != false,
+        voucherOverReferenceEnabled: j['voucherOverReferenceEnabled'] != false,
+      );
+}
