@@ -125,7 +125,8 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
     final totals = <MapEntry<String, String>>[];
 
     if (receipt != null) {
-      meta.add('التاريخ: ${formatDate(receipt.invoiceDate)} ${formatTime(receipt.invoiceDate)}');
+      final dateText = '${formatDate(receipt.invoiceDate)} ${formatTime(receipt.invoiceDate)}';
+      meta.add('التاريخ: ${ShareCard.isolate(dateText)}');
       if ((receipt.customerName ?? '').isNotEmpty) {
         meta.add('العميل: ${receipt.customerName}');
       }

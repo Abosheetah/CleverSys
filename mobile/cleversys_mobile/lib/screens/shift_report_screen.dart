@@ -152,10 +152,14 @@ class _ShiftReportScreenState extends State<ShiftReportScreen> {
 
     setState(() => _sharing = true);
     try {
+      final openedAt = summary.openedAt;
+      final openedText = openedAt == null
+          ? null
+          : ShareCard.isolate('${formatDate(openedAt)} ${formatTime(openedAt)}');
+
       final meta = <String>[
         'الكاشير: ${summary.cashierName}',
-        if (summary.openedAt != null)
-          'فتح الوردية: ${formatDate(summary.openedAt!)} ${formatTime(summary.openedAt!)}',
+        if (openedText != null) 'فتح الوردية: $openedText',
         'عدد الحركات: ${summary.movementCount}',
       ];
 

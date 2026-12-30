@@ -54,6 +54,10 @@ class ShareCard extends StatelessWidget {
   static const Color _brand = Color(0xFF02623D);
   static const String _font = 'Cairo';
 
+  /// بيعزل التاريخ والأرقام عن اتجاه الجملة العربي، عشان «2026-12-30 18:42»
+  /// ما تتقلبش لـ«18:42 2026-12-30» جوه نص عربي.
+  static String isolate(String value) => '\u2066$value\u2069';
+
   List<int> get _flex {
     if (rowFlex.isNotEmpty && rowFlex.length == columns.length) {
       return rowFlex;
@@ -150,6 +154,7 @@ class ShareCard extends StatelessWidget {
                     Expanded(
                       child: Text(
                         total.key,
+                        textAlign: TextAlign.right,
                         style: const TextStyle(
                           fontFamily: _font,
                           fontSize: 14,
@@ -158,6 +163,7 @@ class ShareCard extends StatelessWidget {
                         ),
                       ),
                     ),
+                    const SizedBox(width: 12),
                     Text(
                       total.value,
                       style: const TextStyle(
