@@ -89,6 +89,13 @@ public sealed class CheckVoucherReferenceLimitsCommandHandler(
             return Result<IReadOnlyList<string>>.Success([]);
         }
 
+        // تنبيهات السندات متوقفة من الإعدادات — السند بيمر عادي من غير إشعار.
+        var setting = await settings.Query().AsNoTracking().FirstOrDefaultAsync(ct);
+        if (setting is not null && !setting.IsKindEnabled(NotificationKind.VoucherOverReference))
+        {
+            return Result<IReadOnlyList<string>>.Success([]);
+        }
+
         foreach (var message in exceeded)
         {
             notifications.Add(Notification.Create(

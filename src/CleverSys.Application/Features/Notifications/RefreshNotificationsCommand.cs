@@ -26,6 +26,12 @@ public sealed class RefreshNotificationsCommandHandler(
             await unitOfWork.SaveChangesAsync(ct);
         }
 
+        // النوع ده متوقف من الإعدادات؟ مفيش إشعارات أقساط بتتولد.
+        if (!setting.IsKindEnabled(NotificationKind.InstallmentDue))
+        {
+            return Result<int>.Success(0);
+        }
+
         var today = DateTime.Today;
         var horizon = today.AddDays(setting.InstallmentLeadDays);
 

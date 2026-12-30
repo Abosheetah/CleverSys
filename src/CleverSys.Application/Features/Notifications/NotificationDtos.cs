@@ -29,7 +29,9 @@ public sealed record NotificationSettingDto(
     WhatsAppProvider WhatsAppProvider,
     string? WhatsAppInstanceId,
     string? WhatsAppApiToken,
-    string? WhatsAppCountryCode);
+    string? WhatsAppCountryCode,
+    bool InstallmentDueEnabled = true,
+    bool VoucherOverReferenceEnabled = true);
 
 public sealed record WhatsAppMessageDto(
     Guid PlanId,

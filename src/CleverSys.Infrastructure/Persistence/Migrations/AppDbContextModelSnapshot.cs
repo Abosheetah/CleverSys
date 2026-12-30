@@ -2076,6 +2076,9 @@ namespace CleverSys.Infrastructure.Persistence.Migrations
                     b.Property<string>("CreatedBy")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<bool>("InstallmentDueEnabled")
+                        .HasColumnType("bit");
+
                     b.Property<int>("InstallmentLeadDays")
                         .HasColumnType("int");
 
@@ -2097,6 +2100,9 @@ namespace CleverSys.Infrastructure.Persistence.Migrations
                         .HasColumnType("nvarchar(5)");
 
                     b.Property<bool>("WhatsAppDirectEnabled")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("VoucherOverReferenceEnabled")
                         .HasColumnType("bit");
 
                     b.Property<bool>("WhatsAppEnabled")
