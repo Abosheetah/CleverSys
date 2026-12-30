@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../data/app_state.dart';
 import '../theme/clever_theme.dart';
+import '../widgets/app_nav.dart';
 import '../widgets/shift_notice.dart';
 import 'debts_screen.dart';
 import 'low_stock_screen.dart';
@@ -39,6 +42,9 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   int _index = 0;
   bool _resolved = false;
+
+  /// لما المستخدم يفتح «المزيد» بنعرض شاشة التابات الباقية بدل تاب عادي.
+  bool _more = false;
   bool _shiftOpen = false;
   Key _saleKey = UniqueKey();
 
@@ -53,6 +59,7 @@ class _HomeScreenState extends State<HomeScreen> {
           const _HomeTab(
             key: 'sale',
             title: 'بيع',
+            primary: true,
             icon: Icons.point_of_sale_outlined,
             selectedIcon: Icons.point_of_sale,
             builder: _saleTab,
@@ -62,7 +69,9 @@ class _HomeScreenState extends State<HomeScreen> {
         if (state.isManagerOrAdmin)
           const _HomeTab(
             key: 'shift',
-            title: 'الوردية',
+            title: 'تقرير الوردية',
+            shortTitle: 'الوردية',
+            primary: true,
             icon: Icons.receipt_long_outlined,
             selectedIcon: Icons.receipt_long,
             builder: _shiftReportTab,
@@ -71,6 +80,7 @@ class _HomeScreenState extends State<HomeScreen> {
           const _HomeTab(
             key: 'today',
             title: 'النهاردة',
+            primary: true,
             icon: Icons.today_outlined,
             selectedIcon: Icons.today,
             builder: _todayTab,
@@ -143,6 +153,8 @@ class _HomeScreenState extends State<HomeScreen> {
           const _HomeTab(
             key: 'stock',
             title: 'حركة المخزون',
+            shortTitle: 'المخزون',
+            primary: true,
             icon: Icons.swap_vert_outlined,
             selectedIcon: Icons.swap_vert,
             builder: _stockTab,
@@ -177,6 +189,7 @@ class _HomeScreenState extends State<HomeScreen> {
           const _HomeTab(
             key: 'expense',
             title: 'مصروف',
+            primary: true,
             icon: Icons.payments_outlined,
             selectedIcon: Icons.payments,
             builder: _expenseTab,
@@ -227,23 +240,64 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
-  Future<void> _onDestinationSelected(int value) async {
+  static AppNavItem _toNavItem(_HomeTab tab) => AppNavItem(
+        key: tab.key,
+        label: tab.barLabel,
+        title: tab.title,
+        icon: tab.icon,
+        selectedIcon: tab.selectedIcon,
+      );
+
+  /// التابات اللي بتنزل الشريط السفلي: ٤ أساسية كحد أقصى.
+  List<_HomeTab> _primaryTabs(List<_HomeTab> tabs) {
+    final primary = tabs.where((t) => t.primary).take(4).toList();
+    return primary.isNotEmpty ? primary : tabs.take(4).toList();
+  }
+
+  /// الباقي اللي بيتجمع تحت «المزيد».
+  List<_HomeTab> _hiddenTabs(List<_HomeTab> tabs) {
+    final primary = _primaryTabs(tabs);
+    return tabs.where((t) => !primary.contains(t)).toList();
+  }
+
+  void _openTab(String key) {
     final tabs = _tabsFor(widget.state);
-    if (value < 0 || value >= tabs.length) return;
+    final i = tabs.indexWhere((t) => t.key == key);
+    if (i < 0) return;
+    setState(() {
+      _more = false;
+      _index = i;
+    });
+    unawaited(_refreshShiftAfterTabChange(tabs[i]));
+  }
 
-    setState(() => _index = value);
-
-    // رجع من تاب الوردية: لو الوردية اتفتحت أو اتقفلت، شاشة البيع تتبني من جديد
-    // (السلة اللي في النص مش بتضيع لأنها بتتبني من جديد بس لما الوردية تتغير).
-    if (tabs[value].key == 'shift') return;
-
+  Future<void> _refreshShiftAfterTabChange(_HomeTab tab) async {
+    if (tab.key == 'shift') return;
     final open = await _hasOpenShift();
     if (!mounted || open == _shiftOpen) return;
-
     setState(() {
       _shiftOpen = open;
       _saleKey = UniqueKey();
     });
+  }
+
+  Future<void> _onDestinationSelected(int value) async {
+    final tabs = _tabsFor(widget.state);
+    final primary = _primaryTabs(tabs);
+    final hidden = _hiddenTabs(tabs);
+
+    // آخر عنصر في الشريط = «المزيد» لما يبقى فيه تابات مخفية.
+    if (hidden.isNotEmpty && value == primary.length) {
+      setState(() => _more = true);
+      return;
+    }
+
+    if (value < 0 || value >= primary.length) return;
+    setState(() {
+      _more = false;
+      _index = tabs.indexOf(primary[value]);
+    });
+    await _refreshShiftAfterTabChange(primary[value]);
   }
 
   @override
@@ -303,16 +357,27 @@ class _HomeScreenState extends State<HomeScreen> {
       );
     }
 
+    final primary = _primaryTabs(tabs);
+    final hidden = _hiddenTabs(tabs);
     final safeIndex = _index < tabs.length ? _index : tabs.length - 1;
+    final currentTab = tabs[safeIndex];
+    final selectedPrimary = _more ? primary.length : primary.indexWhere((t) => t.key == currentTab.key);
 
     return Scaffold(
       appBar: AppBar(
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Text(tabs[safeIndex].title),
+            Text(
+              _more ? 'المزيد' : currentTab.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
             Text(
               state.roleLabel.isEmpty ? state.displayName : '${state.displayName} — ${state.roleLabel}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w400, color: Colors.white70),
             ),
           ],
@@ -330,29 +395,29 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ],
       ),
-      body: IndexedStack(
-        index: safeIndex,
-        children: [
-          for (final tab in tabs)
-            switch (tab.key) {
-              'sale' => KeyedSubtree(key: _saleKey, child: tab.builder(state)),
-              _ => tab.builder(state),
-            },
-        ],
-      ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: safeIndex,
-        onDestinationSelected: _onDestinationSelected,
-        backgroundColor: Colors.white,
-        indicatorColor: CleverColors.brandGreenSoft,
-        destinations: [
-          for (final tab in tabs)
-            NavigationDestination(
-              icon: Icon(tab.icon),
-              selectedIcon: Icon(tab.selectedIcon, color: CleverColors.brandGreen),
-              label: tab.title,
+      body: _more
+          ? CleverMoreGrid(
+              items: hidden.map(_toNavItem).toList(),
+              onPick: _openTab,
+            )
+          : IndexedStack(
+              index: safeIndex,
+              children: [
+                for (final tab in tabs)
+                  switch (tab.key) {
+                    'sale' => KeyedSubtree(key: _saleKey, child: tab.builder(state)),
+                    _ => tab.builder(state),
+                  },
+              ],
             ),
-        ],
+      // شريط التنقل: ٤ تابات أساسية كحد أقصى + «المزيد» للباقي.
+      // كل نص سطر واحد وأيقونة فوقه، ومساحة اللمس ٤٨dp على الأقل.
+      bottomNavigationBar: CleverNavBar(
+        primary: primary.map(_toNavItem).toList(),
+        selectedIndex: selectedPrimary < 0 ? 0 : selectedPrimary,
+        onSelected: _onDestinationSelected,
+        showMore: hidden.isNotEmpty,
+        moreSelected: _more,
       ),
     );
   }
@@ -384,13 +449,23 @@ class _HomeTab {
     required this.icon,
     required this.selectedIcon,
     required this.builder,
+    this.shortTitle,
+    this.primary = false,
   });
 
   final String key;
   final String title;
+
+  /// النص اللي يظهر في شريط التنقل السفلي — قصير وبسطر واحد.
+  final String? shortTitle;
+
+  /// التابات الأساسية بس هي اللي بتنزل الشريط السفلي (٤ كحد أقصى)،
+  /// والباقي بيتجمع تحت «المزيد».
+  final bool primary;
+
   final IconData icon;
   final IconData selectedIcon;
   final Widget Function(AppState state) builder;
+
+  String get barLabel => shortTitle ?? title;
 }
-
-

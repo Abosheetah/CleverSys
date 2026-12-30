@@ -7,6 +7,9 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -203,3 +206,28 @@ jobs:
       # بس هنا على كل تغيير عشان تبان قبل الدمج مش بعده.
       - name: Flutter tests
         run: flutter test
+
+      # معاينة بصرية: بترسم شريط التنقل وشاشة «المزيد» على مقاس ٣٦٠×٦٤٠dp
+      # وتصدّرها PNG عشان تتراجع بالعين قبل أي تسليم للمستخدم.
+      - name: UI preview screenshots (360x640)
+        run: flutter test preview --update-goldens
+
+      - name: Upload UI preview screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: mobile-ui-preview
+          path: mobile/cleversys_mobile/preview/goldens/*.png
+          retention-days: 30
+
+      # صور المعاينة بتترفع كأصول على release عام (tag: ui-preview) عشان تبقى
+      # قابلة للفتح والمراجعة من غير أي توكن.
+      - name: Publish UI preview screenshots to a public release
+        if: github.ref != 'refs/heads/main'
+        continue-on-error: true
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ui-preview
+          name: CleverSys UI preview
+          prerelease: true
+          body: صور معاينة التصميم على مقاس ٣٦٠×٦٤٠ من آخر تشغيل.
+          files: mobile/cleversys_mobile/preview/goldens/*.png

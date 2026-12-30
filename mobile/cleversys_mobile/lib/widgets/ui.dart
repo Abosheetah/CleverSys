@@ -44,7 +44,7 @@ String formatTime(DateTime? value) {
 
 /// كارت أبيض بحواف دائرية — نفس شكل كروت برنامج كليفر.
 class CleverCard extends StatelessWidget {
-  const CleverCard({super.key, required this.child, this.padding = const EdgeInsets.all(14)});
+  const CleverCard({super.key, required this.child, this.padding = const EdgeInsets.all(kSpace16)});
 
   final Widget child;
   final EdgeInsets padding;
@@ -133,21 +133,31 @@ class MetricCard extends StatelessWidget {
               Expanded(
                 child: Text(
                   title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(fontSize: 13, color: CleverColors.textMuted),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 8),
-          Text(
-            value,
-            style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: accent),
+          const SizedBox(height: kSpace8),
+          // الأرقام الكبيرة بتصغر لوحدها بدل ما تطلع بره الكارت.
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.centerStart,
+            child: Text(
+              value,
+              maxLines: 1,
+              style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: accent),
+            ),
           ),
           if (subtitle != null) ...[
-            const SizedBox(height: 4),
+            const SizedBox(height: kSpace4),
             Text(
               subtitle!,
-              style: const TextStyle(fontSize: 12, color: CleverColors.textMuted),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 12, color: CleverColors.textMuted, height: 1.5),
             ),
           ],
         ],
