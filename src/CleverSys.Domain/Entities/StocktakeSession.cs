@@ -88,6 +88,35 @@ public class StocktakeSession : AuditableEntity
         Touch();
     }
 
+    /// <summary>
+    /// اعتماد المالك: لو فيه فرق في أي بند، السبب إلزامي — الفرق في المخزون
+    /// مايتقفلش بالسكوت، لازم يبقى مكتوب ليه حصل إيه.
+    /// </summary>
+    public void Approve(Guid approvedByUserId, string? reason)
+    {
+        if (Status != StocktakeStatus.PendingApproval)
+        {
+            throw new InvalidOperationException("الجلسة مش مستنية اعتماد — سلّمها الأول.");
+        }
+
+        if (approvedByUserId == Guid.Empty)
+        {
+            throw new ArgumentException("معرف المالك اللي بيعتمد مطلوب.", nameof(approvedByUserId));
+        }
+
+        var trimmed = reason?.Trim();
+        if (HasVariance && string.IsNullOrWhiteSpace(trimmed))
+        {
+            throw new InvalidOperationException("في فرق بين العد ورصيد النظام — سبب الاعتماد إلزامي.");
+        }
+
+        ApprovedByUserId = approvedByUserId;
+        ApprovalReason = string.IsNullOrWhiteSpace(trimmed) ? null : trimmed;
+        ApprovedAt = DateTime.Now;
+        Status = StocktakeStatus.Approved;
+        Touch();
+    }
+
     public void Cancel()
     {
         if (Status == StocktakeStatus.Approved)
