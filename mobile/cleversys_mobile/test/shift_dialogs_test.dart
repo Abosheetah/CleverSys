@@ -110,6 +110,7 @@ void main() {
       key: key,
       child: MaterialApp(
         theme: theme,
+        debugShowCheckedModeBanner: false,
         home: Directionality(
           textDirection: TextDirection.rtl,
           child: Scaffold(
@@ -127,6 +128,10 @@ void main() {
       ),
     ));
     await tester.tap(find.text('فتح النافذة'));
+    await tester.pumpAndSettle();
+
+    // بنشيل التركيز قبل التصوير عشان مؤشر الكتابة ومقبض التحديد ما يبانوش في الصورة.
+    FocusManager.instance.primaryFocus?.unfocus();
     await tester.pumpAndSettle();
 
     // toImage بتحتاج زمن حقيقي جوه اختبار الويدجت، مش الزمن الوهمي.
