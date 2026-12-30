@@ -1202,6 +1202,8 @@ table.table-hover tbody tr:hover { background: var(--sand); }
 /* جداول كتير الأعمدة: التواريخ والأرقام مبتتكسرش، واسم العميل بيتقصّر بنقط،
    والأعمدة الثانوية بتختفي على الشاشات الضيقة عشان عمود الحركة يفضل ظاهر. */
 .table-compact th, .table-compact td { white-space: nowrap; }
+/* صف الإجمالي في الآخر بياخد أعمدة كتير — نخليه يلتف بدل ما يوسّع الجدول كله */
+.table-compact tfoot td { white-space: normal; }
 .table-compact .cell-name { display: inline-block; max-width: 190px; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
 @media (max-width: 1150px) {
     .table-compact .col-secondary { display: none; }
@@ -1220,6 +1222,11 @@ table.table-hover tbody tr:hover { background: var(--sand); }
 .toolbar-search-flex { position: relative; flex: 1; min-width: 220px; }
 .badge-overdue { color: #b00020; }
 .card-gap { margin-bottom: 14px; }
+.card-gap-sm { margin-top: 8px; }
+.card-gap-top { margin-top: 14px; }
+.pos-card-meta { font-size: 11px; color: var(--text-muted); }
+.line-hint { font-size: 12px; color: var(--text-muted); margin: 4px 0 8px; padding: 0 14px; }
+.tl-available { font-size: 11px; color: var(--text-muted); min-width: 52px; }
 .form-row-end { align-items: end; }
 .form-msg-gap { margin-top: 10px; }
 .num-in { color: var(--ok); }

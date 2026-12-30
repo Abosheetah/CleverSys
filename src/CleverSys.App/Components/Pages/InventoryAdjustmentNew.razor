@@ -18,7 +18,7 @@
             <h1 class="page-title">تسوية الجرد</h1>
             <p class="page-desc">صحّح رصيد المخزون عند الجرد الفعلي — فائض، نقص، أو شطب تالف — مع قيد محاسبي تلقائي.</p>
         </div>
-        <a class="btn btn-outline" href="reports/stock-movements" style="font-size:13px; padding:8px 14px">سجل حركات المخزون ←</a>
+        <a class="btn btn-outline page-head-link" href="reports/stock-movements">سجل حركات المخزون ←</a>
     </div>
 
     @if (loading)
@@ -32,7 +32,7 @@
         <div class="pos-shell">
             <section class="pos-products">
                 <div class="pos-bar">
-                    <div class="toolbar-search" style="position:relative; flex:1; min-width:260px">
+                    <div class="toolbar-search pos-search-wide">
                         <span class="icon-embed">⌕</span>
                         <input class="toolbar-search-input" placeholder="ابحث بالاسم أو الكود…" value="@search"
                                @oninput="(e) => search = e.Value?.ToString()"
@@ -57,7 +57,7 @@
                             <button class="pos-card" @onclick="() => AddToTicket(item)">
                                 <span class="pos-card-name">@item.Name</span>
                                 <span class="pos-card-code">@item.Code</span>
-                                <span class="pos-card-price" style="font-size:11px; color:var(--text-muted)">متاح @item.AvailableQuantity.ToString("N0")</span>
+                                <span class="pos-card-meta">متاح @item.AvailableQuantity.ToString("N0")</span>
                                 <span class="product-price">تكلفة @item.PurchaseCost.ToString("N2") ج.م.</span>
                                 @if (item.IsLow)
                                 {
@@ -104,7 +104,7 @@
 
                 @if (IsNegativeType)
                 {
-                    <p style="font-size:12px; color:var(--text-muted); margin:4px 0 8px; padding:0 14px">
+                    <p class="line-hint">
                         لن يُرحَّل إنقاص يتجاوز الكمية المتاحة لأي صنف.
                     </p>
                 }
@@ -118,7 +118,7 @@
                                 <button class="tl-remove" @onclick="() => RemoveLine(line)">×</button>
                             </div>
                             <div class="tl-body">
-                                <span class="tl-unit" style="font-size:11px; color:var(--text-muted); min-width:52px">متاح: @line.Available.ToString("N0")</span>
+                                <span class="tl-unit tl-available">متاح: @line.Available.ToString("N0")</span>
                                 <div class="tl-qty">
                                     <button class="qty-btn" @onclick="() => StepQty(line, -1)">−</button>
                                     <input class="form-control qty-input" type="number" step="any" min="0" @bind="line.Qty" @bind:event="oninput" />
@@ -145,16 +145,16 @@
                 </button>
                 @if (saveError != null)
                 {
-                    <div class="alert-error" style="margin-top:10px">@saveError</div>
+                    <div class="alert-error form-msg-gap">@saveError</div>
                 }
                 @if (successMsg != null)
                 {
-                    <div class="form-msg text-ok" style="margin-top:10px">@successMsg</div>
+                    <div class="form-msg text-ok form-msg-gap">@successMsg</div>
                 }
             </aside>
         </div>
 
-        <div class="app-card" style="margin-top:14px">
+        <div class="app-card card-gap-top">
             <div class="section-title">آخر تسويات الجرد</div>
             <table class="table table-hover">
                 <thead>
@@ -172,7 +172,7 @@
                     @if (!adjustmentLog.Any())
                     {
                         <tr>
-                            <td colspan="7" class="text-center" style="padding:28px">لا توجد تسويات بعد.</td>
+                            <td colspan="7" class="empty-cell">لا توجد تسويات بعد.</td>
                         </tr>
                     }
                     else
