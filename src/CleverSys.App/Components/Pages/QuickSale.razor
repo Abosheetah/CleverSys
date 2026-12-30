@@ -23,7 +23,7 @@
             <h1 class="page-title">نقطة البيع</h1>
             <p class="page-desc">اضغط الصنف ثم حدد الكمية — كاش أو آجل أو تقسيط.</p>
         </div>
-        <a class="btn btn-outline" href="sales" style="font-size:13px; padding:8px 14px">الفواتير ←</a>
+        <a class="btn btn-outline page-head-link" href="sales">الفواتير ←</a>
     </div>
 
     @if (loading)
@@ -52,7 +52,7 @@
                 </div>
 
                 <div class="pos-bar">
-                    <div class="toolbar-search" style="position:relative; flex:1; min-width:260px">
+                    <div class="toolbar-search pos-search-wide">
                         <span class="icon-embed">⌕</span>
                         <input class="toolbar-search-input" @ref="searchInput" placeholder="ابحث بالاسم أو الكود أو الباركود…" value="@search"
                                @oninput="(e) => _ = FilterItems(e.Value?.ToString())" />
@@ -136,7 +136,7 @@
                             </div>
                             @if (line.BatchExpiry is { } expiredCheck && expiredCheck < DateOnly.FromDateTime(DateTime.Today))
                             {
-                                <div class="tl-batch" style="font-size:11px;color:#b91c1c;font-weight:700;margin:2px 0 4px">
+                                <div class="tl-batch tl-batch-warn">
                                     ⚠ الدفعة اللي هتتصرف منتهية الصلاحية (@expiredCheck.ToString("dd/MM/yyyy"))
                                     @if (!string.IsNullOrWhiteSpace(line.BatchLot))
                                     {
@@ -146,7 +146,7 @@
                             }
                             @if (canViewCost && line.BatchDate is { } batchDate)
                             {
-                                <div class="tl-batch" style="font-size:11px;color:#6b7280;margin:2px 0 4px">
+                                <div class="tl-batch tl-batch-info">
                                     الدفعة: شراء @batchDate.ToString("dd/MM") بسعر @line.BatchCost.ToString("N2")
                                     @if (line.BatchExpiry is { } batchExpiry)
                                     {

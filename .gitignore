@@ -66,3 +66,9 @@ mobile/cleversys_mobile/android/app/debug/
 mobile/cleversys_mobile/android/app/profile/
 mobile/cleversys_mobile/android/app/release/
 mobile/cleversys_mobile/ios/Flutter/.last_build_id
+
+# صفحات المعاينة بتتولد من build.py — مش بتتحفظ في الريبو
+preview/desktop/*.html
+preview/desktop/out/
+preview/desktop/out/
+__pycache__/

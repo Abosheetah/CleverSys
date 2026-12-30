@@ -13,7 +13,7 @@
             <h1 class="page-title">المشتريات</h1>
             <p class="page-desc">فواتير شراء الأصناف من الموردين وسجل المدفوعات.</p>
         </div>
-        <a class="btn btn-primary" href="purchases/new" style="font-size:13px; padding:9px 16px">+ شراء جديد</a>
+        <a class="btn btn-primary page-head-link" href="purchases/new">+ شراء جديد</a>
     </div>
 
     @if (error != null)
@@ -29,7 +29,8 @@
     else
     {
         <div class="app-card">
-            <table class="table table-hover">
+            <div class="table-scroll">
+            <table class="table table-hover table-compact">
                 <thead>
                     <tr>
                         <th>الرقم</th>
@@ -45,7 +46,7 @@
                     @if (!data.Items.Any())
                     {
                         <tr>
-                            <td colspan="7" class="text-center" style="padding:34px">
+                            <td colspan="7" class="empty-cell">
                                 لا توجد فواتير شراء بعد. أضِف أول فاتورة شراء.
                             </td>
                         </tr>
@@ -80,6 +81,7 @@
                     }
                 </tbody>
             </table>
+            </div>
         </div>
     }
 </div>

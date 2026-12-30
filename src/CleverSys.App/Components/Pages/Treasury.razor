@@ -13,12 +13,12 @@
             <h1 class="page-title">تقرير الخزنة</h1>
             <p class="page-desc">عرض حركات النقد على حسابات الخزنة مع الرصيد الافتتاحي والمجاميع والرصيد الجاري - متابعة يومية للخزينة.</p>
         </div>
-        <a class="btn btn-outline" href="reports" style="font-size:13px; padding:8px 14px">التقارير</a>
+        <a class="btn btn-outline page-head-link" href="reports">التقارير</a>
     </div>
 
-    <div class="app-card" style="margin-bottom: 14px">
+    <div class="app-card card-gap">
         <div class="section-title">التصفية</div>
-        <div class="form-row" style="display:flex; gap:12px; align-items:end; flex-wrap:wrap">
+        <div class="form-row form-row-end">
             <label class="field">من تاريخ
                 <input class="form-control" type="date" @bind="dateFrom" />
             </label>
@@ -38,7 +38,7 @@
         </div>
         @if (error != null)
         {
-            <div class="text-danger" style="margin-top:10px">@error</div>
+            <div class="text-danger form-msg-gap">@error</div>
         }
     </div>
 
@@ -52,7 +52,7 @@
     {
         <div class="app-card">
             <div class="section-title">حركات الخزنة - @report.Rows.Count</div>
-            <div style="overflow-x:auto">
+            <div class="table-scroll">
                 <table class="table table-hover">
                     <thead>
                         <tr>
@@ -68,7 +68,7 @@
                         @if (!report.Rows.Any())
                         {
                             <tr>
-                                <td colspan="6" class="text-center" style="padding:28px">
+                                <td colspan="6" class="empty-cell">
                                     لا توجد حركات مطابقة لهذه التصفية.
                                 </td>
                             </tr>
@@ -81,8 +81,8 @@
                                     <td>@m.PostingDate.ToString("dd/MM/yyyy")</td>
                                     <td>@m.Reference</td>
                                     <td>@(m.Description ?? "-")</td>
-                                    <td class="num" style="color:var(--ok)">@(m.InAmount > 0 ? m.InAmount.ToString("N2") : "-")</td>
-                                    <td class="num" style="color:var(--danger)">@(m.OutAmount > 0 ? m.OutAmount.ToString("N2") : "-")</td>
+                                    <td class="num num-in">@(m.InAmount > 0 ? m.InAmount.ToString("N2") : "-")</td>
+                                    <td class="num num-out">@(m.OutAmount > 0 ? m.OutAmount.ToString("N2") : "-")</td>
                                     <td class="num fw-700">@m.RunningBalance.ToString("N2")</td>
                                 </tr>
                             }
@@ -91,8 +91,8 @@
                     <tfoot>
                         <tr>
                             <td colspan="3"><strong>المجموع (الرصيد الافتتاحي: @report.OpeningBalance.ToString("N2"))</strong></td>
-                            <td class="num fw-700" style="color:var(--ok)">@report.InTotal.ToString("N2")</td>
-                            <td class="num fw-700" style="color:var(--danger)">@report.OutTotal.ToString("N2")</td>
+                            <td class="num fw-700 num-in">@report.InTotal.ToString("N2")</td>
+                            <td class="num fw-700 num-out">@report.OutTotal.ToString("N2")</td>
                             <td class="num fw-700">@report.ClosingBalance.ToString("N2")</td>
                         </tr>
                     </tfoot>

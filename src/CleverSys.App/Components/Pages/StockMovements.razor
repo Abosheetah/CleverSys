@@ -15,8 +15,8 @@
             <h1 class="page-title">سجل حركات المخزون</h1>
             <p class="page-desc">سجل زمني لكل دخول وخروج للأصناف عبر المخازن — مرجع تدقيق كامل.</p>
         </div>
-        <a class="btn btn-outline" href="inventory/adjustments/new" style="font-size:13px; padding:8px 14px">تسوية الجرد ←</a>
-        <a class="btn btn-outline" href="reports" style="font-size:13px; padding:8px 14px">التقارير ←</a>
+        <a class="btn btn-outline page-head-link" href="inventory/adjustments/new">تسوية الجرد ←</a>
+        <a class="btn btn-outline page-head-link" href="reports">التقارير ←</a>
     </div>
 
     @if (loading)
@@ -29,7 +29,7 @@
     {
         <div class="app-card">
             <div class="section-title">التصفية</div>
-            <div class="form-row" style="display:flex; gap:10px; align-items:end; flex-wrap:wrap">
+            <div class="form-row form-row-end">
                 <label class="field">المخزن
                     <select class="form-control" @bind="warehouseId">
                         <option value="">كل المخازن</option>
@@ -68,27 +68,27 @@
             </div>
         </div>
 
-        <div class="app-card" style="margin-top:8px">
+        <div class="app-card card-gap-sm">
             <div class="section-title">الحركات</div>
-            <div style="overflow-x:auto">
-                <table class="table table-hover">
+            <div class="table-scroll">
+                <table class="table table-hover table-compact">
                     <thead>
                         <tr>
                             <th>التاريخ</th>
                             <th>الصنف</th>
-                            <th>المخزن</th>
+                            <th class="col-secondary">المخزن</th>
                             <th>النوع</th>
                             <th>دخول</th>
                             <th>خروج</th>
-                            <th>رقم المستند</th>
-                            <th>ملاحظات</th>
+                            <th class="col-secondary">رقم المستند</th>
+                            <th class="col-secondary">ملاحظات</th>
                         </tr>
                     </thead>
                     <tbody>
                         @if (!result.Rows.Any())
                         {
                             <tr>
-                                <td colspan="8" class="text-center" style="padding:28px">
+                                <td colspan="8" class="empty-cell">
                                     لا توجد حركات مطابقة لهذه التصفية.
                                 </td>
                             </tr>
@@ -100,15 +100,15 @@
                                 <tr>
                                     <td>@m.OccurredAt.ToString("dd/MM/yyyy HH:mm")</td>
                                     <td>
-                                        <span class="fw-700">@m.ItemName</span>
+                                        <span class="cell-name fw-700">@m.ItemName</span>
                                         <span class="badge-muted">@m.ItemCode</span>
                                     </td>
-                                    <td>@m.WarehouseName</td>
+                                    <td class="col-secondary">@m.WarehouseName</td>
                                     <td><span class="badge @BadgeClass(m)">@m.TypeName</span></td>
-                                    <td class="num" style="color:var(--ok)">@(m.QuantityDelta > 0 ? m.QuantityDelta.ToString("N0") : "—")</td>
+                                    <td class="num num-in">@(m.QuantityDelta > 0 ? m.QuantityDelta.ToString("N0") : "—")</td>
                                     <td class="num text-danger">@(m.QuantityDelta < 0 ? (-m.QuantityDelta).ToString("N0") : "—")</td>
-                                    <td>@(m.Reference ?? "—")</td>
-                                    <td>@(m.Notes ?? "—")</td>
+                                    <td class="col-secondary">@(m.Reference ?? "—")</td>
+                                    <td class="col-secondary">@(m.Notes ?? "—")</td>
                                 </tr>
                             }
                         }
@@ -116,10 +116,10 @@
                     <tfoot>
                         <tr>
                             <td colspan="4"><strong>الإجمالي (لكل النتائج، آخر 500)</strong></td>
-                            <td class="num fw-700" style="color:var(--ok)">@result.InTotal.ToString("N0")</td>
+                            <td class="num fw-700 num-in">@result.InTotal.ToString("N0")</td>
                             <td class="num fw-700 text-danger">@result.OutTotal.ToString("N0")</td>
-                            <td class="num fw-700">الصافي @result.NetDelta.ToString("N0")</td>
-                            <td></td>
+                            <td class="num fw-700 col-secondary">الصافي @result.NetDelta.ToString("N0")</td>
+                            <td class="col-secondary"></td>
                         </tr>
                     </tfoot>
                 </table>

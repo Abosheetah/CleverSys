@@ -12,11 +12,11 @@
             <h1 class="page-title">العملاء</h1>
             <p class="page-desc">عملاؤك، أنواعهم، أرصدة مديونيتهم وحدود ائتمانهم.</p>
         </div>
-        <a class="btn btn-primary" href="customers/new" style="font-size:13px; padding:9px 16px">+ عميل جديد</a>
+        <a class="btn btn-primary page-head-link" href="customers/new">+ عميل جديد</a>
     </div>
 
-    <div class="toolbar" style="display:flex; align-items:center; gap:10px; margin-bottom:14px">
-        <div class="toolbar-search" style="position:relative; max-width:320px">
+    <div class="toolbar">
+        <div class="toolbar-search toolbar-search-narrow">
             <span class="icon-embed">⌕</span>
             <input class="toolbar-search-input" placeholder="بحث عن عميل…" value="@search"
                    @oninput="(e) => { search = e.Value?.ToString(); _ = Search(); }"
@@ -37,13 +37,14 @@
     else
     {
         <div class="app-card">
-            <table class="table table-hover">
+            <div class="table-scroll">
+            <table class="table table-hover table-compact">
                 <thead>
                     <tr>
                         <th>العميل</th>
                         <th>النوع</th>
-                        <th>رقم الهاتف</th>
-                        <th>حد الائتمان</th>
+                        <th class="col-secondary">رقم الهاتف</th>
+                        <th class="col-secondary">حد الائتمان</th>
                         <th>المديونية</th>
                         <th>الحالة</th>
                         <th></th>
@@ -53,7 +54,7 @@
                     @if (!data.Items.Any())
                     {
                         <tr>
-                            <td colspan="7" class="text-center" style="padding:34px">
+                            <td colspan="7" class="empty-cell">
                                 لا يوجد عملاء بعد. أضِف أول عميل.
                             </td>
                         </tr>
@@ -63,10 +64,10 @@
                         @foreach (var c in data.Items)
                         {
                             <tr>
-                                <td>@c.Name <span class="muted-block">@c.CompanyName · @c.Code</span></td>
+                                <td><span class="cell-name">@c.Name</span> <span class="muted-block">@c.CompanyName · @c.Code</span></td>
                                 <td>@TypeLabel(c.CustomerTypeName)</td>
-                                <td>@c.Mobile</td>
-                                <td>@c.CreditLimit.ToString("N2")</td>
+                                <td class="col-secondary">@c.Mobile</td>
+                                <td class="col-secondary">@c.CreditLimit.ToString("N2")</td>
                                 <td>
                                     @if (c.Balance > 0)
                                     {
@@ -92,14 +93,15 @@
                                     }
                                 </td>
                                 <td>
-                                    <a class="btn btn-link" href="customer-ledger/@c.Id" style="font-size:13px">كشف حساب</a>
-                                    <a class="btn btn-link" href="customers/@c.Id/edit" style="font-size:13px">تعديل</a>
+                                    <a class="btn btn-link btn-link-sm" href="customer-ledger/@c.Id">كشف حساب</a>
+                                    <a class="btn btn-link btn-link-sm" href="customers/@c.Id/edit">تعديل</a>
                                 </td>
                             </tr>
                         }
                     }
                 </tbody>
             </table>
+            </div>
         </div>
     }
 </div>

@@ -17,7 +17,7 @@
             <h1 class="page-title">إشعارات المدين</h1>
             <p class="page-desc">زيادة مديونية عميل على فاتورة بيع مرحّلة أو مستقل، مع ترحيل القيد المحاسبي تلقائياً.</p>
         </div>
-        <a class="btn btn-outline" href="sales" style="font-size:13px; padding:9px 16px">عرض فواتير البيع ←</a>
+        <a class="btn btn-outline page-head-link" href="sales">عرض فواتير البيع ←</a>
     </div>
 
     @if (saveError != null)
@@ -113,8 +113,8 @@
             </div>
         }
 
-        <div class="form-grid form-grid-4" style="margin-top:14px">
-            <label class="field" style="grid-column: span 2">سبب الإصدار
+        <div class="form-grid form-grid-4 form-gap-top">
+            <label class="field field-span-2">سبب الإصدار
                 <input class="form-control" @bind="reason" placeholder="مثال: فروق أسعار — مصاريف إضافية..." />
             </label>
             <label class="field">العناصر (قبل الضريبة)
@@ -133,7 +133,7 @@
 
             @if (collectInCash)
             {
-                <label class="field" style="max-width:320px">حساب الخزينة/البنك
+                <label class="field field-narrow">حساب الخزينة/البنك
                     <select class="form-control" @bind="cashAccountId">
                         @foreach (var acc in assetAccounts)
                         {
@@ -157,14 +157,14 @@
         </div>
 
         <div class="table-responsive">
-            <table class="table table-hover">
+            <table class="table table-hover table-compact">
                 <thead>
                     <tr>
                         <th>الرقم</th>
                         <th>التاريخ</th>
                         <th>فاتورة</th>
                         <th>العميل</th>
-                        <th>الضريبة</th>
+                        <th class="col-secondary">الضريبة</th>
                         <th>الإجمالي</th>
                         <th>الحالة</th>
                         <th>التسوية</th>
@@ -188,8 +188,8 @@
                                 <td>@n.Number</td>
                                 <td>@n.NoteDate.ToShortDateString()</td>
                                 <td>@(n.InvoiceNumber ?? "—")</td>
-                                <td>@(n.CustomerName ?? "—")</td>
-                                <td>@n.TaxAmount.ToString("N2")</td>
+                                <td><span class="cell-name">@(n.CustomerName ?? "—")</span></td>
+                                <td class="col-secondary">@n.TaxAmount.ToString("N2")</td>
                                 <td class="num">@n.Total.ToString("N2") ج.م</td>
                                 <td>@StatusText(n.Status)</td>
                                 <td>@SettlementText(n.SettlementState)</td>

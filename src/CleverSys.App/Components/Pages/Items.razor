@@ -59,7 +59,7 @@
             </div>
             @if (CurrentUser.HasPermission(SystemPermission.DeactivateItems))
             {
-                <label class="primary-toggle" style="white-space:nowrap">
+                <label class="primary-toggle">
                     <input type="checkbox" checked="@_showInactive" @onchange="OnShowInactiveChanged" />
                     <span>إظهار الموقوف</span>
                 </label>
@@ -145,7 +145,7 @@
 
             @if (_hasMore)
             {
-                <div style="display:flex; justify-content:center; margin-top:16px">
+                <div class="center-row">
                     <button class="btn btn-outline" @onclick="LoadMore" disabled="@_loading">تحميل المزيد</button>
                 </div>
             }
