@@ -61,8 +61,8 @@ SERVICE_PAGE = """      <div class="content">
         <div class="form-row-card">
           <div class="row-head"><div><h2 class="row-title">المنفذ</h2>
           <p class="row-desc">المنفذ اللي الخدمة بتسمع عليه — 5080 افتراضيًا. غيّره لو برنامج تاني واخد المنفذ، وبعد الحفظ حدّث العنوان في تطبيق الموبايل.</p></div></div>
-          <div class="form-grid"><label class="field"><span class="field-label">منفذ الخدمة</span>
-          <input class="input" type="number" value="5080" /></label></div>
+          <div class="form-grid"><label class="field">منفذ الخدمة
+          <input class="form-control" type="number" value="5080" /></label></div>
           <div class="form-actions"><button class="btn btn-primary">حفظ المنفذ</button>
           <span class="form-msg">المنفذ المستخدم دلوقتي: 5080</span></div>
         </div>
