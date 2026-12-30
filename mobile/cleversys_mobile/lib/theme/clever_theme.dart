@@ -27,6 +27,19 @@ const double kRadius = 12;
 const double kRadiusSm = 10;
 const double kRadiusXs = 8;
 
+// ── نظام المسافات: مضاعفات 4dp بس، عشان كل الشاشات تتنفس بنفس الإيقاع ──
+const double kSpace4 = 4;
+const double kSpace8 = 8;
+const double kSpace12 = 12;
+const double kSpace16 = 16;
+const double kSpace24 = 24;
+
+/// أقل مساحة لمس مريحة للإصبع (Material: 48×48dp).
+const double kTouchMin = 48;
+
+/// ارتفاع شريط التنقل السفلي — يوسّع الأيقونة والنص من غير ما يركبوا على بعض.
+const double kNavBarHeight = 72;
+
 ThemeData cleverTheme() {
   final base = ThemeData(
     useMaterial3: true,
@@ -45,6 +58,29 @@ ThemeData cleverTheme() {
     textTheme: base.textTheme.apply(
       bodyColor: CleverColors.text,
       displayColor: CleverColors.ink,
+    ),
+    navigationBarTheme: NavigationBarThemeData(
+      height: kNavBarHeight,
+      backgroundColor: CleverColors.card,
+      indicatorColor: CleverColors.brandGreenSoft,
+      elevation: 0,
+      labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+      labelTextStyle: WidgetStateProperty.resolveWith((states) {
+        final selected = states.contains(WidgetState.selected);
+        return TextStyle(
+          fontSize: 11,
+          height: 1.2,
+          fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+          color: selected ? CleverColors.brandGreen : CleverColors.textMuted,
+        );
+      }),
+      iconTheme: WidgetStateProperty.resolveWith((states) {
+        final selected = states.contains(WidgetState.selected);
+        return IconThemeData(
+          size: 22,
+          color: selected ? CleverColors.brandGreen : CleverColors.textMuted,
+        );
+      }),
     ),
     appBarTheme: const AppBarTheme(
       backgroundColor: CleverColors.brandGreen,
