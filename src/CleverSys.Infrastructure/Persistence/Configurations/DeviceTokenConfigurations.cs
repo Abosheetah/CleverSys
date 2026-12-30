@@ -9,7 +9,7 @@ public sealed class DeviceTokenConfiguration : IEntityTypeConfiguration<DeviceTo
     public void Configure(EntityTypeBuilder<DeviceToken> builder)
     {
         builder.ToTable("DeviceTokens");
-        builder.Property(x => x.Token).HasMaxLength(4096).IsRequired();
+        builder.Property(x => x.Token).HasMaxLength(DeviceToken.MaxTokenLength).IsRequired();
         builder.Property(x => x.Platform).HasMaxLength(20).IsRequired();
         builder.HasIndex(x => x.Token).IsUnique();
         builder.HasIndex(x => x.UserId);

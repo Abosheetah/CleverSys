@@ -22,7 +22,7 @@ public partial class AddDeviceTokens : Migration
             {
                 Id = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
                 UserId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
-                Token = table.Column<string>(type: "nvarchar(4096)", maxLength: 4096, nullable: false),
+                Token = table.Column<string>(type: "nvarchar(512)", maxLength: 512, nullable: false),
                 Platform = table.Column<string>(type: "nvarchar(20)", maxLength: 20, nullable: false),
                 LastSeenAt = table.Column<DateTime>(type: "datetime2", nullable: false),
                 IsActive = table.Column<bool>(type: "bit", nullable: false),

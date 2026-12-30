@@ -8,6 +8,9 @@ namespace CleverSys.Domain.Entities;
 /// </summary>
 public class DeviceToken : AuditableEntity
 {
+    /// <summary>أقصى طول لتوكن Firebase — التوكنات الفعلية حوالي ٢٠٠ حرف، و٥١٢ سقف آمن.</summary>
+    public const int MaxTokenLength = 512;
+
     public Guid UserId { get; private set; }
     public User? User { get; private set; }
     public string Token { get; private set; } = string.Empty;
@@ -38,7 +41,7 @@ public class DeviceToken : AuditableEntity
         ArgumentException.ThrowIfNullOrWhiteSpace(token);
 
         var normalized = token.Trim();
-        if (normalized.Length < 20 || normalized.Length > 4096)
+        if (normalized.Length < 20 || normalized.Length > MaxTokenLength)
         {
             throw new ArgumentOutOfRangeException(nameof(token), "توكن الجهاز غير صالح.");
         }
