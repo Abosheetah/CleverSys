@@ -408,26 +408,10 @@ public sealed class ShiftHandlers(
 
     private async Task<decimal> CalculateExpectedCashAsync(CashierShift shift, CancellationToken ct)
     {
-        // المصدر الوحيد: الرصيد الكلي للنقدية على حساب الخزنة من القيود المرحّلة حتى لحظة الإقفال
-        // (نفس الرصيد الجاري في تقرير الخزنة) — لأن كل النقدية الموجودة في الخزنة تُسلَّم
-        // للموظف الذي يستلم الوردية، وليس حركات نافذة الوردية فقط.
-        var defaultsResult = await accountDefaults.GetAsync(ct);
-        if (!defaultsResult.IsSuccess || defaultsResult.Value is null)
-        {
-            return await CalculateFromSourcesFallbackAsync(shift, ct);
-        }
-
-        var cashAccountId = defaultsResult.Value.CashId;
-        var to = shift.ClosedAt ?? DateTime.Now;
-
-        var netCash = await journalEntries.Query()
-            .AsNoTracking()
-            .Where(e => !e.IsDeleted && e.IsPosted && e.PostingDate <= to)
-            .SelectMany(e => e.Lines, (e, l) => new { l.AccountId, l.Debit, l.Credit })
-            .Where(line => line.AccountId == cashAccountId)
-            .SumAsync(line => (decimal?)(line.Debit - line.Credit), ct) ?? 0m;
-
-        return netCash;
+        // المتوقع = حركة الوردية نفسها، مش رصيد الخزنة الكلي.
+        // (كان قبل كده رصيد حساب النقدية من كل القيود المرحّلة، فكان بيعطي نفس الرقم
+        // لكل وردية بتتقفل والدرج فيه نفس المبلغ، والموظف ما كانش يقدر يطابق ورديته.)
+        return await CalculateFromSourcesFallbackAsync(shift, ct);
     }
 
     private async Task<decimal> CalculateFromSourcesFallbackAsync(CashierShift shift, CancellationToken ct)
