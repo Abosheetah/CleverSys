@@ -1052,7 +1052,9 @@ table.table-hover tbody tr:hover { background: var(--sand); }
 .pos-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; }
 .pos-card { text-align:right; background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; cursor:pointer; display:flex; flex-direction:column; gap:6px; box-shadow:var(--shadow-sm); transition:box-shadow .15s, transform .12s, border-color .15s; }
 .pos-card:hover { border-color: var(--brand-orange); transform: translateY(-2px); }
-.pos-card-name { font-weight: 700; font-size: 14px; color: var(--ink); }
+.pos-card-name { font-weight: 700; font-size: 14px; color: var(--ink);
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+    min-height: 2.7em; line-height: 1.35; }
 .pos-card-code { color: var(--text-muted); font-size: 11px; }
 .pos-card-price { color: var(--brand-green-deep); font-weight: 800; font-size: 16px; }
 .product-price {
@@ -1080,6 +1082,10 @@ table.table-hover tbody tr:hover { background: var(--sand); }
   white-space: nowrap;
 }
 .pos-card-stock { color: #8a8577; font-size: 12px; }
+.page-head-link { font-size: 13px; padding: 8px 14px; }
+.pos-search-wide { position: relative; flex: 1; min-width: 240px; }
+.tl-batch-warn { font-size: 11px; color: #b91c1c; font-weight: 700; margin: 2px 0 4px; }
+.tl-batch-info { font-size: 11px; color: #6b7280; margin: 2px 0 4px; }
 .pos-ticket { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; position:sticky; top:12px; box-shadow:var(--shadow); }
 .ticket-head { font-weight:800; font-size:16px; color:var(--ink); padding-bottom:12px; border-bottom:1px dashed var(--line); margin-bottom:12px; }
 .ticket-settings { display: grid; gap: 8px; }
@@ -1092,7 +1098,8 @@ table.table-hover tbody tr:hover { background: var(--sand); }
 .tl-body { display: flex; gap: 6px; align-items: center; }
 .tl-unit { flex: 0 0 92px; font-size: 12px; padding: 5px 8px; }
 .tl-qty { display: flex; align-items: center; gap: 2px; flex: 1; }
-.qty-btn { width:26px; height:26px; border-radius:8px; border:1px solid var(--line); background:#fff; color:var(--ink); cursor:pointer; font-weight:800; }
+.qty-btn { width:32px; height:32px; border-radius:8px; border:1px solid var(--line); background:#fff; color:var(--ink); cursor:pointer; font-weight:800; font-size:15px; }
+.qty-btn:hover { border-color: var(--primary); color: var(--primary); }
 .qty-input { min-width: 0; text-align: center; padding: 5px 4px; }
 .tl-price { flex: 0 0 84px; border-color: var(--brand-orange); background: #FFFCF3; font-size: 12px; padding: 5px 6px; text-align: left; }
 .tl-price:focus { border-color: var(--brand-orange-hover); box-shadow: 0 0 0 3px var(--brand-orange-soft); }
