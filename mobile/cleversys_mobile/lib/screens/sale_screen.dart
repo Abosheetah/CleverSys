@@ -32,6 +32,7 @@ class SaleScreen extends StatefulWidget {
 class _SaleScreenState extends State<SaleScreen> {
   final _searchController = TextEditingController();
   final _paidController = TextEditingController();
+  final _invoiceDiscountController = TextEditingController();
   final _notesController = TextEditingController();
 
   SaleContext? _context;
@@ -78,7 +79,24 @@ class _SaleScreenState extends State<SaleScreen> {
 
   double get _catalogueTotal => _lines.fold(0, (sum, l) => sum + l.cataloguePrice * l.quantity);
 
-  double get _discountGiven => _lines.fold(0, (sum, l) => sum + l.lineDiscount);
+  double get _lineDiscountGiven => _lines.fold(0, (sum, l) => sum + l.lineDiscount);
+
+  /// خصم على إجمالي الفاتورة (جنيه) — مش مربوط ببند، ومش بيقدر ينزّل الإجمالي تحت الصفر.
+  double get _invoiceDiscount {
+    final entered = double.tryParse(_invoiceDiscountController.text.trim()) ?? 0;
+    if (entered <= 0) return 0;
+    final lineNet = _subTotal;
+    return entered > lineNet ? lineNet : entered;
+  }
+
+  /// الصافي اللي العميل بيدفعه = إجمالي البنود − خصم الفاتورة.
+  double get _netTotal {
+    final net = _subTotal - _invoiceDiscount;
+    return net < 0 ? 0 : net;
+  }
+
+  /// إجمالي الخصم اللي بيتحسب على سقف الكاشير: خصم البنود + خصم الفاتورة.
+  double get _discountGiven => _lineDiscountGiven + _invoiceDiscount;
 
   /// سقف الخصم بالفلوس — الكاشير يشوفه قبل ما ينزّل السعر.
   double get _discountCeiling =>
@@ -106,6 +124,7 @@ class _SaleScreenState extends State<SaleScreen> {
     _syncTimer?.cancel();
     _searchController.dispose();
     _paidController.dispose();
+    _invoiceDiscountController.dispose();
     _notesController.dispose();
     super.dispose();
   }
@@ -556,6 +575,7 @@ class _SaleScreenState extends State<SaleScreen> {
       _customer = null;
       _paymentType = 'cash';
       _paidController.clear();
+      _invoiceDiscountController.clear();
       _notesController.clear();
       _clientRequestId = _newRequestId();
       _hits = [];
@@ -689,6 +709,16 @@ class _SaleScreenState extends State<SaleScreen> {
                   ],
                   const SizedBox(height: 10),
                   TextField(
+                    controller: _invoiceDiscountController,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(
+                      labelText: 'خصم على الفاتورة (جنيه) — اختياري',
+                      helperText: 'بيتخصم من إجمالي التذكرة بعد خصومات البنود.',
+                    ),
+                    onChanged: (_) => setSheetState(() {}),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
                     controller: _notesController,
                     decoration: const InputDecoration(labelText: 'ملاحظات (اختياري)'),
                   ),
@@ -703,7 +733,9 @@ class _SaleScreenState extends State<SaleScreen> {
                     child: Column(
                       children: [
                         _sheetRow('الإجمالي', _subTotal, strong: true),
-                        if (_discountGiven > 0) _sheetRow('الخصم', _discountGiven),
+                        if (_lineDiscountGiven > 0) _sheetRow('خصم البنود', _lineDiscountGiven),
+                        if (_invoiceDiscount > 0) _sheetRow('خصم الفاتورة', _invoiceDiscount),
+                        if (_discountGiven > 0) _sheetRow('الصافي المستحق', _netTotal, strong: true),
                         _sheetRow(
                           'سقف الخصم المسموح (${formatQty(_discountPercent)}%)',
                           _discountCeiling,
@@ -762,7 +794,7 @@ class _SaleScreenState extends State<SaleScreen> {
 
   double get _creditRemaining {
     final paid = double.tryParse(_paidController.text.trim()) ?? 0;
-    final remaining = _subTotal - paid;
+    final remaining = _netTotal - paid;
     return remaining < 0 ? 0 : remaining;
   }
 
@@ -1101,6 +1133,7 @@ class _SaleScreenState extends State<SaleScreen> {
         customerName: _customer?.displayName,
         shiftId: widget.state.isManagerOrAdmin ? _shiftId : null,
         paidAmount: double.tryParse(_paidController.text.trim()) ?? 0,
+        invoiceDiscount: _invoiceDiscount,
         notes: _notesController.text,
         lines: List<SaleDraftLine>.of(_lines),
       );

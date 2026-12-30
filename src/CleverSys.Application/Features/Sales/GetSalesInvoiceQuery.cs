@@ -32,6 +32,7 @@ public sealed class GetSalesInvoiceQueryHandler(IRepository<SalesInvoice> invoic
                 i.Status,
                 i.SubTotal,
                 i.DiscountAmount,
+                i.InvoiceDiscountAmount,
                 i.Total,
                 i.ReturnedAmount,
                 i.PaidAmount,

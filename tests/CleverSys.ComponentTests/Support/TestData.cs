@@ -255,7 +255,7 @@ public static class TestData
         Guid? warehouseId = null,
         params SalesInvoiceItemDto[] items) =>
         new(id ?? Guid.NewGuid(), "SALE-100", date ?? new DateTime(2026, 9, 14), null, customerName, warehouseId, warehouseName,
-            paymentType, status, total, 0m, total, returned, paid, 0m, 0m, total - paid - returned,
+            paymentType, status, total, 0m, 0m, total, returned, paid, 0m, 0m, total - paid - returned,
             items.Length > 0 ? items.ToList() : new List<SalesInvoiceItemDto>());
 
     public static SalesReturnDto SalesReturn(

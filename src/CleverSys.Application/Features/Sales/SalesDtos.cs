@@ -37,6 +37,7 @@ public sealed record SalesInvoiceDto(
     InvoiceStatus Status,
     decimal SubTotal,
     decimal DiscountAmount,
+    decimal InvoiceDiscountAmount,
     decimal Total,
     decimal ReturnedAmount,
     decimal PaidAmount,

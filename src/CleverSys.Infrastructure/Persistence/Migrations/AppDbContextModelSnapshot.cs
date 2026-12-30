@@ -3039,6 +3039,10 @@ namespace CleverSys.Infrastructure.Persistence.Migrations
                     b.Property<DateTime>("InvoiceDate")
                         .HasColumnType("datetime2");
 
+                    b.Property<decimal>("InvoiceDiscountAmount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("decimal(19,4)");
+
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
 

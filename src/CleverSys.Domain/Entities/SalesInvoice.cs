@@ -22,7 +22,13 @@ public class SalesInvoice : AuditableEntity
     public Guid? CreatedByUserId { get; private set; }
 
     public decimal SubTotal { get; private set; }
+
+    /// <summary>إجمالي خصومات البنود (كل بند بيحمل خصمه).</summary>
     public decimal DiscountAmount { get; private set; }
+
+    /// <summary>خصم على إجمالي الفاتورة — مش مربوط ببند معين.</summary>
+    public decimal InvoiceDiscountAmount { get; private set; }
+
     public decimal Total { get; private set; }
     public decimal PaidAmount { get; private set; }
 
@@ -296,11 +302,36 @@ public class SalesInvoice : AuditableEntity
 
     private bool paidOrDownPaymentExceedsTotal(decimal downPayment) => downPayment > Total;
 
+    /// <summary>
+    /// خصم على إجمالي الفاتورة (مش على بند). بيتحسب بعد خصومات البنود،
+    /// ومش بيقدر ينزّل الإجمالي تحت الصفر.
+    /// </summary>
+    public void ApplyInvoiceDiscount(decimal amount)
+    {
+        if (amount < 0m)
+        {
+            throw new InvalidOperationException("خصم الفاتورة لا يمكن يكون سالب.");
+        }
+
+        InvoiceDiscountAmount = amount;
+        RecalculateTotals();
+    }
+
     private void RecalculateTotals()
     {
         SubTotal = Items.Sum(i => i.FinalPrice * i.Quantity);
         DiscountAmount = Items.Sum(i => i.DiscountAmount);
-        Total = SubTotal - DiscountAmount;
+
+        // خصومات البنود زي ما هي (ممكن توصل لإجمالي سالب لو الخصم أكبر من البند — سلوك قديم مقصود).
+        // خصم الفاتورة بس هو اللي بيتقصّر عشان ما ينزّلش الإجمالي تحت الصفر بنفسه.
+        var netBeforeInvoiceDiscount = SubTotal - DiscountAmount;
+        var invoiceDiscountLimit = netBeforeInvoiceDiscount < 0m ? 0m : netBeforeInvoiceDiscount;
+        if (InvoiceDiscountAmount > invoiceDiscountLimit)
+        {
+            InvoiceDiscountAmount = invoiceDiscountLimit;
+        }
+
+        Total = netBeforeInvoiceDiscount - InvoiceDiscountAmount;
 
         if (PaidAmount > Total)
         {

@@ -22,7 +22,8 @@ public sealed record CreateSalesInvoiceCommand(
     decimal? DownPayment,
     string? Notes,
     List<SalesLineRequest> Items,
-    bool AllowExpiredLots = false)
+    bool AllowExpiredLots = false,
+    decimal InvoiceDiscount = 0)
     : IRequest<Result<SalesInvoiceDto>>;
 
 public sealed class CreateSalesInvoiceCommandValidator : AbstractValidator<CreateSalesInvoiceCommand>
@@ -32,6 +33,7 @@ public sealed class CreateSalesInvoiceCommandValidator : AbstractValidator<Creat
         RuleFor(x => x.Items).NotEmpty().WithMessage("يجب إضافة بند واحد على الأقل.");
         RuleFor(x => x.WarehouseId).NotNull().WithMessage("يجب تحديد المخزن.");
         RuleFor(x => x.PaidAmount).GreaterThanOrEqualTo(0);
+        RuleFor(x => x.InvoiceDiscount).GreaterThanOrEqualTo(0).WithMessage("خصم الفاتورة لا يمكن يكون سالب.");
         RuleForEach(x => x.Items).ChildRules(item =>
         {
             item.RuleFor(x => x.Quantity).GreaterThan(0).WithMessage("الكمية يجب أن تكون أكبر من صفر.");
@@ -219,6 +221,9 @@ public sealed class CreateSalesInvoiceCommandHandler(
                 resolvedLines.Add((item, unit, stock, baseQuantity));
             }
 
+            // خصم الفاتورة بيتحسب قبل الدفع عشان الإجمالي اللي بيتدفع يبقى صح.
+            invoice.ApplyInvoiceDiscount(request.InvoiceDiscount);
+
             invoice.SetPayment(request.PaidAmount);
 
             if (request.PaymentType == PaymentType.Installment)
@@ -315,6 +320,7 @@ public sealed class CreateSalesInvoiceCommandHandler(
                 i.Status,
                 i.SubTotal,
                 i.DiscountAmount,
+                i.InvoiceDiscountAmount,
                 i.Total,
                 i.ReturnedAmount,
                 i.PaidAmount,

@@ -118,6 +118,7 @@ public sealed record ApiSaleInvoiceRequest(
     string? ManagerPassword,
     bool AllowExpiredLots,
     IReadOnlyList<ApiSaleLineRequest> Lines,
+    decimal InvoiceDiscount = 0,
     Guid? ShiftId = null);
 
 public sealed record ApiSaleReceiptLineDto(
@@ -142,6 +143,7 @@ public sealed record ApiSaleReceiptDto(
     string WarehouseName,
     decimal SubTotal,
     decimal DiscountAmount,
+    decimal InvoiceDiscount,
     decimal Total,
     decimal PaidAmount,
     decimal RemainingAmount,
