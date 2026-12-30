@@ -922,9 +922,6 @@
 
     protected override async Task OnInitializedAsync()
     {
-        // عنوان الموبايل بيتحدد فورًا عشان يظهر في شاشة السيرفر قبل أي تحميل.
-        RefreshMobileAddress();
-
         var result = await Sender.Send(new ListBaseDataQuery());
         if (result.IsSuccess)
         {

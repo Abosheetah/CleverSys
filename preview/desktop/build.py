@@ -145,7 +145,7 @@ PAGE = """      <div class="content">
 
 STATES = {
     "stopped": dict(
-        banner='<div class="alert-error">المنفذ 5080 مشغول ببرنامج تاني. غيّر المنفذ من الكارت اللي تحت، أو اقفل البرنامج اللي واخده، وجرّب تاني.</div>',
+        banner="",
         detail="مش شغالة دلوقتي.",
         badge="badge-danger",
         status="واقفة",
