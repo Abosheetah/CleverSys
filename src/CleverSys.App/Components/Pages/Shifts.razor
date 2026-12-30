@@ -250,14 +250,14 @@
     private string? openingMsg;
     private bool openingErr;
 
-    private decimal countedCash;
+    private decimal? countedCash;
     private string closeNotes = string.Empty;
     private bool closeBusy;
     private string? closeMsg;
     private bool closeErr;
 
     private decimal? LiveDifference
-        => summary is not null ? countedCash - summary.ExpectedCash : null;
+        => summary is not null && countedCash.HasValue ? countedCash.Value - summary.ExpectedCash : null;
 
     protected override async Task OnInitializedAsync()
     {
@@ -278,7 +278,7 @@
             active = activeRes.Value;
             if (active is not null)
             {
-                countedCash = active.OpeningBalance;
+                countedCash = null;
                 var summaryRes = await Mediator.Send(new GetShiftCloseSummaryQuery(active.Id));
                 if (summaryRes.IsSuccess)
                 {
@@ -319,7 +319,14 @@
         closeBusy = true;
         closeMsg = null;
         if (active is null) return;
-        var res = await Mediator.Send(new CloseShiftCommand(active.Id, countedCash, closeNotes));
+        if (countedCash is null)
+        {
+            closeMsg = "اكتب النقدية المعدودة الأول — الإقفال من غير رقم مش مسموح.";
+            closeMsgIsErr = true;
+            return;
+        }
+
+        var res = await Mediator.Send(new CloseShiftCommand(active.Id, countedCash.Value, closeNotes));
         closeErr = !res.IsSuccess;
         if (res.IsSuccess)
         {
