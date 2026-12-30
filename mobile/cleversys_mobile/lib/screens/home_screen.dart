@@ -18,6 +18,7 @@ import 'damage_screen.dart';
 import 'expiry_screen.dart';
 import 'transfers_screen.dart';
 import 'stocktake_screen.dart';
+import 'purchase_receive_screen.dart';
 
 /// الشاشة الرئيسية: التابات بتتحدد بصلاحيات اللي داخل.
 /// الكاشير بيشوف البيع وورديته، وصاحب المحل بيشوف النهاردة كمان.
@@ -81,6 +82,15 @@ class _HomeScreenState extends State<HomeScreen> {
             icon: Icons.bolt_outlined,
             selectedIcon: Icons.bolt,
             builder: _liveTab,
+          ),
+        // استلام مشتريات: اللي وصل غير اللي اتطلب — تعديل الكميات والأسعار.
+        if (state.canSeeItems)
+          const _HomeTab(
+            key: 'purchase',
+            title: 'استلام مشتريات',
+            icon: Icons.add_business_outlined,
+            selectedIcon: Icons.add_business,
+            builder: _purchaseTab,
           ),
         // الجرد الأعمى: عدّ بالباركود واعتماد المالك.
         if (state.canSeeItems)
@@ -346,6 +356,7 @@ class _HomeScreenState extends State<HomeScreen> {
   static Widget _expiryTab(AppState state) => ExpiryScreen(state: state);
   static Widget _transfersTab(AppState state) => TransfersScreen(state: state);
   static Widget _stocktakeTab(AppState state) => StocktakeScreen(state: state);
+  static Widget _purchaseTab(AppState state) => PurchaseReceiveScreen(state: state);
   static Widget _lowStockTab(AppState state) => LowStockScreen(state: state);
   static Widget _debtsTab(AppState state) => DebtsScreen(state: state);
   static Widget _vouchersTab(AppState state) => VouchersScreen(state: state);
