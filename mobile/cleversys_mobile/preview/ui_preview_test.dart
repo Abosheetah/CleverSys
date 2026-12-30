@@ -9,6 +9,7 @@ import 'dart:io';
 
 import 'package:cleversys_mobile/theme/clever_theme.dart';
 import 'package:cleversys_mobile/widgets/app_nav.dart';
+import 'package:cleversys_mobile/widgets/share_card.dart';
 import 'package:cleversys_mobile/widgets/ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -430,6 +431,75 @@ void main() {
       ),
     );
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/form_purchase_360.png'));
+  });
+
+  Future<void> pumpCard(WidgetTester tester, Widget card) async {
+    tester.view.physicalSize = const Size(1640, 2600); // 820×1300dp على شاشة 2x
+    tester.view.devicePixelRatio = 2.0;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: _previewTheme(),
+        home: Scaffold(
+          backgroundColor: Colors.white,
+          body: SingleChildScrollView(child: card),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('كارت مشاركة الإيصال كصورة', (tester) async {
+    await pumpCard(
+      tester,
+      ShareCard(
+        title: 'إيصال بيع',
+        subtitle: 'فاتورة رقم: SAL-10244',
+        meta: const <String>[
+          'التاريخ: 2026-12-30 18:42',
+          'العميل: سوبر ماركت الأمانة',
+          'المخزن: المخزن الرئيسي',
+        ],
+        columns: const <String>['الصنف', 'الكمية', 'السعر', 'الإجمالي'],
+        rowFlex: const <int>[4, 2, 2, 2],
+        rows: const <List<String>>[
+          <String>['لبن جهينة كامل الدسم ١ لتر', '4 علبة', '24.50', '98.00'],
+          <String>['أرز مصري فاخر ٥ كيلو', '1 كيس', '185.00', '185.00'],
+          <String>['سكر ناعم ١ كيلو', '1 كيس', '29.50', '29.50'],
+        ],
+        totals: const <MapEntry<String, String>>[
+          MapEntry<String, String>('الإجمالي', '312.50 ج.م.'),
+          MapEntry<String, String>('الخصم', '10.00 ج.م.'),
+          MapEntry<String, String>('المدفوع', '302.50 ج.م.'),
+          MapEntry<String, String>('المتبقي', '0.00 ج.م.'),
+        ],
+        footer: 'شكرًا لتعاملكم مع كليفر',
+      ),
+    );
+    await expectLater(find.byType(ShareCard), matchesGoldenFile('goldens/share_receipt.png'));
+  });
+
+  testWidgets('كارت مشاركة تقرير الوردية كصورة', (tester) async {
+    await pumpCard(
+      tester,
+      ShareCard(
+        title: 'تقرير وردية',
+        subtitle: 'الكاشير: أحمد سعيد',
+        meta: const <String>[
+          'فتح الوردية: 2026-12-30 09:00',
+          'عدد الحركات: 42',
+        ],
+        totals: const <MapEntry<String, String>>[
+          MapEntry<String, String>('الرصيد الافتتاحي', '1,500.00 ج.م.'),
+          MapEntry<String, String>('وارد', '18,320.50 ج.م.'),
+          MapEntry<String, String>('صادر', '9,780.25 ج.م.'),
+          MapEntry<String, String>('النقد المتوقع', '10,040.25 ج.م.'),
+        ],
+        footer: 'كليفر — تقرير من تطبيق الموبايل',
+      ),
+    );
+    await expectLater(find.byType(ShareCard), matchesGoldenFile('goldens/share_shift.png'));
   });
 
   testWidgets('شاشة المزيد', (tester) async {
