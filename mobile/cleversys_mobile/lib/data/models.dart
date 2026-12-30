@@ -2315,3 +2315,88 @@ class StocktakeCountLine {
         variance: j['variance'] == null ? null : _d(j['variance']),
       );
 }
+
+// ── استلام مشتريات ───────────────────────────────────────────────────────
+
+/// فاتورة شراء في القايمة: المورد والمخزن والإجمالي والمدفوع.
+class PurchaseInvoiceRow {
+  PurchaseInvoiceRow({
+    required this.id,
+    required this.number,
+    required this.invoiceDate,
+    required this.supplierName,
+    required this.warehouseName,
+    required this.paymentType,
+    required this.total,
+    required this.paidAmount,
+    required this.remainingAmount,
+  });
+
+  final String id;
+  final String number;
+  final DateTime invoiceDate;
+  final String supplierName;
+  final String warehouseName;
+  final String paymentType;
+  final double total;
+  final double paidAmount;
+  final double remainingAmount;
+
+  bool get isPaid => remainingAmount <= 0;
+
+  String get paymentLabel => switch (paymentType.toLowerCase()) {
+        'cash' => 'كاش',
+        'credit' => 'آجل',
+        'installment' => 'تقسيط',
+        _ => paymentType,
+      };
+
+  factory PurchaseInvoiceRow.fromJson(Map<String, dynamic> j) => PurchaseInvoiceRow(
+        id: _s(j['id']),
+        number: _s(j['number']),
+        invoiceDate: DateTime.tryParse(_s(j['invoiceDate']))?.toLocal() ?? DateTime.now(),
+        supplierName: _s(j['supplierName']),
+        warehouseName: _s(j['warehouseName']),
+        paymentType: _s(j['paymentType']),
+        total: _d(j['total']),
+        paidAmount: _d(j['paidAmount']),
+        remainingAmount: _d(j['remainingAmount']),
+      );
+}
+
+/// بند استلام مشتريات: الصنف والوحدة والكمية والسعر اللي وصلوا فعلاً.
+class PurchaseReceiveLine {
+  PurchaseReceiveLine({
+    required this.itemId,
+    required this.itemName,
+    required this.itemUnitId,
+    required this.unitName,
+    required this.quantity,
+    required this.unitCost,
+  });
+
+  final String itemId;
+  final String itemName;
+  final String itemUnitId;
+  final String unitName;
+  final double quantity;
+  final double unitCost;
+
+  double get lineTotal => quantity * unitCost;
+
+  PurchaseReceiveLine copyWith({double? quantity, double? unitCost}) => PurchaseReceiveLine(
+        itemId: itemId,
+        itemName: itemName,
+        itemUnitId: itemUnitId,
+        unitName: unitName,
+        quantity: quantity ?? this.quantity,
+        unitCost: unitCost ?? this.unitCost,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'itemId': itemId,
+        'itemUnitId': itemUnitId,
+        'quantity': quantity,
+        'unitCost': unitCost,
+      };
+}

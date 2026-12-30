@@ -61,6 +61,37 @@ class Repository {
     }
   }
 
+  /// آخر فواتير الشراء — للمتابعة ومراجعة اللي وصل.
+  Future<List<PurchaseInvoiceRow>> purchaseInvoices({String? supplierId, int take = 20}) async {
+    final json = await api.getRaw('/api/purchases', query: {
+      if (supplierId != null && supplierId.isNotEmpty) 'supplierId': supplierId,
+      'take': '$take',
+    });
+    return (json as List)
+        .map((e) => PurchaseInvoiceRow.fromJson((e as Map).cast<String, dynamic>()))
+        .toList();
+  }
+
+  /// استلام مشتريات: الكميات والأسعار اللي وصلت فعلاً.
+  Future<PurchaseInvoiceRow> receivePurchase({
+    required String supplierId,
+    required String warehouseId,
+    required String paymentType,
+    required double paidAmount,
+    required List<PurchaseReceiveLine> lines,
+    String? notes,
+  }) async {
+    final json = await api.postJson('/api/purchases/receive', {
+      'supplierId': supplierId,
+      'warehouseId': warehouseId,
+      'paymentType': paymentType,
+      'paidAmount': paidAmount,
+      'notes': notes?.trim(),
+      'items': lines.map((l) => l.toJson()).toList(),
+    });
+    return PurchaseInvoiceRow.fromJson((json as Map).cast<String, dynamic>());
+  }
+
   /// جلسات الجرد الأخيرة.
   Future<List<StocktakeSummary>> stocktakes({int take = 30}) async {
     final json = await api.getRaw('/api/stock/stocktakes', query: {'take': '$take'});
