@@ -1489,6 +1489,9 @@ input:focus, select:focus, textarea:focus { border-color:var(--primary); box-sha
 .form-row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
 /* صف خيارات مضمّن (مربع اختيار + حقل جنبه) — كان مستخدم في صفحات كتير وغير معرّف */
 .form-row-inline { display: flex; gap: 16px; align-items: end; flex-wrap: wrap; margin-top: 12px; }
+.field-label { font-size: 12px; color: var(--text-muted); font-weight: 600; }
+.form-hint { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
+.form-grid-2 { grid-template-columns: repeat(2, 1fr); }
 .checkbox { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text); cursor: pointer; }
 .checkbox input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--brand-green); }
 
