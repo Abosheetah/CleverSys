@@ -39,7 +39,8 @@ public sealed class InstallmentNotificationsAndReportTests(TestFixture fixture)
         // القسط الأول ليه إشعار واحد بس، والتاني ممكن يبقى جوه النافذة كمان — بنختبر الأول.
         var firstReminders = items.Where(n => n.InstallmentSequence == 1).ToList();
         Assert.Single(firstReminders);
-        Assert.Contains("سداد", firstReminders[0].Message);
+        // نص الإشعار بيتغير حسب قرب الميعاد (النهاردة/غدًا/مستحق يوم) — اللي ثابت إنه عن القسط الأول.
+        Assert.Contains("قسط رقم 1", firstReminders[0].Message);
         Assert.Equal(soldId, firstReminders[0].SalesInvoiceId);
 
         await sender.Send(new RefreshNotificationsCommand());
