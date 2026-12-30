@@ -1195,6 +1195,13 @@ table.table-hover tbody tr:hover { background: var(--sand); }
 .perm-card-head { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:10px; }
 .perm-row-active { background:var(--primary-soft) !important; }
 .empty-cell { text-align:center; color:var(--text-muted); padding:26px 0; }
+/* أدوات تخطيط مشتركة بدل الستايلات المضمّنة في الصفحات */
+.table-scroll { overflow-x: auto; }
+.card-gap { margin-bottom: 14px; }
+.form-row-end { align-items: end; }
+.form-msg-gap { margin-top: 10px; }
+.num-in { color: var(--ok); }
+.num-out { color: var(--danger); }
 
 /*** ===== الهوية الجديدة: SaaS RTL (topbar + sidebar + فئات + شبكة) ===== ***/
 
