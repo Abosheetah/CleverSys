@@ -16,12 +16,14 @@ public sealed class InstallmentNotificationsAndReportTests(TestFixture fixture)
 {
     private static int _invoiceSeq;
     [Fact]
-    public async Task RefreshNotifications_CreatesReminderForDueTomorrowAndIsIdempotent()
+    public async Task RefreshNotifications_CreatesReminderForTheUpcomingInstallmentAndIsIdempotent()
     {
         using var scope = fixture.CreateScope();
         var sender = scope.ServiceProvider.GetRequiredService<ISender>();
 
-        await sender.Send(new UpdateNotificationSettingsCommand(1, false, null, null));
+        // نافذة ٤٥ يوم: أول قسط بيقع دايمًا جواها، مهما كان يوم تشغيل الاختبار
+        // (آخر الشهر بيزحزح أول قسط يوم أو اتنين، والنص بيتغير معاه).
+        await sender.Send(new UpdateNotificationSettingsCommand(45, false, null, null));
         var (planId, soldId) = await CreateInstallmentInvoice(scope, sender);
 
         var first = await sender.Send(new RefreshNotificationsCommand());
@@ -31,7 +33,7 @@ public sealed class InstallmentNotificationsAndReportTests(TestFixture fixture)
         var notifications = scope.ServiceProvider.GetRequiredService<IRepository<Notification>>();
         var items = await notifications.Query().Where(n => n.InstallmentPlanId == planId && !n.IsDeleted).ToListAsync();
         Assert.Single(items);
-        Assert.Contains("غدًا تاريخ سداد", items[0].Message);
+        Assert.Contains("سداد", items[0].Message);
         Assert.Equal(soldId, items[0].SalesInvoiceId);
         Assert.Equal(1, items[0].InstallmentSequence);
 
@@ -71,13 +73,16 @@ public sealed class InstallmentNotificationsAndReportTests(TestFixture fixture)
         using var scope = fixture.CreateScope();
         var sender = scope.ServiceProvider.GetRequiredService<ISender>();
 
-        await sender.Send(new UpdateNotificationSettingsCommand(1, false, null, null));
+        // نافذة واسعة عشان فيه إشعار مضمون مهما كان تاريخ تشغيل الاختبار.
+        await sender.Send(new UpdateNotificationSettingsCommand(45, false, null, null));
         var (planId, _) = await CreateInstallmentInvoice(scope, sender);
         await sender.Send(new RefreshNotificationsCommand());
 
         var notifications = scope.ServiceProvider.GetRequiredService<IRepository<Notification>>();
         var notification = await notifications.Query()
-            .SingleAsync(n => n.InstallmentPlanId == planId && !n.IsDeleted);
+            .Where(n => n.InstallmentPlanId == planId && !n.IsDeleted)
+            .OrderBy(n => n.InstallmentSequence)
+            .FirstAsync();
 
         var markRead = await sender.Send(new MarkNotificationReadCommand(notification.Id));
         Assert.True(markRead.IsSuccess, markRead.Error);
@@ -171,7 +176,10 @@ public sealed class InstallmentNotificationsAndReportTests(TestFixture fixture)
         var planQuery = await sender.Send(new GetInstallmentPlanQuery(SalesInvoiceId: sold.Value.Id));
         Assert.True(planQuery.IsSuccess, planQuery.Error);
         Assert.Equal(2, planQuery.Value!.InstallmentCount);
-        Assert.Equal(DateTime.Today.AddDays(1), planQuery.Value.Installments[0].DueDate.Date);
+        // أول قسط = تاريخ الفاتورة + شهر. الحساب من تاريخ الفاتورة نفسه،
+        // مش من «النهاردة + يوم»، عشان الاختبار مايبقاش معتمد على يوم تشغيله
+        // (آخر الشهر بيزحزح التاريخ شهر كامل).
+        Assert.Equal(startDate.Date.AddMonths(1), planQuery.Value.Installments[0].DueDate.Date);
 
         return (planQuery.Value.Id, sold.Value.Id);
     }
