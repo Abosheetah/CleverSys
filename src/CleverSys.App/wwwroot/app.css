@@ -1226,6 +1226,24 @@ table.table-hover tbody tr:hover { background: var(--sand); }
 .center-row { display: flex; justify-content: center; margin-top: 16px; }
 .toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
 .field-flush { margin: 0; }
+.push-start { margin-inline-start: auto; }
+.mb-8 { margin-bottom: 8px; }
+.mt-16 { margin-top: 16px; }
+.text-sm { font-size: 12px; }
+.text-xs { font-size: 11px; }
+.mt-4 { margin-top: 4px; }
+.field-narrow-sm { max-width: 170px; }
+.col-w-90 { width: 90px; }
+.col-w-110 { width: 110px; }
+.col-w-200 { width: 200px; }
+.btn-xs-danger { font-size: 12px; padding: 5px 10px; color: #b00020; }
+.mb-12 { margin-bottom: 12px; }
+.inline-row { display: flex; gap: 10px; align-items: center; }
+.text-dim { font-size: 13px; color: #555; }
+.col-w-80 { width: 80px; }
+.col-w-100 { width: 100px; }
+.col-w-120 { width: 120px; }
+.col-w-140 { width: 140px; }
 .inline-chips { display: flex; gap: 6px; flex-wrap: wrap; }
 .toolbar-search-narrow { position: relative; max-width: 320px; }
 .btn-link-sm { font-size: 13px; }

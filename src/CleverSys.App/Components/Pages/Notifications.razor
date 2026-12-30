@@ -32,15 +32,15 @@
     }
     else
     {
-        <div class="row-head" style="margin-bottom:8px">
+        <div class="row-head mb-8">
             <div>
                 <h2 class="row-title">الإعداد</h2>
                 <p class="row-desc">أرسل الإشعار قبل استحقاق القسط بـ … يوم (مثال: 1 = «غدًا تاريخ سداد قسطه»).</p>
             </div>
         </div>
 
-        <div class="form-row" style="display:flex; gap:10px; align-items:center; flex-wrap:wrap">
-            <label class="field" style="max-width:170px">الأيام قبل الاستحقاق
+        <div class="form-row">
+            <label class="field field-narrow-sm">الأيام قبل الاستحقاق
                 <input type="number" class="form-control" min="0" max="365" @bind="@leadDays" />
             </label>
             <button class="btn btn-outline" disabled="@busy" @onclick="SaveSettings">حفظ الإعداد</button>
@@ -48,25 +48,25 @@
             {
                 <span class="form-msg @(settingsError ? "text-danger" : "text-ok")">@settingsMsg</span>
             }
-            <span class="badge-info" style="margin-inline-start:auto">@Data.UnreadCount غير مقروء · @Data.Items.Count إجمالًا</span>
+            <span class="badge-info push-start">@Data.UnreadCount غير مقروء · @Data.Items.Count إجمالًا</span>
         </div>
 
-        <div class="app-card" style="margin-top:16px">
+        <div class="app-card mt-16">
             <table class="table table-hover">
                 <thead>
                     <tr>
-                        <th style="width:90px">الحالة</th>
+                        <th class="col-w-90">الحالة</th>
                         <th>الإشعار</th>
-                        <th style="width:110px">تاريخ السداد</th>
-                        <th style="width:110px">الفاتورة</th>
-                        <th style="width:200px">إجراءات</th>
+                        <th class="col-w-110">تاريخ السداد</th>
+                        <th class="col-w-110">الفاتورة</th>
+                        <th class="col-w-200">إجراءات</th>
                     </tr>
                 </thead>
                 <tbody>
                     @if (Data.Items.Count == 0)
                     {
                         <tr>
-                            <td colspan="5" class="text-center" style="padding:34px">
+                            <td colspan="5" class="empty-cell">
                                 لا توجد إشعارات بعد — اضغط «توليد/تحديث الإشعارات» لإنشائها من الأقساط المستحقة.
                             </td>
                         </tr>
@@ -78,7 +78,7 @@
                             <tr class="@(n.IsRead ? "" : "row-unread")">
                                 <td>
                                     <span class="dot @(n.IsRead ? "dot-closed" : "dot-open")"></span>
-                                    <span style="font-size:12px">@(n.IsRead ? "مقروء" : "جديد")</span>
+                                    <span class="text-sm">@(n.IsRead ? "مقروء" : "جديد")</span>
                                 </td>
                                 <td>@n.Message</td>
                                 <td>@n.DueDate.ToString("dd/MM/yyyy")</td>
@@ -91,9 +91,9 @@
                                 <td>
                                     @if (!n.IsRead)
                                     {
-                                        <button class="btn btn-outline" style="font-size:12px; padding:5px 10px" @onclick="() => MarkRead(n.Id)">مقروء</button>
+                                        <button class="btn btn-outline btn-xs" @onclick="() => MarkRead(n.Id)">مقروء</button>
                                     }
-                                    <button class="btn btn-outline" style="font-size:12px; padding:5px 10px; color:#b00020" @onclick="() => Delete(n.Id)">حذف</button>
+                                    <button class="btn btn-outline btn-xs-danger" @onclick="() => Delete(n.Id)">حذف</button>
                                 </td>
                             </tr>
                         }
@@ -102,13 +102,13 @@
             </table>
         </div>
 
-        <div class="app-card" style="margin-top:16px">
-            <div class="row-head" style="margin-bottom:12px">
+        <div class="app-card mt-16">
+            <div class="row-head mb-12">
                 <div>
                     <h2 class="row-title">رسائل واتساب</h2>
                     <p class="row-desc">تولّد لكل قسط مستحق رسالة تذكير بالمبلغ المتبقي، وترسلها مباشرة إلى العميل عبر مزوّد واتساب (بدون فتح التطبيق)، أو تُفتح في واتساب كبديل.</p>
                 </div>
-                <div style="display:flex; gap:10px; align-items:center">
+                <div class="inline-row">
                     @if (!waEnabled)
                     {
                         <span class="badge-info">واتساب متوقف — فعّله في الإعدادات</span>
@@ -133,20 +133,20 @@
                 <table class="table table-hover">
                     <thead>
                         <tr>
-                            <th style="width:140px">العميل</th>
-                            <th style="width:110px">الفاتورة</th>
-                            <th style="width:80px">القسط</th>
-                            <th style="width:100px">الاستحقاق</th>
-                            <th style="width:110px">المتبقي</th>
+                            <th class="col-w-140">العميل</th>
+                            <th class="col-w-110">الفاتورة</th>
+                            <th class="col-w-80">القسط</th>
+                            <th class="col-w-100">الاستحقاق</th>
+                            <th class="col-w-110">المتبقي</th>
                             <th>معاينة الرسالة</th>
-                            <th style="width:120px">إرسال</th>
+                            <th class="col-w-120">إرسال</th>
                         </tr>
                     </thead>
                     <tbody>
                         @if (waItems.Count == 0)
                         {
                             <tr>
-                                <td colspan="7" class="text-center" style="padding:34px">
+                                <td colspan="7" class="empty-cell">
                                     لا توجد أقساط مستحقة في هذه الفترة.
                                 </td>
                             </tr>
@@ -163,26 +163,26 @@
                                     <td>@m.Sequence</td>
                                     <td>@m.DueDate.ToString("dd/MM/yyyy")</td>
                                     <td>@m.Remaining.ToString("N2") ج.م</td>
-                                    <td style="font-size:13px; color:#555">@m.Message</td>
+                                    <td class="text-dim">@m.Message</td>
                                     <td>
                                         @if (waDirectConfigured && !string.IsNullOrWhiteSpace(m.CustomerMobile))
                                         {
-                                            <button class="btn btn-primary" style="font-size:12px; padding:5px 10px"
+                                            <button class="btn btn-primary btn-xs"
                                                     disabled="@IsSending(m)" @onclick="() => SendDirect(m)">
                                                 @(IsSending(m) ? "…" : "إرسال مباشر")
                                             </button>
                                         }
                                         else if (!string.IsNullOrWhiteSpace(m.WaLink))
                                         {
-                                            <a class="btn btn-primary" style="font-size:12px; padding:5px 10px" href="@m.WaLink" target="_blank" rel="noopener">إرسال</a>
+                                            <a class="btn btn-primary btn-xs" href="@m.WaLink" target="_blank" rel="noopener">إرسال</a>
                                         }
                                         else
                                         {
-                                            <span style="font-size:12px; color:#b00020">لا يوجد رقم</span>
+                                            <span class="text-sm text-danger">لا يوجد رقم</span>
                                         }
                                         @if (waRowStatus.TryGetValue(RowKey(m), out var status))
                                         {
-                                            <div style="font-size:11px; margin-top:4px" class="@(waRowStatusError.Contains(RowKey(m)) ? "text-danger" : "text-ok")">@status</div>
+                                            <div class="text-xs mt-4 @(waRowStatusError.Contains(RowKey(m)) ? "text-danger" : "text-ok")">@status</div>
                                         }
                                     </td>
                                 </tr>
