@@ -3,7 +3,10 @@ import 'package:flutter/material.dart';
 import '../data/app_state.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
+import '../services/report_pager.dart';
+import '../services/share_image_service.dart';
 import '../theme/clever_theme.dart';
+import '../widgets/share_card.dart';
 import '../widgets/ui.dart';
 
 /// كشف حساب مورد: رصيد افتتاحي، الحركات (فاتورة مشتريات/سند صرف/مرتجع)، والرصيد الحالي.
@@ -26,6 +29,12 @@ class SupplierStatementScreen extends StatefulWidget {
 class _SupplierStatementScreenState extends State<SupplierStatementScreen> {
   LoadResult<SupplierStatement>? _result;
   bool _loading = true;
+  bool _sharing = false;
+
+  static const ShareImageService _imageShare = ShareImageService();
+
+  /// عدد الحركات في الصفحة الواحدة لما الكشف يتقسم على أكتر من صورة.
+  static const int _linesPerPage = 25;
 
   @override
   void initState() {
@@ -45,10 +54,96 @@ class _SupplierStatementScreenState extends State<SupplierStatementScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final statement = _result?.data;
+
     return Scaffold(
-      appBar: AppBar(title: Text(widget.title)),
+      appBar: AppBar(
+        title: Text(widget.title),
+        actions: [
+          if (statement != null)
+            IconButton(
+              tooltip: 'مشاركة الكشف كصورة',
+              onPressed: _sharing ? null : _shareStatementImage,
+              icon: _sharing
+                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.image_outlined),
+            ),
+        ],
+      ),
       body: _buildBody(),
     );
+  }
+
+  /// كشف الحساب كصور: صفحة لكل ٢٥ حركة، وكل صفحة فيها الرصيد الافتتاحي والختامي.
+  Future<void> _shareStatementImage() async {
+    final statement = _result?.data;
+    if (statement == null || _sharing) return;
+
+    setState(() => _sharing = true);
+    try {
+      final meta = <String>[
+        'رصيد افتتاحي: ${ShareCard.isolate(formatMoney(statement.openingBalance))} ج.م.',
+        'الرصيد الحالي: ${ShareCard.isolate(formatMoney(statement.closingBalance))} ج.م.',
+        'عدد الحركات: ${statement.lines.length}',
+      ];
+
+      final pages = paginate<SupplierStatementLine>(statement.lines, _linesPerPage);
+      final widgets = <Widget>[];
+
+      if (pages.isEmpty) {
+        widgets.add(ShareCard(
+          title: 'كشف حساب مورد',
+          subtitle: widget.title,
+          meta: meta,
+          totals: const <MapEntry<String, String>>[
+            MapEntry<String, String>('مفيش حركات على المورد في الفترة دي', ''),
+          ],
+          footer: 'كليفر — كشف حساب من تطبيق الموبايل',
+        ));
+      } else {
+        for (var index = 0; index < pages.length; index++) {
+          final rows = pages[index]
+              .map((line) => <String>[
+                    '${ShareCard.isolate(formatDate(line.date))} · ${line.reference}
+${line.description}',
+                    line.debit > 0 ? formatMoney(line.debit) : '—',
+                    line.credit > 0 ? formatMoney(line.credit) : '—',
+                    formatMoney(line.runningBalance),
+                  ])
+              .toList();
+
+          widgets.add(ShareCard(
+            title: 'كشف حساب مورد',
+            subtitle: widget.title,
+            meta: meta,
+            columns: const <String>['الحركة', 'مدين', 'دائن', 'الرصيد'],
+            rowFlex: const <int>[6, 2, 2, 2],
+            rows: rows,
+            totals: <MapEntry<String, String>>[
+              MapEntry<String, String>('الرصيد الافتتاحي', '${formatMoney(statement.openingBalance)} ج.م.'),
+              MapEntry<String, String>('الرصيد الحالي', '${formatMoney(statement.closingBalance)} ج.م.'),
+            ],
+            footer: 'كليفر — كشف حساب من تطبيق الموبايل',
+            pageInfo: pageLabel(index, pages.length),
+          ));
+        }
+      }
+
+      await _imageShare.sharePages(
+        context,
+        widgets,
+        fileNamePrefix: 'supplier_statement',
+        subject: widget.title,
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('تعذر تجهيز صورة الكشف: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _sharing = false);
+    }
   }
 
   Widget _buildBody() {
