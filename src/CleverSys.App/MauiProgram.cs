@@ -58,6 +58,14 @@ public static class MauiProgram
                 IdempotencyFile = Path.Combine(apiDataFolder, "api-idempotency.json"),
             }));
 
+        // شاشة «خدمة الموبايل»: نفس الخدمة اللي فوق + التحكم في مهمة ويندوز + إعدادات المنفذ.
+        builder.Services.AddSingleton<CleverSys.Api.Hosting.IMobileApiRuntime>(sp =>
+            sp.GetRequiredService<CleverSys.Api.Hosting.MobileApiServer>());
+        builder.Services.AddSingleton(_ => new CleverSys.Api.Hosting.MobileServiceSettingsStore(
+            Path.Combine(apiDataFolder, "mobile-service.json")));
+        builder.Services.AddSingleton<CleverSys.Api.Hosting.IMobileServiceCommands, CleverSys.Api.Hosting.WindowsMobileServiceCommands>();
+        builder.Services.AddSingleton<CleverSys.Api.Hosting.MobileServiceController>();
+
         builder.Services.AddSingleton<INotificationEvents, NotificationEvents>();
         builder.Services.AddSingleton<IBarcodeScannerService, BarcodeScannerService>();
         builder.Services.AddSingleton<Services.IInventoryPdfExporter, Services.InventoryPdfExporter>();

@@ -154,4 +154,46 @@ public sealed class MobileAddressResolverTests
     {
         Assert.Equal(expected, MobileAddressResolver.IsTailscaleAddress(IPAddress.Parse(address)));
     }
+
+    [Fact]
+    public void ResolveAll_returns_tailscale_first_then_lan()
+    {
+        var adapters = new[]
+        {
+            Adapter("Wi-Fi", NetworkInterfaceType.Wireless80211, OperationalStatus.Up, "192.168.1.30"),
+            Adapter("Tailscale", NetworkInterfaceType.Ethernet, OperationalStatus.Up, "100.101.102.103"),
+        };
+
+        var all = MobileAddressResolver.ResolveAll(adapters);
+
+        Assert.Equal(2, all.Count);
+        Assert.Equal(MobileAddressKind.Tailscale, all[0].Kind);
+        Assert.Equal("http://100.101.102.103:5080", all[0].Url(5080));
+        Assert.Equal(MobileAddressKind.Lan, all[1].Kind);
+        Assert.Equal("http://192.168.1.30:5080", all[1].Url(5080));
+    }
+
+    [Fact]
+    public void ResolveAll_explains_when_tailscale_is_installed_but_offline()
+    {
+        var adapters = new[]
+        {
+            Adapter("Tailscale", NetworkInterfaceType.Ethernet, OperationalStatus.Down, "100.64.0.9"),
+        };
+
+        var all = MobileAddressResolver.ResolveAll(adapters);
+
+        Assert.Single(all);
+        Assert.Equal(MobileAddressKind.TailscaleNotConnected, all[0].Kind);
+        Assert.False(all[0].HasAddress);
+    }
+
+    [Fact]
+    public void ResolveAll_reports_no_address_when_there_is_no_network()
+    {
+        var all = MobileAddressResolver.ResolveAll(Array.Empty<NetworkAdapterInfo>());
+
+        Assert.Single(all);
+        Assert.Equal(MobileAddressKind.None, all[0].Kind);
+    }
 }

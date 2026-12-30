@@ -16,7 +16,6 @@
 @inject ICurrentUser CurrentUser
 @inject NavigationManager Nav
 @inject IJSRuntime JsRuntime
-@inject MobileApiServer MobileServer
 @inject ILicenseGate LicenseGate
 
 <PageTitle>بينات أساسية</PageTitle>
@@ -82,58 +81,18 @@
             </div>
         }
 
-        @* ===== السيرفر والتطبيق ===== *@
+        @* ===== خدمة الموبايل ===== *@
 
         <div class="form-row-card">
             <div class="row-head">
                 <div>
-                    <h2 class="row-title">السيرفر والتطبيق</h2>
-                    <p class="row-desc">شغّل خدمة الموبايل من هنا، وخُد العنوان اللي هتكتبه في تطبيق كليفر على الموبايل.</p>
+                    <h2 class="row-title">خدمة الموبايل</h2>
+                    <p class="row-desc">تشغيل وإيقاف الخدمة، والمنفذ، والتشغيل مع ويندوز، والعنوان اللي تكتبه في تطبيق الموبايل — كلها في شاشة واحدة مستقلة.</p>
                 </div>
-                <span class="@(MobileServerRunning ? "badge-success" : "badge-muted")">@(MobileServerRunning ? "شغال" : "متوقف")</span>
             </div>
-
-            <div class="mobile-server-address">
-                @if (MobileAddressUrl is not null)
-                {
-                    <code class="mobile-server-url" dir="ltr">@MobileAddressUrl</code>
-                    <button type="button" class="btn btn-outline" @onclick="CopyMobileAddress">نسخ العنوان</button>
-                    @if (mobileCopyMsg is not null)
-                    {
-                        <span class="form-msg text-ok">@mobileCopyMsg</span>
-                    }
-                }
-                else
-                {
-                    <span class="form-msg text-danger">@MobileAddressKindText</span>
-                }
-            </div>
-
-            <p class="row-desc">@MobileAddressKindText — @MobileAddressHint</p>
-            <p class="row-desc">جرّب: افتح تطبيق كليفر على الموبايل ← الإعدادات ← اكتب العنوان في خانة السيرفر، وبعدين سجّل دخول.</p>
-
-            @if (MobileLicenseWarning is not null)
-            {
-                <p class="form-msg text-danger">@MobileLicenseWarning</p>
-            }
-
             <div class="form-actions">
-                <button type="button" class="btn btn-primary" disabled="@(mobileServerBusy || MobileServerRunning)" @onclick="StartMobileServer">
-                    @(mobileServerBusy ? "جارٍ التشغيل…" : "تشغيل السيرفر")
-                </button>
-                <button type="button" class="btn btn-outline" disabled="@(mobileServerBusy || !MobileServerRunning)" @onclick="StopMobileServer">
-                    إيقاف السيرفر
-                </button>
-                <button type="button" class="btn btn-outline" disabled="@mobileServerBusy" @onclick="RefreshMobileAddress">
-                    تحديث العنوان
-                </button>
-                @if (mobileServerMsg is not null)
-                {
-                    <span class="form-msg @(mobileServerMsgIsErr ? "text-danger" : "text-ok")">@mobileServerMsg</span>
-                }
+                <a class="btn btn-primary" href="settings/mobile-service">افتح شاشة خدمة الموبايل</a>
             </div>
-
-            <p class="row-desc">المنفذ (5080) مش بيتفتح غير لما تدوس «تشغيل السيرفر»، والسيرفر بيقفل مع قفل البرنامج.</p>
         </div>
 
         @* ===== التصنيفات ===== *@
@@ -688,92 +647,6 @@
     private bool adminPasswordBusy;
     private string? adminPasswordMsg;
     private bool adminPasswordMsgIsErr;
-
-    // ===== السيرفر والتطبيق (خدمة الموبايل) =====
-    private MobileAddressInfo mobileAddress = new(MobileAddressKind.None, null);
-    private bool mobileServerBusy;
-    private string? mobileServerMsg;
-    private bool mobileServerMsgIsErr;
-    private string? mobileCopyMsg;
-
-    private bool MobileServerRunning => MobileServer.IsRunning;
-    private string? MobileAddressUrl => mobileAddress.Url(MobileAddressResolver.DefaultPort);
-
-    private string MobileAddressKindText => mobileAddress.Kind switch
-    {
-        MobileAddressKind.Tailscale => "عنوان Tailscale",
-        MobileAddressKind.Lan => "عنوان الشبكة المحلية (نفس الواي فاي)",
-        MobileAddressKind.TailscaleNotConnected => "Tailscale متثبت على الجهاز بس مش متصل",
-        _ => "مفيش عنوان شبكة صالح",
-    };
-
-    private string MobileAddressHint => mobileAddress.Kind switch
-    {
-        MobileAddressKind.Tailscale => "الموبايل يوصل للعنوان ده من أي مكان طول ما هو داخل بنفس حساب Tailscale.",
-        MobileAddressKind.Lan => "مفيش Tailscale على الجهاز، فده عنوان الشبكة المحلية: الموبايل لازم يكون على نفس الواي فاي اللي عليه الكمبيوتر.",
-        MobileAddressKind.TailscaleNotConnected => "افتح Tailscale على الكمبيوتر واعمل تسجيل دخول، وبعدين اضغط «تحديث العنوان».",
-        _ => "وصّل الكمبيوتر بالواي فاي أو شغّل Tailscale، وبعدين اضغط «تحديث العنوان».",
-    };
-
-    /// <summary>
-    /// تحذير الترخيص: تشغيل السيرفر نفسه مش كتابة بيانات، والكتابة من الموبايل بتمر على
-    /// نفس بوابة الترخيص (PermissionBehavior) زي أي أمر في البرنامج.
-    /// </summary>
-    private string? MobileLicenseWarning =>
-        LicenseGate.AllowsWrite(out var reason)
-            ? null
-            : (string.IsNullOrWhiteSpace(reason)
-                ? "النسخة غير مفعّلة: التطبيق هيعرض البيانات بس مش هيسجّل عمليات جديدة."
-                : reason);
-
-    private void RefreshMobileAddress()
-    {
-        mobileAddress = MobileAddressResolver.Resolve();
-        mobileCopyMsg = null;
-    }
-
-    private async Task StartMobileServer()
-    {
-        mobileServerBusy = true;
-        mobileServerMsg = null;
-        RefreshMobileAddress();
-
-        var result = await MobileServer.StartAsync(MobileAddressResolver.DefaultPort);
-
-        mobileServerBusy = false;
-        mobileServerMsgIsErr = !result.Started;
-        mobileServerMsg = result.Started ? "السيرفر شغال. جرّب العنوان من الموبايل." : result.Error;
-    }
-
-    private async Task StopMobileServer()
-    {
-        mobileServerBusy = true;
-        mobileServerMsg = null;
-
-        await MobileServer.StopAsync();
-
-        mobileServerBusy = false;
-        mobileServerMsgIsErr = false;
-        mobileServerMsg = "السيرفر اتوقف.";
-    }
-
-    private async Task CopyMobileAddress()
-    {
-        if (MobileAddressUrl is null)
-        {
-            return;
-        }
-
-        try
-        {
-            await JsRuntime.InvokeVoidAsync("navigator.clipboard.writeText", MobileAddressUrl);
-            mobileCopyMsg = "اتنسخ ✓";
-        }
-        catch (Exception)
-        {
-            mobileCopyMsg = "مش قادر أنسخ تلقائيًا — علّم على العنوان وانسخه بيدك.";
-        }
-    }
 
     private bool CanSaveAdminPassword =>
         !string.IsNullOrWhiteSpace(adminCurrentPassword)
