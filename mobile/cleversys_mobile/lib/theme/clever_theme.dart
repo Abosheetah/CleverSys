@@ -85,7 +85,8 @@ ThemeData cleverTheme() {
     appBarTheme: const AppBarTheme(
       backgroundColor: CleverColors.brandGreen,
       foregroundColor: Colors.white,
-      centerTitle: true,
+      // العنوان على اليمين (بداية السطر في RTL) — أوضح للتسلسل البصري من العنوان في النص.
+      centerTitle: false,
       elevation: 0,
       titleTextStyle: TextStyle(
         color: Colors.white,

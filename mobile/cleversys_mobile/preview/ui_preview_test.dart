@@ -13,11 +13,22 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-Future<void> _loadCairo() async {
-  final loader = FontLoader('Cairo');
-  final bytes = File('preview/fonts/Cairo.ttf').readAsBytesSync();
-  loader.addFont(Future<ByteData>.value(ByteData.sublistView(bytes)));
+Future<void> _loadFont(String family, String path) async {
+  final file = File(path);
+  if (!file.existsSync()) return;
+  final loader = FontLoader(family);
+  loader.addFont(Future<ByteData>.value(ByteData.sublistView(file.readAsBytesSync())));
   await loader.load();
+}
+
+Future<void> _loadFonts() async {
+  await _loadFont('Cairo', 'preview/fonts/Cairo.ttf');
+  // خط أيقونات Material من الـSDK — من غيره الأيقونات بتطلع مربعات فاضية
+  // في الصور، والمراجعة البصرية تبقى بلا قيمة.
+  final root = Platform.environment['FLUTTER_ROOT'];
+  if (root != null && root.isNotEmpty) {
+    await _loadFont('MaterialIcons', '$root/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf');
+  }
 }
 
 ThemeData _previewTheme() {
@@ -166,7 +177,7 @@ Widget _placeholderBody(String label) => ListView(
     );
 
 void main() {
-  setUpAll(_loadCairo);
+  setUpAll(_loadFonts);
 
   Future<void> pumpAt(WidgetTester tester, Widget widget) async {
     tester.view.physicalSize = const Size(720, 1280); // 360×640dp على شاشة 2x
