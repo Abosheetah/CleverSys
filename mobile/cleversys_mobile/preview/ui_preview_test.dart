@@ -40,6 +40,21 @@ ThemeData _previewTheme() {
     appBarTheme: base.appBarTheme.copyWith(
       titleTextStyle: base.appBarTheme.titleTextStyle?.copyWith(fontFamily: 'Cairo'),
     ),
+    // الأزرار بتاخد ستايلها من الثيم مباشرة، فمحتاجة الخط بالاسم وإلا تطلع مربعات.
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        textStyle: const TextStyle(fontFamily: 'Cairo', fontSize: 15, fontWeight: FontWeight.w700),
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        textStyle: const TextStyle(fontFamily: 'Cairo', fontSize: 14, fontWeight: FontWeight.w600),
+      ),
+    ),
+    inputDecorationTheme: base.inputDecorationTheme.copyWith(
+      labelStyle: const TextStyle(fontFamily: 'Cairo', fontSize: 13, color: CleverColors.textMuted),
+      hintStyle: const TextStyle(fontFamily: 'Cairo', fontSize: 13, color: CleverColors.textMuted),
+    ),
     navigationBarTheme: base.navigationBarTheme.copyWith(
       labelTextStyle: WidgetStateProperty.resolveWith((states) {
         final selected = states.contains(WidgetState.selected);
