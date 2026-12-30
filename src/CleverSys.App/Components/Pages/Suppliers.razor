@@ -12,11 +12,11 @@
             <h1 class="page-title">الموردون</h1>
             <p class="page-desc">إدارة الموردين وحساباتهم وفواتير المشتريات الخاصة بكل مورد.</p>
         </div>
-        <a class="btn btn-primary" href="suppliers/new" style="font-size:13px; padding:9px 16px">+ مورد جديد</a>
+        <a class="btn btn-primary page-head-link" href="suppliers/new">+ مورد جديد</a>
     </div>
 
-    <div class="toolbar" style="display:flex; align-items:center; gap:10px; margin-bottom:14px">
-        <div class="toolbar-search" style="position:relative; max-width:320px">
+    <div class="toolbar">
+        <div class="toolbar-search toolbar-search-narrow">
             <span class="icon-embed">⌕</span>
             <input class="toolbar-search-input" placeholder="بحث عن مورد…" value="@search"
                    @oninput="(e) => { search = e.Value?.ToString(); _ = Search(); }"
@@ -37,7 +37,8 @@
     else
     {
         <div class="app-card">
-            <table class="table table-hover">
+            <div class="table-scroll">
+            <table class="table table-hover table-compact">
                 <thead>
                     <tr>
                         <th>الاسم التجاري</th>
@@ -52,7 +53,7 @@
                     @if (!data.Items.Any())
                     {
                         <tr>
-                            <td colspan="6" class="text-center" style="padding:34px">
+                            <td colspan="6" class="empty-cell">
                                 لا يوجد موردون بعد. أضِف أول مورد لبدء إدارة المشتريات.
                             </td>
                         </tr>
@@ -77,13 +78,14 @@
                                     }
                                 </td>
                                 <td>
-                                    <a class="btn btn-link" href="supplier-ledger/@s.Id" style="font-size:13px">كشف حساب</a>
+                                    <a class="btn btn-link btn-link-sm" href="supplier-ledger/@s.Id">كشف حساب</a>
                                 </td>
                             </tr>
                         }
                     }
                 </tbody>
             </table>
+            </div>
         </div>
     }
 </div>
