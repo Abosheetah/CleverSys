@@ -71,15 +71,15 @@
                         <span class="kpi-value">@active.OpeningBalance.ToString("N2")</span>
                     </div>
                     <div class="kpi-box">
-                        <span class="kpi-label">إجمالي وارد الخزنة</span>
+                        <span class="kpi-label">وارد الوردية (نقدي)</span>
                         <span class="kpi-value">@((summary?.InTotal ?? 0).ToString("N2"))</span>
                     </div>
                     <div class="kpi-box">
-                        <span class="kpi-label">إجمالي صادر الخزنة</span>
+                        <span class="kpi-label">صادر الوردية (نقدي)</span>
                         <span class="kpi-value">@((summary?.OutTotal ?? 0).ToString("N2"))</span>
                     </div>
                     <div class="kpi-box">
-                        <span class="kpi-label">المتوقع بالخزينة (للتسليم)</span>
+                        <span class="kpi-label">المتوقع للوردية (للتسليم)</span>
                         <span class="kpi-value">@((summary?.ExpectedCash ?? 0).ToString("N2"))</span>
                     </div>
                 </div>
@@ -121,7 +121,7 @@
                 @if (summary is { Rows.Count: > 0 })
                 {
                     <div class="shift-summary">
-                        <div class="section-title">حركات الخزنة (تقرير الإقفال) — @summary.Rows.Count</div>
+                        <div class="section-title">حركات الخزنة خلال الوردية — @summary.Rows.Count</div>
                         <div style="overflow-x:auto; max-height:320px; overflow-y:auto">
                             <table class="table table-hover">
                                 <thead>
@@ -131,7 +131,7 @@
                                         <th>البيان</th>
                                         <th class="num">وارد</th>
                                         <th class="num">صادر</th>
-                                        <th class="num">الرصيد الجاري</th>
+                                        <th class="num">رصيد الخزنة الجاري</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -149,7 +149,7 @@
                                 </tbody>
                                 <tfoot>
                                     <tr>
-                                        <td colspan="5"><strong>الرصيد النهائي (المطلوب تسليمه)</strong></td>
+                                        <td colspan="5"><strong>المتوقع للوردية (المطلوب تسليمه)</strong></td>
                                         <td class="num fw-700">@summary.ExpectedCash.ToString("N2")</td>
                                     </tr>
                                 </tfoot>
