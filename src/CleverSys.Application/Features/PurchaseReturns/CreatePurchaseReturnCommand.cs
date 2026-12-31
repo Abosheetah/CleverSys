@@ -1,4 +1,5 @@
 using CleverSys.Application.Abstractions;
+using CleverSys.Application.Features.Shifts;
 using CleverSys.Application.Accounting;
 using CleverSys.Domain.Entities;
 using CleverSys.Domain.Enums;
@@ -60,6 +61,7 @@ public sealed class CreatePurchaseReturnCommandHandler(
     IRepository<Item> items,
     IRepository<PurchaseReturn> returns,
     IRepository<PurchaseReturnItem> returnItems,
+    IRepository<CashierShift> shifts,
     IUnitOfWork unitOfWork,
     INumberGenerator numberGenerator,
     ICurrentUser currentUser,
@@ -253,7 +255,8 @@ public sealed class CreatePurchaseReturnCommandHandler(
             returns.Add(purchaseReturn);
             invoice.RegisterReturn(purchaseReturn.Total);
 
-            await unitOfWork.SaveChangesAsync(ct);
+            purchaseReturn.AttachToShift(await ShiftLink.OpenShiftIdAsync(shifts, currentUser, ct));
+                        await unitOfWork.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
         }
         catch (InvalidOperationException ex)
