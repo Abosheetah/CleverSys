@@ -29,7 +29,12 @@ public sealed class ShiftCashCalculator(
     IRepository<SalesInvoice> salesInvoices,
     IRepository<SalesReturn> salesReturns,
     IRepository<CustomerPayment> customerPayments,
-    IRepository<Expense> expenses)
+    IRepository<Expense> expenses,
+    IRepository<PurchaseInvoice> purchaseInvoices,
+    IRepository<PurchaseReturn> purchaseReturns,
+    IRepository<SupplierPayment> supplierPayments,
+    IRepository<SalesCreditNote> creditNotes,
+    IRepository<SalesDebitNote> debitNotes)
 {
     public async Task<ShiftCashSummary> CalculateAsync(CashierShift shift, CancellationToken ct = default)
     {
@@ -64,8 +69,36 @@ public sealed class ShiftCashCalculator(
             .Where(e => !e.IsDeleted && e.CashierShiftId == shiftId)
             .SumAsync(e => (decimal?)e.Amount, ct) ?? 0m;
 
-        var inTotal = cashSales + cashReceipts;
-        var outTotal = cashReturns + cashExpenses;
+        // حركات كاش تانية بتحصل في الدرج وبرضه لازم تتحسب على الوردية:
+        // شراء نقدي (صادر)، مرتجع شراء باسترداد نقدي (وارد)، سداد مورد نقدي (صادر)،
+        // وتسوية إشعار دائن (صادر — بنرد للعميل) وإشعار مدين (وارد — بنحصّل من العميل).
+        var cashPurchases = await purchaseInvoices.Query()
+            .AsNoTracking()
+            .Where(i => i.CashierShiftId == shiftId && i.PaymentType != PaymentType.Credit)
+            .SumAsync(i => (decimal?)i.PaidAmount, ct) ?? 0m;
+
+        var cashPurchaseReturns = await purchaseReturns.Query()
+            .AsNoTracking()
+            .Where(r => r.CashierShiftId == shiftId && r.PaymentType != PaymentType.Credit)
+            .SumAsync(r => (decimal?)r.Total, ct) ?? 0m;
+
+        var cashSupplierPayments = await supplierPayments.Query()
+            .AsNoTracking()
+            .Where(p => p.CashierShiftId == shiftId && p.PaymentMethod == PaymentMethod.Cash)
+            .SumAsync(p => (decimal?)p.Amount, ct) ?? 0m;
+
+        var creditNoteRefunds = await creditNotes.Query()
+            .AsNoTracking()
+            .Where(n => n.CashierShiftId == shiftId)
+            .SumAsync(n => (decimal?)n.Total, ct) ?? 0m;
+
+        var debitNoteCollections = await debitNotes.Query()
+            .AsNoTracking()
+            .Where(n => n.CashierShiftId == shiftId)
+            .SumAsync(n => (decimal?)n.Total, ct) ?? 0m;
+
+        var inTotal = cashSales + cashReceipts + cashPurchaseReturns + debitNoteCollections;
+        var outTotal = cashReturns + cashExpenses + cashPurchases + cashSupplierPayments + creditNoteRefunds;
 
         return new ShiftCashSummary(
             shift.OpeningBalance,
