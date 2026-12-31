@@ -53,6 +53,15 @@ public class PurchaseInvoice : AuditableEntity
         Notes = notes;
     }
 
+    /// <summary>
+    /// الوردية اللي اتحركت فيها النقدية — بتتحدد وقت الدفع لو الحركة كاش وفيه وردية مفتوحة.
+    /// من غيرها الحركة بتغيّر الدرج من غير ما الوردية تعرف، فالإقفال بيطلع زيادة وهمية.
+    /// </summary>
+    public Guid? CashierShiftId { get; private set; }
+
+    /// <summary>ربط الحركة بالوردية المفتوحة وقت الدفع (بتتنده من الـcommand بعد الإنشاء).</summary>
+    public void AttachToShift(Guid? cashierShiftId) => CashierShiftId = cashierShiftId;
+
     public static PurchaseInvoice Create(
         string number,
         DateTime invoiceDate,
@@ -191,4 +200,5 @@ public class PurchaseInvoice : AuditableEntity
         }
     }
 }
+
 

@@ -43,6 +43,15 @@ public class SupplierPayment : AuditableEntity
         Notes = notes;
     }
 
+    /// <summary>
+    /// الوردية اللي اتحركت فيها النقدية — بتتحدد وقت الدفع لو الحركة كاش وفيه وردية مفتوحة.
+    /// من غيرها الحركة بتغيّر الدرج من غير ما الوردية تعرف، فالإقفال بيطلع زيادة وهمية.
+    /// </summary>
+    public Guid? CashierShiftId { get; private set; }
+
+    /// <summary>ربط الحركة بالوردية المفتوحة وقت الدفع (بتتنده من الـcommand بعد الإنشاء).</summary>
+    public void AttachToShift(Guid? cashierShiftId) => CashierShiftId = cashierShiftId;
+
     public static SupplierPayment Create(
         string number,
         Guid supplierId,
@@ -78,3 +87,4 @@ public class SupplierPayment : AuditableEntity
         Touch();
     }
 }
+

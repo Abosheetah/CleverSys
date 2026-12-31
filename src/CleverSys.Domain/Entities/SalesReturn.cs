@@ -50,6 +50,15 @@ public class SalesReturn : AuditableEntity
         ReturnDate = returnDate ?? DateTime.Now;
     }
 
+    /// <summary>
+    /// الوردية اللي اتحركت فيها النقدية — بتتحدد وقت الدفع لو الحركة كاش وفيه وردية مفتوحة.
+    /// من غيرها الحركة بتغيّر الدرج من غير ما الوردية تعرف، فالإقفال بيطلع زيادة وهمية.
+    /// </summary>
+    public Guid? CashierShiftId { get; private set; }
+
+    /// <summary>ربط الحركة بالوردية المفتوحة وقت الدفع (بتتنده من الـcommand بعد الإنشاء).</summary>
+    public void AttachToShift(Guid? cashierShiftId) => CashierShiftId = cashierShiftId;
+
     public static SalesReturn Create(
         string number,
         Guid salesInvoiceId,
@@ -101,3 +110,4 @@ public class SalesReturn : AuditableEntity
         Total = Items.Sum(i => i.LineTotal);
     }
 }
+
