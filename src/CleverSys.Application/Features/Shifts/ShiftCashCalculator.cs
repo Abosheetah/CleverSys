@@ -37,7 +37,8 @@ public sealed class ShiftCashCalculator(
 
         var cashSales = await salesInvoices.Query()
             .AsNoTracking()
-            .Where(i => i.CashierShiftId == shiftId
+            .Where(i => !i.IsDeleted
+                        && i.CashierShiftId == shiftId
                         && i.Status == InvoiceStatus.Posted
                         && i.PaymentType != PaymentType.Credit)
             .SumAsync(i => (decimal?)i.PaidAmount, ct) ?? 0m;
@@ -53,12 +54,14 @@ public sealed class ShiftCashCalculator(
 
         var cashReceipts = await customerPayments.Query()
             .AsNoTracking()
-            .Where(p => p.CashierShiftId == shiftId && p.PaymentMethod == PaymentMethod.Cash)
+            .Where(p => !p.IsDeleted
+                        && p.CashierShiftId == shiftId
+                        && p.PaymentMethod == PaymentMethod.Cash)
             .SumAsync(p => (decimal?)p.Amount, ct) ?? 0m;
 
         var cashExpenses = await expenses.Query()
             .AsNoTracking()
-            .Where(e => e.CashierShiftId == shiftId)
+            .Where(e => !e.IsDeleted && e.CashierShiftId == shiftId)
             .SumAsync(e => (decimal?)e.Amount, ct) ?? 0m;
 
         var inTotal = cashSales + cashReceipts;
