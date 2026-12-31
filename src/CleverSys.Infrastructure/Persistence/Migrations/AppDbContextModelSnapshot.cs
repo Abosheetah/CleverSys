@@ -2414,8 +2414,10 @@ namespace CleverSys.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("CleverSys.Domain.Entities.PurchaseInvoice", b =>
                 {
                     b.Property<Guid>("Id")
-                b.Property<Guid?>("CashierShiftId");
                         .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("CashierShiftId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("CreatedAt")
@@ -2548,8 +2550,10 @@ namespace CleverSys.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("CleverSys.Domain.Entities.PurchaseReturn", b =>
                 {
                     b.Property<Guid>("Id")
-                b.Property<Guid?>("CashierShiftId");
                         .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("CashierShiftId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("CreatedAt")
@@ -2740,8 +2744,10 @@ namespace CleverSys.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("CleverSys.Domain.Entities.SalesCreditNote", b =>
                 {
                     b.Property<Guid>("Id")
-                b.Property<Guid?>("CashierShiftId");
                         .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("CashierShiftId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("CreatedAt")
@@ -2874,8 +2880,10 @@ namespace CleverSys.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("CleverSys.Domain.Entities.SalesDebitNote", b =>
                 {
                     b.Property<Guid>("Id")
-                b.Property<Guid?>("CashierShiftId");
                         .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("CashierShiftId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("CreatedAt")
@@ -3159,8 +3167,10 @@ namespace CleverSys.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("CleverSys.Domain.Entities.SalesReturn", b =>
                 {
                     b.Property<Guid>("Id")
-                b.Property<Guid?>("CashierShiftId");
                         .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("CashierShiftId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("CreatedAt")
@@ -3539,8 +3549,10 @@ namespace CleverSys.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("CleverSys.Domain.Entities.SupplierPayment", b =>
                 {
                     b.Property<Guid>("Id")
-                b.Property<Guid?>("CashierShiftId");
                         .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("CashierShiftId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<decimal>("Amount")
