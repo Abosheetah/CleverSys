@@ -1,4 +1,5 @@
 using CleverSys.Application.Abstractions;
+using CleverSys.Application.Features.Shifts;
 using CleverSys.Application.Accounting;
 using CleverSys.Domain.Entities;
 using CleverSys.Domain.Enums;
@@ -56,6 +57,7 @@ public sealed class CreatePurchaseInvoiceCommandValidator : AbstractValidator<Cr
 public sealed class CreatePurchaseInvoiceCommandHandler(
     IRepository<PurchaseInvoice> invoices,
     IRepository<Item> items,
+    IRepository<CashierShift> shifts,
     IUnitOfWork unitOfWork,
     INumberGenerator numberGenerator,
     ICurrentUser currentUser,
@@ -256,7 +258,8 @@ public sealed class CreatePurchaseInvoiceCommandHandler(
 
             invoice.SetJournalEntry(posting.Value);
             invoices.Add(invoice);
-            await unitOfWork.SaveChangesAsync(ct);
+            invoice.AttachToShift(await ShiftLink.OpenShiftIdAsync(shifts, currentUser, ct));
+                        await unitOfWork.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
         }
         catch (InvalidOperationException ex)
