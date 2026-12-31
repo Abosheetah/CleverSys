@@ -1,4 +1,5 @@
 using CleverSys.Application.Abstractions;
+using CleverSys.Application.Features.Shifts;
 using CleverSys.Application.Accounting;
 using CleverSys.Domain.Entities;
 using CleverSys.Domain.Enums;
@@ -29,6 +30,7 @@ public sealed class CreateSupplierPaymentCommandHandler(
     IRepository<SupplierPayment> payments,
     IRepository<Supplier> suppliers,
     IRepository<PurchaseInvoice> invoices,
+    IRepository<CashierShift> shifts,
     IUnitOfWork unitOfWork,
     INumberGenerator numberGenerator,
     ICurrentUser currentUser,
@@ -114,7 +116,8 @@ public sealed class CreateSupplierPaymentCommandHandler(
 
             payments.Add(payment);
 
-            await unitOfWork.SaveChangesAsync(ct);
+            payment.AttachToShift(await ShiftLink.OpenShiftIdAsync(shifts, currentUser, ct));
+                        await unitOfWork.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
 
             return Result<SupplierPaymentDto>.Success(MapToDto(payment, supplier.Name));
