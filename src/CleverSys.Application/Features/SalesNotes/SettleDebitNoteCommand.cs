@@ -1,4 +1,5 @@
 using CleverSys.Application.Abstractions;
+using CleverSys.Application.Features.Shifts;
 using CleverSys.Application.Accounting;
 using CleverSys.Domain.Entities;
 using CleverSys.Domain.Enums;
@@ -21,6 +22,7 @@ public sealed class SettleDebitNoteCommandValidator : AbstractValidator<SettleDe
 
 public sealed class SettleDebitNoteCommandHandler(
     IRepository<SalesDebitNote> notes,
+    IRepository<CashierShift> shifts,
     IUnitOfWork unitOfWork,
     ICurrentUser currentUser,
     ISalesNotePostingService postingService,
@@ -79,7 +81,8 @@ var collection = await postingService.PostCashCollectionAsync(
 
 note.MarkSettled(collection.Value, currentUser.UserId.ToString());
 
-            await unitOfWork.SaveChangesAsync(ct);
+            note.AttachToShift(await ShiftLink.OpenShiftIdAsync(shifts, currentUser, ct));
+                        await unitOfWork.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
         }
         catch (InvalidOperationException ex)
