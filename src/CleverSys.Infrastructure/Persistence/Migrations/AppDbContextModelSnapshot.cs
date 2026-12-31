@@ -2414,6 +2414,7 @@ namespace CleverSys.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("CleverSys.Domain.Entities.PurchaseInvoice", b =>
                 {
                     b.Property<Guid>("Id")
+                b.Property<Guid?>("CashierShiftId");
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
@@ -2547,6 +2548,7 @@ namespace CleverSys.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("CleverSys.Domain.Entities.PurchaseReturn", b =>
                 {
                     b.Property<Guid>("Id")
+                b.Property<Guid?>("CashierShiftId");
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
@@ -2738,6 +2740,7 @@ namespace CleverSys.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("CleverSys.Domain.Entities.SalesCreditNote", b =>
                 {
                     b.Property<Guid>("Id")
+                b.Property<Guid?>("CashierShiftId");
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
@@ -2871,6 +2874,7 @@ namespace CleverSys.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("CleverSys.Domain.Entities.SalesDebitNote", b =>
                 {
                     b.Property<Guid>("Id")
+                b.Property<Guid?>("CashierShiftId");
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
@@ -3155,6 +3159,7 @@ namespace CleverSys.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("CleverSys.Domain.Entities.SalesReturn", b =>
                 {
                     b.Property<Guid>("Id")
+                b.Property<Guid?>("CashierShiftId");
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
@@ -3534,6 +3539,7 @@ namespace CleverSys.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("CleverSys.Domain.Entities.SupplierPayment", b =>
                 {
                     b.Property<Guid>("Id")
+                b.Property<Guid?>("CashierShiftId");
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
