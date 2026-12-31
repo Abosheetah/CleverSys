@@ -71,15 +71,15 @@
                         <span class="kpi-value">@active.OpeningBalance.ToString("N2")</span>
                     </div>
                     <div class="kpi-box">
-                        <span class="kpi-label">إجمالي وارد الخزنة</span>
+                        <span class="kpi-label">وارد الوردية (نقدي)</span>
                         <span class="kpi-value">@((summary?.InTotal ?? 0).ToString("N2"))</span>
                     </div>
                     <div class="kpi-box">
-                        <span class="kpi-label">إجمالي صادر الخزنة</span>
+                        <span class="kpi-label">صادر الوردية (نقدي)</span>
                         <span class="kpi-value">@((summary?.OutTotal ?? 0).ToString("N2"))</span>
                     </div>
                     <div class="kpi-box">
-                        <span class="kpi-label">المتوقع بالخزينة (للتسليم)</span>
+                        <span class="kpi-label">المتوقع للوردية (للتسليم)</span>
                         <span class="kpi-value">@((summary?.ExpectedCash ?? 0).ToString("N2"))</span>
                     </div>
                 </div>
@@ -121,7 +121,7 @@
                 @if (summary is { Rows.Count: > 0 })
                 {
                     <div class="shift-summary">
-                        <div class="section-title">حركات الخزنة (تقرير الإقفال) — @summary.Rows.Count</div>
+                        <div class="section-title">حركات الخزنة خلال الوردية — @summary.Rows.Count</div>
                         <div style="overflow-x:auto; max-height:320px; overflow-y:auto">
                             <table class="table table-hover">
                                 <thead>
@@ -131,7 +131,7 @@
                                         <th>البيان</th>
                                         <th class="num">وارد</th>
                                         <th class="num">صادر</th>
-                                        <th class="num">الرصيد الجاري</th>
+                                        <th class="num">رصيد الخزنة الجاري</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -149,7 +149,7 @@
                                 </tbody>
                                 <tfoot>
                                     <tr>
-                                        <td colspan="5"><strong>الرصيد النهائي (المطلوب تسليمه)</strong></td>
+                                        <td colspan="5"><strong>المتوقع للوردية (المطلوب تسليمه)</strong></td>
                                         <td class="num fw-700">@summary.ExpectedCash.ToString("N2")</td>
                                     </tr>
                                 </tfoot>
@@ -197,7 +197,13 @@
                                 <td>@s.OpenedAt.ToString("yyyy-MM-dd HH:mm")</td>
                                 <td>@s.OpeningBalance.ToString("N2")</td>
                                 <td>@s.ExpectedCash.ToString("N2")</td>
-                                <td>@(s.CountedCash?.ToString("N2") ?? "—")</td>
+                                <td>
+                                    @(s.CountedCash?.ToString("N2") ?? "—")
+                                    @if (s.CountedCash == 0m)
+                                    {
+                                        <span class="badge-muted" style="margin-inline-start:6px">بدون عدّ</span>
+                                    }
+                                </td>
                                 <td>
                                     @if (s.Difference.HasValue)
                                     {
@@ -250,14 +256,14 @@
     private string? openingMsg;
     private bool openingErr;
 
-    private decimal countedCash;
+    private decimal? countedCash;
     private string closeNotes = string.Empty;
     private bool closeBusy;
     private string? closeMsg;
     private bool closeErr;
 
     private decimal? LiveDifference
-        => summary is not null ? countedCash - summary.ExpectedCash : null;
+        => summary is not null && countedCash.HasValue ? countedCash.Value - summary.ExpectedCash : null;
 
     protected override async Task OnInitializedAsync()
     {
@@ -278,7 +284,7 @@
             active = activeRes.Value;
             if (active is not null)
             {
-                countedCash = active.OpeningBalance;
+                countedCash = null;
                 var summaryRes = await Mediator.Send(new GetShiftCloseSummaryQuery(active.Id));
                 if (summaryRes.IsSuccess)
                 {
@@ -318,8 +324,21 @@
     {
         closeBusy = true;
         closeMsg = null;
-        if (active is null) return;
-        var res = await Mediator.Send(new CloseShiftCommand(active.Id, countedCash, closeNotes));
+        closeErr = false;
+        if (active is null)
+        {
+            closeBusy = false;
+            return;
+        }
+        if (countedCash is null)
+        {
+            closeMsg = "اكتب النقدية المعدودة الأول — الإقفال من غير رقم مش مسموح.";
+            closeErr = true;
+            closeBusy = false;
+            return;
+        }
+
+        var res = await Mediator.Send(new CloseShiftCommand(active.Id, countedCash.Value, closeNotes));
         closeErr = !res.IsSuccess;
         if (res.IsSuccess)
         {

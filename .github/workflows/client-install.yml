@@ -10,6 +10,12 @@ on:
       - 'install/**'
       - '.github/workflows/client-install.yml'
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'التاج اللي الزيب هيتنشر عليه (سيبه client-build للنسخة الرسمية)'
+        required: false
+        default: client-build
+        type: string
 
 permissions:
   contents: write
@@ -61,7 +67,10 @@ jobs:
         continue-on-error: true
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: client-build
+          tag_name: ${{ inputs.release_tag || 'client-build' }}
+          # من غير السطر ده GitHub بيعمل التاج من آخر main لو التاج مش موجود،
+          # فالزيب يبقى من الفرع والتاج يبقى على كود تاني. لازم التاج يقف على نفس الـcommit اللي اتبنى.
+          target_commitish: ${{ github.sha }}
           name: CleverSys client build
           prerelease: true
           body: |
