@@ -65,7 +65,7 @@ public sealed record ListShiftsQuery(int Page = 1, int PageSize = 50)
 /// <summary>الورديات المفتوحة كلها — لصاحب المحل والمدير عشان يختاروا يبيعوا على وردية مين.</summary>
 public sealed record ListOpenShiftsQuery : IRequest<Result<IReadOnlyList<ShiftDto>>>;
 
-/// <summary>تقرير إقفال الوردية — يعرض الرصيد الكلي للخزنة مع حركات النقدية قبل تأكيد الإقفال.</summary>
+/// <summary>تقرير إقفال الوردية — المتوقع من حركة الوردية نفسها (مش رصيد الخزنة الكلي) مع حركات الخزنة خلال الوردية قبل تأكيد الإقفال.</summary>
 public sealed record ShiftCloseSummaryDto(
     Guid ShiftId,
     string CashierName,
@@ -123,14 +123,18 @@ public sealed record ListStaleShiftsQuery(double MinHours = 14) : IRequest<Resul
 
 internal static class ShiftMapper
 {
-    public static ShiftDto ToDto(CashierShift shift, string cashierName) => new(
+    /// <param name="expectedCashOverride">
+    /// للوردية المفتوحة: المتوقع الحالي محسوب من <see cref="ShiftCashCalculator"/>،
+    /// لأن العمود المحفوظ بيتكتب وقت الإقفال بس وبيقعد صفر طول ما الوردية مفتوحة.
+    /// </param>
+    public static ShiftDto ToDto(CashierShift shift, string cashierName, decimal? expectedCashOverride = null) => new(
         shift.Id,
         shift.UserId,
         cashierName,
         shift.OpenedAt,
         shift.OpeningBalance,
         shift.ClosedAt,
-        shift.ExpectedCash,
+        expectedCashOverride ?? shift.ExpectedCash,
         shift.CountedCash,
         shift.Difference,
         shift.Status,
@@ -159,6 +163,9 @@ public sealed class ShiftHandlers(
       IRequestHandler<GetShiftCloseSummaryQuery, Result<ShiftCloseSummaryDto>>,
       IRequestHandler<GetShiftHandoverQuery, Result<ShiftHandoverDto>>
 {
+    /// <summary>المصدر الوحيد لأرقام نقدية الوردية — كل handler هنا بياخد الرقم منه.</summary>
+    private ShiftCashCalculator Cash => new(salesInvoices, salesReturns, customerPayments, expenses);
+
     public async Task<Result<ShiftDto>> Handle(OpenShiftCommand request, CancellationToken ct)
     {
         var hasOpenShift = await shifts.Query()
@@ -196,7 +203,7 @@ public sealed class ShiftHandlers(
             return Result<ShiftDto>.Failure("مش من حقك تقفل وردية موظف تاني — الإقفال ده لصاحب المحل أو المدير.");
         }
 
-        var expectedCash = await CalculateExpectedCashAsync(shift, ct);
+        var expectedCash = (await Cash.CalculateAsync(shift, ct)).ExpectedCash;
         var difference = request.CountedCash - expectedCash;
         if (difference != 0 && string.IsNullOrWhiteSpace(request.DifferenceReason))
         {
@@ -228,7 +235,8 @@ public sealed class ShiftHandlers(
             return Result<ShiftDto?>.Success(null);
         }
 
-        return Result<ShiftDto?>.Success(ShiftMapper.ToDto(shift, shift.Cashier?.DisplayName ?? string.Empty));
+        var cash = await Cash.CalculateAsync(shift, ct);
+        return Result<ShiftDto?>.Success(ShiftMapper.ToDto(shift, shift.Cashier?.DisplayName ?? string.Empty, cash.ExpectedCash));
     }
 
     public async Task<Result<PagedResult<ShiftDto>>> Handle(ListShiftsQuery request, CancellationToken ct)
@@ -243,7 +251,17 @@ public sealed class ShiftHandlers(
             .Take(request.PageSize)
             .ToListAsync(ct);
 
-        var dtos = items.Select(s => ShiftMapper.ToDto(s, s.Cashier?.DisplayName ?? string.Empty)).ToList();
+        var dtos = new List<ShiftDto>(items.Count);
+        foreach (var s in items)
+        {
+            // الوردية المفتوحة مالهاش رقم محفوظ بعد، فبيتحسب من نفس المصدر لحظيًا.
+            var liveExpected = s.Status == ShiftStatus.Open
+                ? (await Cash.CalculateAsync(s, ct)).ExpectedCash
+                : (decimal?)null;
+
+            dtos.Add(ShiftMapper.ToDto(s, s.Cashier?.DisplayName ?? string.Empty, liveExpected));
+        }
+
         return Result<PagedResult<ShiftDto>>.Success(new PagedResult<ShiftDto>(dtos, request.Page, request.PageSize, total));
     }
 
@@ -312,7 +330,7 @@ public sealed class ShiftHandlers(
 
         var lines = await journalEntries.Query()
             .AsNoTracking()
-            .Where(e => !e.IsDeleted && e.IsPosted && e.PostingDate <= to)
+            .Where(e => !e.IsDeleted && e.IsPosted && e.PostingDate >= shift.OpenedAt && e.PostingDate <= to)
             .SelectMany(e => e.Lines, (e, l) => new { e, l })
             .Where(x => x.l.AccountId == cashAccountId)
             .OrderBy(x => x.e.PostingDate)
@@ -336,14 +354,17 @@ public sealed class ShiftHandlers(
             running += l.Debit - l.Credit;
         }
 
+        // نفس المصدر الوحيد — مفيش حساب تاني هنا.
+        var cash = await Cash.CalculateAsync(shift, ct);
+
         return Result<ShiftCloseSummaryDto>.Success(new ShiftCloseSummaryDto(
             shift.Id,
             shift.Cashier?.DisplayName ?? string.Empty,
             shift.OpenedAt,
-            shift.OpeningBalance,
-            running,
-            rows.Sum(r => r.InAmount),
-            rows.Sum(r => r.OutAmount),
+            cash.OpeningBalance,
+            cash.ExpectedCash,
+            cash.InTotal,
+            cash.OutTotal,
             rows));
     }
 
@@ -382,7 +403,7 @@ public sealed class ShiftHandlers(
             .Where(p => p.CashierShiftId == shift.Id && !p.IsDeleted)
             .SumAsync(p => (decimal?)p.Amount, ct) ?? 0m;
 
-        var expected = await CalculateExpectedCashAsync(shift, ct);
+        var expected = (await Cash.CalculateAsync(shift, ct)).ExpectedCash;
 
         return Result<ShiftHandoverDto>.Success(new ShiftHandoverDto(
             shift.Id,
@@ -406,40 +427,4 @@ public sealed class ShiftHandlers(
             []));
     }
 
-    private async Task<decimal> CalculateExpectedCashAsync(CashierShift shift, CancellationToken ct)
-    {
-        // المتوقع = حركة الوردية نفسها، مش رصيد الخزنة الكلي.
-        // (كان قبل كده رصيد حساب النقدية من كل القيود المرحّلة، فكان بيعطي نفس الرقم
-        // لكل وردية بتتقفل والدرج فيه نفس المبلغ، والموظف ما كانش يقدر يطابق ورديته.)
-        return await CalculateFromSourcesFallbackAsync(shift, ct);
-    }
-
-    private async Task<decimal> CalculateFromSourcesFallbackAsync(CashierShift shift, CancellationToken ct)
-    {
-        var shiftId = shift.Id;
-
-        var cashSales = await salesInvoices.Query()
-            .Where(i => i.CashierShiftId == shiftId
-                        && i.Status == InvoiceStatus.Posted
-                        && i.PaymentType != PaymentType.Credit)
-            .SumAsync(i => (decimal?)i.PaidAmount, ct) ?? 0;
-
-        var cashReturns = await salesReturns.Query()
-            .Where(r => !r.IsDeleted
-                        && r.SalesInvoice != null
-                        && r.SalesInvoice!.CashierShiftId == shiftId
-                        && r.SalesInvoice!.Status == InvoiceStatus.Posted
-                        && r.SalesInvoice!.PaymentType != PaymentType.Credit)
-            .SumAsync(r => (decimal?)r.Total, ct) ?? 0;
-
-        var receipts = await customerPayments.Query()
-            .Where(p => p.CashierShiftId == shiftId && p.PaymentMethod == PaymentMethod.Cash)
-            .SumAsync(p => (decimal?)p.Amount, ct) ?? 0;
-
-        var cashExpenses = await expenses.Query()
-            .Where(e => e.CashierShiftId == shiftId)
-            .SumAsync(e => (decimal?)e.Amount, ct) ?? 0;
-
-        return shift.OpeningBalance + cashSales - cashReturns + receipts - cashExpenses;
-    }
 }
