@@ -149,6 +149,11 @@ public sealed class ShiftHandlers(
     IRepository<SalesReturn> salesReturns,
     IRepository<Expense> expenses,
     IRepository<CustomerPayment> customerPayments,
+    IRepository<PurchaseInvoice> purchaseInvoices,
+    IRepository<PurchaseReturn> purchaseReturns,
+    IRepository<SupplierPayment> supplierPayments,
+    IRepository<SalesCreditNote> creditNotes,
+    IRepository<SalesDebitNote> debitNotes,
     IRepository<JournalEntry> journalEntries,
     IRepository<User> users,
     IAccountDefaultsService accountDefaults,
@@ -164,7 +169,7 @@ public sealed class ShiftHandlers(
       IRequestHandler<GetShiftHandoverQuery, Result<ShiftHandoverDto>>
 {
     /// <summary>المصدر الوحيد لأرقام نقدية الوردية — كل handler هنا بياخد الرقم منه.</summary>
-    private ShiftCashCalculator Cash => new(salesInvoices, salesReturns, customerPayments, expenses);
+    private ShiftCashCalculator Cash => new(salesInvoices, salesReturns, customerPayments, expenses, purchaseInvoices, purchaseReturns, supplierPayments, creditNotes, debitNotes);
 
     public async Task<Result<ShiftDto>> Handle(OpenShiftCommand request, CancellationToken ct)
     {
